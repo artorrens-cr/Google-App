@@ -15,9 +15,16 @@ struct TopBarView: View {
         HStack(spacing: 12) {
             // Left Zone: Brand + Divider + Menu Icons
             HStack(spacing: 10) {
-                Text("Organiza")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OrganizaTheme.textPrimary)
+                HStack(spacing: 7) {
+                    Image("OrganizaMark")
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 22, height: 22)
+
+                    Text("Organiza")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                }
 
                 Rectangle()
                     .fill(OrganizaTheme.borderStrong.opacity(0.65))

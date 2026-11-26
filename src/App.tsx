@@ -1073,9 +1073,17 @@ export default function App() {
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-5">
         {/* Left Zone: Brand + Divider + Icon-Only Menu */}
         <div className="flex min-w-0 items-center gap-3">
-          <span className="text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
-            Organiza
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <img
+              src="/organiza-icon.png"
+              alt="Organiza"
+              referrerPolicy="no-referrer"
+              className="h-6 w-6 shrink-0 rounded-md"
+            />
+            <span className="text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+              Organiza
+            </span>
+          </div>
 
           <span className="h-5 w-px shrink-0 bg-slate-700" aria-hidden="true" />
 
@@ -1261,9 +1269,17 @@ export default function App() {
               className="flex min-h-0 flex-col overflow-hidden bg-slate-950"
             >
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-4 py-2">
-                <span className="text-xs font-semibold tracking-tight text-slate-200 whitespace-nowrap">
-                  Organiza
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <img
+                    src="/organiza-icon.png"
+                    alt="Organiza"
+                    referrerPolicy="no-referrer"
+                    className="h-4 w-4 shrink-0 rounded"
+                  />
+                  <span className="text-xs font-semibold tracking-tight text-slate-200 whitespace-nowrap">
+                    Organiza
+                  </span>
+                </div>
                 <div className="flex items-center gap-1 overflow-x-auto">
                   <TopIconButton
                     active={secondaryTab === 'tasks'}
