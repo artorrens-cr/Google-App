@@ -30,6 +30,7 @@ struct YouTubeMusicTopBarPlayer: View {
                     }
                     .frame(maxWidth: 150, alignment: .leading)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Abrir o minimizar reproductor de YouTube Music")
@@ -43,6 +44,7 @@ struct YouTubeMusicTopBarPlayer: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(OrganizaTheme.textSecondary)
                             .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Anterior")
@@ -51,6 +53,7 @@ struct YouTubeMusicTopBarPlayer: View {
                         if !state.hasTrack {
                             store.youtubeMusicDropdownRole = role
                             store.showYouTubeMusicBrowser = true
+                            controller.ensureLoaded()
                         } else {
                             controller.toggleYouTubeMusicPlayPause()
                         }
@@ -64,6 +67,7 @@ struct YouTubeMusicTopBarPlayer: View {
                                 .foregroundStyle(.white)
                                 .offset(x: state.isPlaying ? 0 : 0.5)
                         }
+                        .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .help(state.isPlaying ? "Pausar" : "Reproducir")
@@ -75,6 +79,7 @@ struct YouTubeMusicTopBarPlayer: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(OrganizaTheme.textSecondary)
                             .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Siguiente")
@@ -88,6 +93,7 @@ struct YouTubeMusicTopBarPlayer: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(isDropdownOpenHere ? Color.pink : OrganizaTheme.textSecondary)
                     .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(isDropdownOpenHere ? "Minimizar YouTube Music" : "Desplegar YouTube Music")
@@ -159,8 +165,10 @@ struct YouTubeMusicBrowserPanel: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.caption)
                             .foregroundStyle(OrganizaTheme.textSecondary)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .help("Recargar YouTube Music")
                 }
 
@@ -170,8 +178,10 @@ struct YouTubeMusicBrowserPanel: View {
                     Image(systemName: "chevron.up")
                         .font(.caption)
                         .foregroundStyle(OrganizaTheme.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .help("Minimizar al mini reproductor")
             }
             .padding(.horizontal, 14)
@@ -183,7 +193,10 @@ struct YouTubeMusicBrowserPanel: View {
                 .frame(height: 1)
 
             if let controller = store.controller(for: .youtubeMusic) {
-                IsolatedWKWebViewRepresentable(webView: controller.webView)
+                IsolatedWKWebViewRepresentable(webView: controller.webView, isVisible: true)
+                    .onAppear {
+                        controller.ensureLoaded()
+                    }
             }
         }
         .background(OrganizaTheme.surfaceBg)

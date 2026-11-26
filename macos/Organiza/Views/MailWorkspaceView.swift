@@ -46,7 +46,7 @@ struct MailWorkspaceView: View {
                             let unread = store.mailUnreadCount(for: account)
 
                             Button {
-                                store.selectedMailAccount = account
+                                store.selectMailAccount(account)
                             } label: {
                                 if sidebarExpanded {
                                     HStack(spacing: 10) {
@@ -73,6 +73,7 @@ struct MailWorkspaceView: View {
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 1.5)
                                                 .background(Capsule().fill(Color.red))
+                                                .allowsHitTesting(false)
                                         }
                                     }
                                     .padding(.horizontal, 9)
@@ -85,6 +86,7 @@ struct MailWorkspaceView: View {
                                         RoundedRectangle(cornerRadius: 7)
                                             .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
                                     )
+                                    .contentShape(RoundedRectangle(cornerRadius: 7))
                                 } else {
                                     ZStack(alignment: .topTrailing) {
                                         MailAccountBrandIcon(account: account, size: 20)
@@ -106,8 +108,10 @@ struct MailWorkspaceView: View {
                                                 .padding(.vertical, 1)
                                                 .background(Capsule().fill(Color.red))
                                                 .offset(x: 4, y: -4)
+                                                .allowsHitTesting(false)
                                         }
                                     }
+                                    .contentShape(RoundedRectangle(cornerRadius: 7))
                                 }
                             }
                             .buttonStyle(.plain)
@@ -182,14 +186,31 @@ struct MailWorkspaceView: View {
             ZStack {
                 ForEach(MailAccount.allCases) { account in
                     if let controller = store.mailController(for: account) {
-                        IsolatedWKWebViewRepresentable(webView: controller.webView)
-                            .opacity(store.selectedMailAccount == account ? 1 : 0)
-                            .allowsHitTesting(store.selectedMailAccount == account)
+                        let isSelected = store.selectedMailAccount == account
+                        WebWorkspaceContainer(
+                            controller: controller,
+                            title: account.title,
+                            configuredURL: store.mailURLString(for: account),
+                            sessionUUID: account.sessionUUID,
+                            isConfigurableURL: account == .hostinger,
+                            isActive: isSelected,
+                            onUpdateConfiguredURL: { newURL in
+                                if account == .hostinger {
+                                    store.updateHostingerMailURL(newURL)
+                                }
+                            }
+                        )
+                        .opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .zIndex(isSelected ? 1 : 0)
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(OrganizaTheme.canvasBg)
+        }
+        .onAppear {
+            store.selectMailAccount(store.selectedMailAccount)
         }
     }
 }

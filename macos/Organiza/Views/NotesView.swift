@@ -13,9 +13,9 @@ struct NotesView: View {
         }
     }
 
-    private var selectedNoteIndex: Int? {
+    private var selectedNote: NoteItem? {
         guard let id = selectedNoteId else { return nil }
-        return store.notes.firstIndex(where: { $0.id == id })
+        return store.notes.first(where: { $0.id == id })
     }
 
     var body: some View {
@@ -44,6 +44,7 @@ struct NotesView: View {
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
                     .help("Crear nueva nota")
@@ -116,6 +117,7 @@ struct NotesView: View {
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 12)
                                     .background(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
 
@@ -135,16 +137,16 @@ struct NotesView: View {
                 .frame(width: 1)
 
             // Right Editor Pane
-            if let index = selectedNoteIndex {
-                let note = store.notes[index]
+            if let note = selectedNote {
+                let noteId = note.id
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         TextField(
                             "Título de la nota",
                             text: Binding(
-                                get: { store.notes[index].title },
+                                get: { store.notes.first(where: { $0.id == noteId })?.title ?? note.title },
                                 set: { newVal in
-                                    var updated = store.notes[index]
+                                    guard var updated = store.notes.first(where: { $0.id == noteId }) else { return }
                                     updated.title = newVal
                                     store.updateNote(updated)
                                 }
@@ -155,7 +157,7 @@ struct NotesView: View {
                         .textFieldStyle(.plain)
 
                         Button {
-                            var updated = store.notes[index]
+                            guard var updated = store.notes.first(where: { $0.id == noteId }) else { return }
                             updated.isPinned.toggle()
                             store.updateNote(updated)
                         } label: {
@@ -167,6 +169,7 @@ struct NotesView: View {
                                     RoundedRectangle(cornerRadius: 6)
                                         .fill(note.isPinned ? Color.orange.opacity(0.15) : Color.clear)
                                 )
+                                .contentShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
                         .help(note.isPinned ? "Desfijar nota" : "Fijar nota")
@@ -180,6 +183,7 @@ struct NotesView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
                                 .frame(width: 30, height: 30)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Eliminar nota")
@@ -193,9 +197,9 @@ struct NotesView: View {
 
                     TextEditor(
                         text: Binding(
-                            get: { store.notes[index].content },
+                            get: { store.notes.first(where: { $0.id == noteId })?.content ?? note.content },
                             set: { newVal in
-                                var updated = store.notes[index]
+                                guard var updated = store.notes.first(where: { $0.id == noteId }) else { return }
                                 updated.content = newVal
                                 store.updateNote(updated)
                             }
@@ -231,6 +235,7 @@ struct NotesView: View {
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
                 }

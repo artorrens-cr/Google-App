@@ -616,7 +616,7 @@ export function BrowserWorkspace() {
               <button
                 type="button"
                 onClick={() => setBookmarks((prev) => prev.filter((item) => item.id !== bm.id))}
-                className="ml-1 hidden rounded p-0.5 text-slate-500 hover:text-red-400 group-hover:inline-flex"
+                className="ml-1 rounded p-0.5 text-slate-500 opacity-0 transition-opacity hover:text-red-400 focus:opacity-100 group-hover:opacity-100"
                 aria-label={`Eliminar favorito ${bm.title}`}
               >
                 <X className="h-2.5 w-2.5" />
@@ -927,7 +927,7 @@ export function BrowserWorkspace() {
               src={currentUrl}
               title={activeTab.title}
               className="h-full w-full flex-1 border-0 bg-white"
-              sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+              sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads"
             />
           </div>
         )}

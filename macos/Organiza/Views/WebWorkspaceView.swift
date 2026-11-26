@@ -29,11 +29,14 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     let dataStore: WKWebsiteDataStore
 
     @Published var isLoading = false
+    @Published var estimatedProgress: Double = 0
     @Published var canGoBack = false
     @Published var canGoForward = false
     @Published var currentURLString = ""
     @Published var unreadCount = 0
+    @Published var loadErrorMessage: String? = nil
     @Published var downloadToast: WebDownloadToast?
+    @Published var popupWebView: WKWebView? = nil
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
@@ -42,7 +45,14 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     var onDownloadRecorded: ((BrowserDownloadItem) -> Void)?
     var onOpenFileInBrowser: ((URL) -> Void)?
 
+    private(set) var initialURLString: String
+    private(set) var hasStartedInitialLoad = false
+
     private var titleObservation: NSKeyValueObservation?
+    private var loadingObservation: NSKeyValueObservation?
+    private var progressObservation: NSKeyValueObservation?
+    private var canGoBackObservation: NSKeyValueObservation?
+    private var canGoForwardObservation: NSKeyValueObservation?
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
 
@@ -157,6 +167,19 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         };
       }
 
+      const originalWindowOpen = window.open;
+      if (typeof originalWindowOpen === 'function') {
+        window.open = function(url, target, features) {
+          try {
+            if (typeof url === 'string' && (url.startsWith('blob:') || url.startsWith('data:'))) {
+              sendBlobOrData(url, '');
+              return null;
+            }
+          } catch (e) {}
+          return originalWindowOpen.apply(this, arguments);
+        };
+      }
+
       const originalAnchorClick = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function() {
         try {
@@ -210,11 +233,14 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     init(tab: SidebarTab, sessionUUID: UUID, initialURL: String) {
         self.tab = tab
+        self.initialURLString = initialURL
         self.dataStore = WKWebsiteDataStore(forIdentifier: sessionUUID)
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.preferences.isElementFullscreenEnabled = true
+        config.allowsAirPlayForMediaPlayback = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
         let contentController = WKUserContentController()
@@ -266,33 +292,100 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             }
         }
 
-        load(urlString: initialURL)
+        self.loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
+            let loading = view.isLoading
+            Task { @MainActor in
+                self?.isLoading = loading
+            }
+        }
+
+        self.progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
+            let progress = view.estimatedProgress
+            Task { @MainActor in
+                self?.estimatedProgress = progress
+            }
+        }
+
+        self.canGoBackObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] view, _ in
+            let back = view.canGoBack
+            Task { @MainActor in
+                self?.canGoBack = back
+            }
+        }
+
+        self.canGoForwardObservation = webView.observe(\.canGoForward, options: [.new]) { [weak self] view, _ in
+            let forward = view.canGoForward
+            Task { @MainActor in
+                self?.canGoForward = forward
+            }
+        }
+    }
+
+    func ensureLoaded() {
+        guard !hasStartedInitialLoad else { return }
+        load(urlString: initialURLString)
+    }
+
+    func updateConfiguredURLIfNeeded(_ newURL: String) {
+        let trimmed = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != initialURLString else { return }
+        initialURLString = trimmed
+        if hasStartedInitialLoad {
+            load(urlString: trimmed)
+        } else {
+            currentURLString = trimmed
+        }
     }
 
     func load(urlString: String) {
         var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") {
+        if !trimmed.hasPrefix("http://") && !trimmed.hasPrefix("https://") && !trimmed.hasPrefix("file://") {
             trimmed = "https://" + trimmed
         }
         guard let url = URL(string: trimmed) else { return }
+        hasStartedInitialLoad = true
+        loadErrorMessage = nil
         currentURLString = trimmed
-        webView.load(URLRequest(url: url))
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
     }
 
     func reload() {
-        webView.reload()
+        loadErrorMessage = nil
+        hasStartedInitialLoad = true
+        if webView.url != nil {
+            webView.reload()
+        } else {
+            let target = currentURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? initialURLString
+                : currentURLString
+            load(urlString: target)
+        }
     }
 
     func goBack() {
-        webView.goBack()
+        if webView.canGoBack {
+            webView.goBack()
+        }
     }
 
     func goForward() {
-        webView.goForward()
+        if webView.canGoForward {
+            webView.goForward()
+        }
+    }
+
+    func closePopup() {
+        popupWebView = nil
     }
 
     func clearSession(reloadURL: String) {
+        initialURLString = reloadURL
+        loadErrorMessage = nil
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         dataStore.removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self] in
             Task { @MainActor in
@@ -307,14 +400,17 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     // YouTube Music quick transport helpers
     func toggleYouTubeMusicPlayPause() {
+        ensureLoaded()
         webView.evaluateJavaScript("document.querySelector('#play-pause-button, .play-pause-button')?.click();")
     }
 
     func nextYouTubeMusicTrack() {
+        ensureLoaded()
         webView.evaluateJavaScript("document.querySelector('.next-button')?.click();")
     }
 
     func previousYouTubeMusicTrack() {
+        ensureLoaded()
         webView.evaluateJavaScript("document.querySelector('.previous-button')?.click();")
     }
 
@@ -476,9 +572,16 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     ) {
         if navigationAction.shouldPerformDownload {
             decisionHandler(.download)
-        } else {
-            decisionHandler(.allow)
+            return
         }
+        if let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" && scheme != "file" && scheme != "javascript" {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
     }
 
     func webView(
@@ -502,23 +605,55 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
+        loadErrorMessage = nil
         isLoading = true
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
         isLoading = false
+        loadErrorMessage = nil
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
-        if let url = webView.url?.absoluteString {
+        if let url = webView.url?.absoluteString, url != "about:blank" {
             currentURLString = url
         }
         parseUnreadFromTitle(webView.title ?? "")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
         isLoading = false
+        let nsErr = error as NSError
+        if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+            return
+        }
+        if webView.url == nil || webView.url?.absoluteString == "about:blank" {
+            loadErrorMessage = error.localizedDescription
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
+        isLoading = false
+        let nsErr = error as NSError
+        if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+            return
+        }
+        loadErrorMessage = error.localizedDescription
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === self.webView {
+            if hasStartedInitialLoad {
+                reload()
+            }
+        } else if webView === self.popupWebView {
+            popupWebView = nil
+        }
     }
 
     // MARK: - WKDownloadDelegate
@@ -590,6 +725,38 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     // MARK: - WKUIDelegate
 
+    private func shouldKeepPopupInApp(url: URL?) -> Bool {
+        guard let url else { return true }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "about" || scheme == "javascript" || scheme.isEmpty {
+            return true
+        }
+        let host = url.host?.lowercased() ?? ""
+        let initialHost = URL(string: initialURLString)?.host?.lowercased() ?? ""
+        if !initialHost.isEmpty && (host == initialHost || host.hasSuffix("." + initialHost)) {
+            return true
+        }
+        return
+            host.contains("whatsapp.com") ||
+            host.contains("whatsapp.net") ||
+            host.contains("login.microsoftonline.com") ||
+            host.contains("login.live.com") ||
+            host.contains("teams.microsoft.com") ||
+            host.contains("outlook.live.com") ||
+            host.contains("outlook.office.com") ||
+            host.contains("outlook.office365.com") ||
+            host.contains("microsoft.com") ||
+            host.contains("sharepoint.com") ||
+            host.contains("accounts.google.com") ||
+            host.contains("mail.google.com") ||
+            host.contains("icloud.com") ||
+            host.contains("appleid.apple.com") ||
+            host.contains("idmsa.apple.com") ||
+            host.contains("hostinger.com") ||
+            host.contains("youtube.com") ||
+            host.contains("odoo")
+    }
+
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
@@ -606,34 +773,29 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 return nil
             }
 
-            let host = url.host?.lowercased() ?? ""
-            let allowedInApp =
-                host.contains("login.microsoftonline.com") ||
-                host.contains("login.live.com") ||
-                host.contains("teams.microsoft.com") ||
-                host.contains("outlook.live.com") ||
-                host.contains("outlook.office.com") ||
-                host.contains("outlook.office365.com") ||
-                host.contains("accounts.google.com") ||
-                host.contains("mail.google.com") ||
-                host.contains("icloud.com") ||
-                host.contains("appleid.apple.com") ||
-                host.contains("idmsa.apple.com") ||
-                host.contains("hostinger.com") ||
-                host.contains("youtube.com") ||
-                host.contains("odoo") ||
-                tab == .mail
-            if allowedInApp {
-                webView.load(navigationAction.request)
-            } else {
+            if !shouldKeepPopupInApp(url: url) {
                 if (scheme == "http" || scheme == "https"), let onOpenExternalURL {
                     onOpenExternalURL(url)
                 } else {
                     NSWorkspace.shared.open(url)
                 }
+                return nil
             }
         }
-        return nil
+
+        let popup = WKWebView(frame: .zero, configuration: configuration)
+        popup.customUserAgent = webView.customUserAgent
+        popup.allowsBackForwardNavigationGestures = true
+        popup.navigationDelegate = self
+        popup.uiDelegate = self
+        self.popupWebView = popup
+        return popup
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === popupWebView {
+            popupWebView = nil
+        }
     }
 
     func webView(
@@ -660,16 +822,145 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     ) {
         decisionHandler(.grant)
     }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host.isEmpty ? tab.defaultTitle : frame.securityOrigin.host
+        alert.informativeText = message
+        alert.addButton(withTitle: "Aceptar")
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host.isEmpty ? tab.defaultTitle : frame.securityOrigin.host
+        alert.informativeText = message
+        alert.addButton(withTitle: "Aceptar")
+        alert.addButton(withTitle: "Cancelar")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (String?) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host.isEmpty ? tab.defaultTitle : frame.securityOrigin.host
+        alert.informativeText = prompt
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        input.stringValue = defaultText ?? ""
+        alert.accessoryView = input
+        alert.addButton(withTitle: "Aceptar")
+        alert.addButton(withTitle: "Cancelar")
+        if alert.runModal() == .alertFirstButtonReturn {
+            completionHandler(input.stringValue)
+        } else {
+            completionHandler(nil)
+        }
+    }
 }
 
 struct IsolatedWKWebViewRepresentable: NSViewRepresentable {
     let webView: WKWebView
+    var isVisible: Bool = true
 
     func makeNSView(context: Context) -> WKWebView {
-        webView
+        webView.isHidden = !isVisible
+        return webView
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if nsView.isHidden == isVisible {
+            nsView.isHidden = !isVisible
+        }
+    }
+}
+
+struct WebPopupSheetView: View {
+    let popupWebView: WKWebView
+    let title: String
+    let onOpenInBrowser: (URL) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+
+                if let host = popupWebView.url?.host, !host.isEmpty {
+                    Text(host)
+                        .font(.system(size: 11))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if let url = popupWebView.url,
+                   let scheme = url.scheme?.lowercased(),
+                   scheme == "http" || scheme == "https" {
+                    Button {
+                        onOpenInBrowser(url)
+                        onClose()
+                    } label: {
+                        Text("Abrir en Navegador")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                Button {
+                    popupWebView.reload()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Recargar ventana")
+
+                Button {
+                    onClose()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Cerrar ventana")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(OrganizaTheme.surfaceBg)
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
+            IsolatedWKWebViewRepresentable(webView: popupWebView, isVisible: true)
+        }
+        .frame(minWidth: 780, minHeight: 580)
+        .background(OrganizaTheme.canvasBg)
+    }
 }
 
 struct WebWorkspaceContainer: View {
@@ -678,6 +969,7 @@ struct WebWorkspaceContainer: View {
     let configuredURL: String
     let sessionUUID: UUID
     let isConfigurableURL: Bool
+    let isActive: Bool
     let onUpdateConfiguredURL: (String) -> Void
 
     init(
@@ -686,6 +978,7 @@ struct WebWorkspaceContainer: View {
         configuredURL: String,
         sessionUUID: UUID,
         isConfigurableURL: Bool,
+        isActive: Bool = true,
         onUpdateConfiguredURL: @escaping (String) -> Void
     ) {
         self.controller = controller
@@ -693,17 +986,80 @@ struct WebWorkspaceContainer: View {
         self.configuredURL = configuredURL
         self.sessionUUID = sessionUUID
         self.isConfigurableURL = isConfigurableURL
+        self.isActive = isActive
         self.onUpdateConfiguredURL = onUpdateConfiguredURL
     }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            IsolatedWKWebViewRepresentable(webView: controller.webView)
-                .onChange(of: configuredURL) { _, newValue in
-                    if isConfigurableURL {
-                        controller.load(urlString: newValue)
+            ZStack(alignment: .top) {
+                IsolatedWKWebViewRepresentable(webView: controller.webView, isVisible: isActive)
+                    .onAppear {
+                        if isActive {
+                            controller.ensureLoaded()
+                        }
                     }
+                    .onChange(of: isActive) { _, active in
+                        if active {
+                            controller.ensureLoaded()
+                        }
+                    }
+                    .onChange(of: configuredURL) { _, newValue in
+                        if isConfigurableURL {
+                            controller.updateConfiguredURLIfNeeded(newValue)
+                        }
+                    }
+
+                if controller.isLoading && controller.estimatedProgress < 1.0 {
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(OrganizaTheme.primaryBlue)
+                            .frame(width: max(24, geo.size.width * controller.estimatedProgress), height: 2.5)
+                            .animation(.easeOut(duration: 0.16), value: controller.estimatedProgress)
+                    }
+                    .frame(height: 2.5)
+                    .allowsHitTesting(false)
                 }
+
+                if let errorMsg = controller.loadErrorMessage {
+                    VStack(spacing: 12) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .font(.system(size: 28))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+
+                        Text("No se pudo cargar \(title)")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+
+                        Text(errorMsg)
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 420)
+
+                        HStack(spacing: 10) {
+                            Button("Reintentar") {
+                                controller.reload()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(OrganizaTheme.primaryBlue)
+
+                            if let url = URL(string: controller.currentURLString),
+                               let scheme = url.scheme?.lowercased(),
+                               scheme == "http" || scheme == "https" {
+                                Button("Abrir en Navegador") {
+                                    controller.onOpenExternalURL?(url)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                    .padding(28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(OrganizaTheme.canvasBg.opacity(0.96))
+                }
+            }
 
             if let toast = controller.downloadToast {
                 HStack(spacing: 10) {
@@ -749,6 +1105,8 @@ struct WebWorkspaceContainer: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textSecondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.leading, 2)
@@ -765,6 +1123,29 @@ struct WebWorkspaceContainer: View {
                         .stroke(OrganizaTheme.borderStrong, lineWidth: 1)
                 )
                 .padding(16)
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { isActive && controller.popupWebView != nil },
+                set: { presented in
+                    if !presented {
+                        controller.closePopup()
+                    }
+                }
+            )
+        ) {
+            if let popup = controller.popupWebView {
+                WebPopupSheetView(
+                    popupWebView: popup,
+                    title: title,
+                    onOpenInBrowser: { url in
+                        controller.onOpenExternalURL?(url)
+                    },
+                    onClose: {
+                        controller.closePopup()
+                    }
+                )
             }
         }
     }

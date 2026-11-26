@@ -60,6 +60,7 @@ struct CalculatorPopoverView: View {
                                         .fill(buttonColor(for: key))
                                 )
                                 .foregroundStyle(.white)
+                                .contentShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
                     }

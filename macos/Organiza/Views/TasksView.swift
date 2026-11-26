@@ -62,6 +62,8 @@ struct TasksView: View {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 12))
                                     .foregroundStyle(OrganizaTheme.textSecondary)
+                                    .frame(width: 18, height: 18)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -111,6 +113,7 @@ struct TasksView: View {
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
                 }
@@ -137,6 +140,7 @@ struct TasksView: View {
                                         .fill(OrganizaTheme.primaryBlue)
                                 )
                                 .foregroundStyle(.white)
+                                .contentShape(RoundedRectangle(cornerRadius: 7))
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 8)
@@ -249,6 +253,7 @@ struct TasksView: View {
                         .fill(isActive ? OrganizaTheme.elevatedBg : Color.clear)
                 )
                 .foregroundStyle(isActive ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+                .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
     }
@@ -261,6 +266,8 @@ struct TasksView: View {
                 Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
                     .foregroundStyle(task.status == .completed ? Color(red: 0.204, green: 0.827, blue: 0.600) : OrganizaTheme.textSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(.top, 2)
@@ -332,6 +339,7 @@ struct TasksView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(OrganizaTheme.textSecondary)
                         .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Eliminar tarea")

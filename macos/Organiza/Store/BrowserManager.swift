@@ -72,6 +72,8 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     @Published var readerActive: Bool = false
     @Published var readerArticle: ReaderArticle? = nil
     @Published var snapshot: NSImage? = nil
+    @Published var loadErrorMessage: String? = nil
+    @Published var popupWebView: WKWebView? = nil
 
     var onOpenNewTab: ((URL, Bool) -> Void)?
     var onPageVisited: ((String, String) -> Void)?
@@ -80,6 +82,9 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     var onDownloadStarted: ((BrowserDownloadItem) -> Void)?
     var onDownloadProgress: ((URL, Double) -> Void)?
     var onDownloadUpdated: ((URL, Bool, String?) -> Void)?
+
+    private let initialURLToLoad: String
+    private(set) var hasStartedInitialLoad = false
 
     private var titleObservation: NSKeyValueObservation?
     private var urlObservation: NSKeyValueObservation?
@@ -102,6 +107,7 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         contentRuleList: WKContentRuleList? = nil,
         contentBlockerEnabled: Bool = true
     ) {
+        self.initialURLToLoad = initialURL
         self.urlString = initialURL
         self.isPinned = isPinned
         self.isPrivate = isPrivate
@@ -109,6 +115,7 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.preferences.isElementFullscreenEnabled = true
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
@@ -121,6 +128,12 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         self.webView = webView
+
+        if initialURL == Self.startPageURL || initialURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.title = isPrivate ? "Navegación privada" : "Página de inicio"
+        } else if let host = URL(string: BrowserManager.normalizeInput(initialURL))?.host?.replacingOccurrences(of: "www.", with: "") {
+            self.title = host
+        }
 
         super.init()
 
@@ -178,8 +191,11 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
                 self?.canGoForward = forward
             }
         }
+    }
 
-        load(urlString: initialURL)
+    func ensureLoaded() {
+        guard !hasStartedInitialLoad else { return }
+        load(urlString: initialURLToLoad)
     }
 
     func applyContentRuleList(_ ruleList: WKContentRuleList?, enabled: Bool) {
@@ -191,6 +207,8 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     }
 
     func load(urlString: String) {
+        hasStartedInitialLoad = true
+        loadErrorMessage = nil
         readerActive = false
         readerArticle = nil
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -221,10 +239,13 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
 
     func reloadOrStop() {
         if isStartPage { return }
+        loadErrorMessage = nil
         if isLoading {
             webView.stopLoading()
-        } else {
+        } else if webView.url != nil {
             webView.reload()
+        } else {
+            load(urlString: urlString)
         }
     }
 
@@ -399,7 +420,7 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         }
         if let url = navigationAction.request.url,
            let scheme = url.scheme?.lowercased(),
-           scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" {
+           scheme != "http" && scheme != "https" && scheme != "file" && scheme != "about" && scheme != "blob" && scheme != "data" {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
             return
@@ -440,8 +461,15 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         downloadProgressObservations[key] = obs
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
+        loadErrorMessage = nil
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
         isLoading = false
+        loadErrorMessage = nil
         guard !isStartPage, let finalURL = webView.url?.absoluteString, !finalURL.isEmpty, finalURL != "about:blank" else {
             return
         }
@@ -461,11 +489,37 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
         isLoading = false
+        let nsErr = error as NSError
+        if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+            return
+        }
+        if webView.url == nil || webView.url?.absoluteString == "about:blank" {
+            loadErrorMessage = error.localizedDescription
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
         isLoading = false
+        let nsErr = error as NSError
+        if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+            return
+        }
+        if !isStartPage {
+            loadErrorMessage = error.localizedDescription
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === self.webView {
+            if !isStartPage && hasStartedInitialLoad {
+                reloadOrStop()
+            }
+        } else if webView === self.popupWebView {
+            popupWebView = nil
+        }
     }
 
     // MARK: - WKUIDelegate
@@ -478,13 +532,34 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     ) -> WKWebView? {
         if let url = navigationAction.request.url {
             let scheme = url.scheme?.lowercased() ?? ""
+            if scheme == "about" || scheme == "javascript" || scheme.isEmpty {
+                let popup = WKWebView(frame: .zero, configuration: configuration)
+                popup.customUserAgent = webView.customUserAgent
+                popup.navigationDelegate = self
+                popup.uiDelegate = self
+                self.popupWebView = popup
+                return popup
+            }
             if scheme == "http" || scheme == "https" {
                 onOpenNewTab?(url, isPrivate)
             } else if scheme != "blob" && scheme != "data" {
                 NSWorkspace.shared.open(url)
             }
+            return nil
+        } else {
+            let popup = WKWebView(frame: .zero, configuration: configuration)
+            popup.customUserAgent = webView.customUserAgent
+            popup.navigationDelegate = self
+            popup.uiDelegate = self
+            self.popupWebView = popup
+            return popup
         }
-        return nil
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === popupWebView {
+            popupWebView = nil
+        }
     }
 
     func webView(

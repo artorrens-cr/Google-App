@@ -95,24 +95,28 @@ struct BrowserWorkspaceView: View {
                 }
 
                 ZStack {
+                    // Keep all live WKWebViews mounted cleanly even during Tab Overview
+                    ForEach(browserManager.tabs) { tab in
+                        let isActive = browserManager.activeTab?.id == tab.id
+                        SafariTabViewportContainer(
+                            browserManager: browserManager,
+                            tab: tab,
+                            isActive: isActive,
+                            showingTabOverview: showingTabOverview,
+                            readerTheme: $readerTheme,
+                            readerFontSize: $readerFontSize
+                        )
+                        .opacity(!showingTabOverview && isActive ? 1 : 0)
+                        .allowsHitTesting(!showingTabOverview && isActive)
+                        .zIndex(isActive ? 1 : 0)
+                    }
+
                     if showingTabOverview {
                         SafariTabOverviewGrid(
                             browserManager: browserManager,
                             showingTabOverview: $showingTabOverview
                         )
-                    } else {
-                        // Keep all live WKWebViews mounted cleanly
-                        ForEach(browserManager.tabs) { tab in
-                            SafariTabViewportContainer(
-                                browserManager: browserManager,
-                                tab: tab,
-                                isActive: browserManager.activeTab?.id == tab.id,
-                                readerTheme: $readerTheme,
-                                readerFontSize: $readerFontSize
-                            )
-                            .opacity(browserManager.activeTab?.id == tab.id ? 1 : 0)
-                            .allowsHitTesting(browserManager.activeTab?.id == tab.id)
-                        }
+                        .zIndex(10)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -163,6 +167,7 @@ private struct SafariToolbarView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .fill(browserManager.showSidebar ? OrganizaTheme.primaryBlue.opacity(0.16) : Color.clear)
                             )
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(browserManager.showSidebar ? "Ocultar barra lateral" : "Mostrar barra lateral (Favoritos, Lectura e Historial)")
@@ -200,6 +205,7 @@ private struct SafariToolbarView: View {
                             .font(.system(size: 12.5))
                             .foregroundStyle(browserManager.contentBlockerEnabled ? Color(red: 0.204, green: 0.827, blue: 0.600) : OrganizaTheme.textSecondary)
                             .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Informe de privacidad y bloqueador de rastreadores")
@@ -219,6 +225,8 @@ private struct SafariToolbarView: View {
                             Image(systemName: "doc.plaintext")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(activeTab.readerActive ? OrganizaTheme.primaryBlue : OrganizaTheme.textSecondary)
+                                .frame(width: 22, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help(activeTab.readerActive ? "Salir del Lector" : "Mostrar Lector de Safari")
@@ -261,6 +269,7 @@ private struct SafariToolbarView: View {
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
                                 .background(RoundedRectangle(cornerRadius: 4).fill(OrganizaTheme.elevatedBg))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Restablecer zoom a 100%")
@@ -273,6 +282,8 @@ private struct SafariToolbarView: View {
                             Image(systemName: activeTab.isLoading ? "xmark" : "arrow.clockwise")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
+                                .frame(width: 22, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help(activeTab.isLoading ? "Detener carga" : "Recargar página")
@@ -321,6 +332,7 @@ private struct SafariToolbarView: View {
                                     .foregroundStyle(browserManager.activeDownloadsCount > 0 ? OrganizaTheme.primaryBlue : Color(red: 0.204, green: 0.827, blue: 0.600))
                                     .frame(width: 28, height: 28)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Descargas")
@@ -339,6 +351,7 @@ private struct SafariToolbarView: View {
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(isBookmarked ? Color(red: 0.984, green: 0.749, blue: 0.141) : OrganizaTheme.textSecondary)
                                 .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help(isBookmarked ? "Quitar de Favoritos" : "Agregar a Favoritos")
@@ -434,6 +447,7 @@ private struct SafariToolbarView: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(OrganizaTheme.textSecondary)
                             .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Nueva pestaña")
@@ -455,6 +469,7 @@ private struct SafariToolbarView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .fill(showingTabOverview ? OrganizaTheme.primaryBlue.opacity(0.16) : Color.clear)
                             )
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Mostrar todas las pestañas")
@@ -552,8 +567,9 @@ private struct SafariTabItemView: View {
                             Image(systemName: "xmark")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
-                                .frame(width: 15, height: 15)
+                                .frame(width: 16, height: 16)
                                 .background(RoundedRectangle(cornerRadius: 4).fill(OrganizaTheme.elevatedBg))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Cerrar pestaña")
@@ -589,6 +605,8 @@ private struct SafariTabItemView: View {
                             Image(systemName: "speaker.slash.fill")
                                 .font(.system(size: 9.5))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
+                                .frame(width: 16, height: 16)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Activar sonido de pestaña")
@@ -679,6 +697,7 @@ private struct SafariBookmarksBarView: View {
                             RoundedRectangle(cornerRadius: 5)
                                 .fill(OrganizaTheme.elevatedBg.opacity(0.55))
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 5))
                     }
                     .buttonStyle(.plain)
                     .help(bookmark.url)
@@ -763,6 +782,7 @@ private struct SafariSidebarView: View {
                                     }
                                     .padding(7)
                                     .background(RoundedRectangle(cornerRadius: 6).fill(OrganizaTheme.canvasBg))
+                                    .contentShape(RoundedRectangle(cornerRadius: 6))
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -814,6 +834,7 @@ private struct SafariSidebarView: View {
                                     }
                                     .padding(8)
                                     .background(RoundedRectangle(cornerRadius: 6).fill(OrganizaTheme.canvasBg))
+                                    .contentShape(RoundedRectangle(cornerRadius: 6))
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -858,6 +879,7 @@ private struct SafariSidebarView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(7)
                                     .background(RoundedRectangle(cornerRadius: 6).fill(OrganizaTheme.canvasBg))
+                                    .contentShape(RoundedRectangle(cornerRadius: 6))
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -899,17 +921,66 @@ private struct SafariTabViewportContainer: View {
     @ObservedObject var browserManager: BrowserManager
     @ObservedObject var tab: BrowserTabController
     let isActive: Bool
+    let showingTabOverview: Bool
     @Binding var readerTheme: ReaderThemeMode
     @Binding var readerFontSize: CGFloat
 
     var body: some View {
+        let shouldShowWebView = !showingTabOverview && isActive && !tab.isStartPage && !tab.readerActive
         ZStack {
-            IsolatedWKWebViewRepresentable(webView: tab.webView)
+            IsolatedWKWebViewRepresentable(webView: tab.webView, isVisible: shouldShowWebView)
                 .opacity(tab.isStartPage || tab.readerActive ? 0 : 1)
                 .allowsHitTesting(!tab.isStartPage && !tab.readerActive)
+                .onAppear {
+                    if isActive && !tab.isStartPage {
+                        tab.ensureLoaded()
+                    }
+                }
+                .onChange(of: isActive) { _, active in
+                    if active && !tab.isStartPage {
+                        tab.ensureLoaded()
+                    }
+                }
 
             if tab.isStartPage {
                 SafariStartPageView(browserManager: browserManager, tab: tab)
+            } else if let errorMsg = tab.loadErrorMessage {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 28))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+
+                    Text("No se pudo cargar esta página")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+
+                    Text(errorMsg)
+                        .font(.system(size: 12))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+
+                    HStack(spacing: 10) {
+                        Button("Reintentar") {
+                            tab.reloadOrStop()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(OrganizaTheme.primaryBlue)
+
+                        if let url = URL(string: tab.urlString),
+                           let scheme = url.scheme?.lowercased(),
+                           scheme == "http" || scheme == "https" {
+                            Button("Abrir en Chrome / Sistema") {
+                                browserManager.openInChromeOrSystemBrowser(url.absoluteString)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(OrganizaTheme.canvasBg.opacity(0.96))
             }
 
             if tab.readerActive, let article = tab.readerArticle {
@@ -918,6 +989,29 @@ private struct SafariTabViewportContainer: View {
                     theme: $readerTheme,
                     fontSize: $readerFontSize,
                     onClose: { tab.readerActive = false }
+                )
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { isActive && tab.popupWebView != nil },
+                set: { presented in
+                    if !presented {
+                        tab.popupWebView = nil
+                    }
+                }
+            )
+        ) {
+            if let popup = tab.popupWebView {
+                WebPopupSheetView(
+                    popupWebView: popup,
+                    title: tab.title.isEmpty ? "Ventana emergente" : tab.title,
+                    onOpenInBrowser: { url in
+                        browserManager.openNewTab(urlString: url.absoluteString, isPrivate: tab.isPrivate, switchTo: true)
+                    },
+                    onClose: {
+                        tab.popupWebView = nil
+                    }
                 )
             }
         }
@@ -1020,6 +1114,7 @@ private struct SafariStartPageView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
+                                .contentShape(RoundedRectangle(cornerRadius: 14))
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -1093,6 +1188,7 @@ private struct SafariStartPageView: View {
                                     .padding(12)
                                     .background(RoundedRectangle(cornerRadius: 9).fill(OrganizaTheme.surfaceBg))
                                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(OrganizaTheme.border, lineWidth: 1))
+                                    .contentShape(RoundedRectangle(cornerRadius: 9))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -1141,6 +1237,7 @@ private struct SafariReaderOverlay: View {
                                 .overlay(
                                     Circle().stroke(theme == mode ? OrganizaTheme.primaryBlue : OrganizaTheme.borderStrong, lineWidth: theme == mode ? 2 : 1)
                                 )
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .help("Tema \(mode.rawValue)")
@@ -1155,6 +1252,9 @@ private struct SafariReaderOverlay: View {
                     Text("A-")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -1164,6 +1264,9 @@ private struct SafariReaderOverlay: View {
                     Text("A+")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -1292,6 +1395,7 @@ private struct SafariOverviewCard: View {
                         .foregroundStyle(OrganizaTheme.textSecondary)
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(OrganizaTheme.elevatedBg))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
             }

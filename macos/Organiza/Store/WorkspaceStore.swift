@@ -128,7 +128,7 @@ final class WorkspaceStore: ObservableObject {
         let clean = trimmed.isEmpty ? "https://mail.hostinger.com" : String(trimmed.prefix(500))
         hostingerMailURL = clean
         UserDefaults.standard.set(clean, forKey: "organiza_hostinger_mail_url")
-        mailControllers[.hostinger]?.load(urlString: clean)
+        mailControllers[.hostinger]?.updateConfiguredURLIfNeeded(clean)
     }
 
     func unreadCount(for tab: SidebarTab) -> Int {
@@ -222,6 +222,17 @@ final class WorkspaceStore: ObservableObject {
             }
             mailControllers[account] = controller
         }
+
+        // Stagger background communication tabs gently so WebKit doesn't choke on 11 simultaneous SPA launches
+        let backgroundPreloadTabs: [SidebarTab] = [.whatsapp1, .teams, .whatsapp2, .whatsapp3]
+        Task { @MainActor [weak self] in
+            for (idx, tab) in backgroundPreloadTabs.enumerated() {
+                let delayNs = UInt64((idx + 1) * 1_400_000_000)
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard let self else { return }
+                self.webControllers[tab]?.ensureLoaded()
+            }
+        }
     }
 
     func openURLInInternalBrowser(_ url: URL) {
@@ -262,6 +273,11 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    func selectMailAccount(_ account: MailAccount) {
+        selectedMailAccount = account
+        mailControllers[account]?.ensureLoaded()
+    }
+
     func toggleYouTubeMusicBrowser(from role: WindowRole) {
         if showYouTubeMusicBrowser && youtubeMusicDropdownRole == role {
             showYouTubeMusicBrowser = false
@@ -269,6 +285,7 @@ final class WorkspaceStore: ObservableObject {
         } else {
             youtubeMusicDropdownRole = role
             showYouTubeMusicBrowser = true
+            webControllers[.youtubeMusic]?.ensureLoaded()
         }
     }
 
@@ -354,6 +371,7 @@ final class WorkspaceStore: ObservableObject {
         } else {
             selectedTab = tab
         }
+        ensureTabLoaded(tab)
     }
 
     func selectSecondaryTab(_ tab: SidebarTab) {
@@ -363,6 +381,17 @@ final class WorkspaceStore: ObservableObject {
             selectedTab = (previous != tab) ? previous : .tasks
         } else {
             secondaryTab = tab
+        }
+        ensureTabLoaded(tab)
+    }
+
+    private func ensureTabLoaded(_ tab: SidebarTab) {
+        if tab == .mail {
+            mailControllers[selectedMailAccount]?.ensureLoaded()
+        } else if tab == .browser {
+            browserManager.activeTab?.ensureLoaded()
+        } else {
+            webControllers[tab]?.ensureLoaded()
         }
     }
 
@@ -459,14 +488,27 @@ final class WorkspaceStore: ObservableObject {
         do {
             try await firebaseSync.ensureUserBootstrap(settings: settings)
             let (remoteSettings, remoteTasks, remoteNotes, remoteJobs) = try await firebaseSync.fetchAll()
-            if let remoteSettings {
+            var changed = false
+            if let remoteSettings, self.settings != remoteSettings {
                 self.settings = remoteSettings
+                changed = true
             }
-            self.tasks = remoteTasks
-            self.notes = remoteNotes
-            self.maintenanceJobs = remoteJobs
+            if self.tasks != remoteTasks {
+                self.tasks = remoteTasks
+                changed = true
+            }
+            if self.notes != remoteNotes {
+                self.notes = remoteNotes
+                changed = true
+            }
+            if self.maintenanceJobs != remoteJobs {
+                self.maintenanceJobs = remoteJobs
+                changed = true
+            }
             self.lastSyncedAt = Date()
-            saveLocal()
+            if changed {
+                saveLocal()
+            }
         } catch {
             self.syncError = error.localizedDescription
         }

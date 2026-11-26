@@ -123,6 +123,7 @@ struct ContentView: View {
                                 configuredURL: store.urlString(for: tab),
                                 sessionUUID: sessionId,
                                 isConfigurableURL: (tab == .odoo || tab == .teams),
+                                isActive: currentTab == tab,
                                 onUpdateConfiguredURL: { newURL in
                                     var updated = store.settings
                                     if tab == .odoo {
@@ -135,6 +136,7 @@ struct ContentView: View {
                             )
                             .opacity(currentTab == tab ? 1 : 0)
                             .allowsHitTesting(currentTab == tab)
+                            .zIndex(currentTab == tab ? 1 : 0)
                         }
                     }
                 }

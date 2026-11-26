@@ -74,6 +74,7 @@ struct TopBarView: View {
                             RoundedRectangle(cornerRadius: 7)
                                 .stroke(store.isSecondMonitorOpen ? OrganizaTheme.primaryBlue.opacity(0.8) : OrganizaTheme.border, lineWidth: 1)
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
                 .help(store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores")
@@ -93,6 +94,7 @@ struct TopBarView: View {
                             RoundedRectangle(cornerRadius: 7)
                                 .stroke(showingCalculator ? Color.orange.opacity(0.7) : OrganizaTheme.border, lineWidth: 1)
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
                 .help("Calculadora")
@@ -119,6 +121,7 @@ struct TopBarView: View {
                             RoundedRectangle(cornerRadius: 7)
                                 .stroke(store.isCloudConnected ? Color.green.opacity(0.4) : OrganizaTheme.border, lineWidth: 1)
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
                 .help(store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase")
@@ -138,6 +141,7 @@ struct TopBarView: View {
                             RoundedRectangle(cornerRadius: 7)
                                 .stroke(OrganizaTheme.border, lineWidth: 1)
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
                 .help("Configuración")
@@ -182,8 +186,10 @@ struct TopBarView: View {
                             .padding(.vertical, 1)
                             .background(Capsule().fill(Color.red))
                             .offset(x: 4, y: -4)
+                            .allowsHitTesting(false)
                     }
                 }
+                .contentShape(RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain)
             .help(store.label(for: tab))

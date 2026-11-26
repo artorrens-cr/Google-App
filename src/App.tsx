@@ -1259,7 +1259,7 @@ export default function App() {
             dualMonitorMode ? 'grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-slate-800' : 'grid-cols-1'
           }`}
         >
-          <main className="min-h-0 overflow-y-auto bg-slate-950">
+          <main className="flex min-h-0 flex-col overflow-y-auto bg-slate-950">
             {renderTabContent(activeTab)}
           </main>
 
@@ -1830,7 +1830,7 @@ function TopIconButton({
     >
       {icon}
       {unreadCount > 0 && (
-        <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+        <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
       )}

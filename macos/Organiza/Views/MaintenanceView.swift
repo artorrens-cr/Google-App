@@ -73,6 +73,7 @@ struct MaintenanceView: View {
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
                 }
@@ -98,6 +99,7 @@ struct MaintenanceView: View {
                                         .fill(OrganizaTheme.primaryBlue)
                                 )
                                 .foregroundStyle(.white)
+                                .contentShape(RoundedRectangle(cornerRadius: 7))
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 8)
@@ -204,6 +206,7 @@ struct MaintenanceView: View {
                                         .font(.system(size: 13))
                                         .foregroundStyle(OrganizaTheme.textSecondary)
                                         .frame(width: 28, height: 28)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .frame(width: 44, alignment: .trailing)
@@ -308,6 +311,7 @@ struct MaintenanceView: View {
                         .fill(isActive ? OrganizaTheme.elevatedBg : Color.clear)
                 )
                 .foregroundStyle(isActive ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+                .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
     }
