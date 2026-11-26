@@ -329,8 +329,6 @@ struct WebWorkspaceContainer: View {
     let isConfigurableURL: Bool
     let onUpdateConfiguredURL: (String) -> Void
 
-    @State private var editableURL: String
-
     init(
         controller: IsolatedWebController,
         title: String,
@@ -345,87 +343,14 @@ struct WebWorkspaceContainer: View {
         self.sessionUUID = sessionUUID
         self.isConfigurableURL = isConfigurableURL
         self.onUpdateConfiguredURL = onUpdateConfiguredURL
-        _editableURL = State(initialValue: configuredURL)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    controller.goBack()
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .disabled(!controller.canGoBack)
-                .buttonStyle(.borderless)
-
-                Button {
-                    controller.goForward()
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .disabled(!controller.canGoForward)
-                .buttonStyle(.borderless)
-
-                Button {
-                    controller.reload()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-
-                Text(title)
-                    .font(.headline)
-                    .padding(.leading, 4)
-
+        IsolatedWKWebViewRepresentable(webView: controller.webView)
+            .onChange(of: configuredURL) { _, newValue in
                 if isConfigurableURL {
-                    TextField("URL del servidor", text: $editableURL)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 420)
-                        .onSubmit {
-                            onUpdateConfiguredURL(editableURL)
-                            controller.load(urlString: editableURL)
-                        }
-
-                    Button("Ir") {
-                        onUpdateConfiguredURL(editableURL)
-                        controller.load(urlString: editableURL)
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Text("Sesión aislada · \(sessionUUID.uuidString.prefix(8))")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                    controller.load(urlString: newValue)
                 }
-
-                Spacer()
-
-                if controller.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Button("Reiniciar sesión") {
-                    controller.clearSession(reloadURL: configuredURL)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(OrganizaTheme.surfaceBg)
-
-            Rectangle()
-                .fill(OrganizaTheme.border)
-                .frame(height: 1)
-
-            IsolatedWKWebViewRepresentable(webView: controller.webView)
-        }
-        .onChange(of: configuredURL) { _, newValue in
-            editableURL = newValue
-            if isConfigurableURL {
-                controller.load(urlString: newValue)
-            }
-        }
     }
 }

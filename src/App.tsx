@@ -1007,81 +1007,118 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
-      {/* Single-Row Unified Dark Top Bar with Icon-Only Menu */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/95 px-6">
-        <span className="text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
-          Organiza
-        </span>
+      {/* Single-Row Unified Dark Top Bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-5">
+        {/* Left Zone: Brand + Divider + Icon-Only Menu */}
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
+            Organiza
+          </span>
 
-        {/* Icon-Only Top Menu */}
-        <nav
-          aria-label="Menú principal"
-          className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-1"
-        >
-          <TopIconButton
-            active={activeTab === 'tasks'}
-            onClick={() => setActiveTab('tasks')}
-            icon={<ListTodo className="h-4 w-4 text-sky-400" />}
-            label="Tareas"
-          />
-          <TopIconButton
-            active={activeTab === 'notes'}
-            onClick={() => setActiveTab('notes')}
-            icon={<FileText className="h-4 w-4 text-amber-400" />}
-            label="Notas"
-          />
-          <TopIconButton
-            active={activeTab === 'maintenance'}
-            onClick={() => setActiveTab('maintenance')}
-            icon={<Wrench className="h-4 w-4 text-orange-400" />}
-            label="Mantenimiento"
-          />
+          <span className="h-5 w-px shrink-0 bg-slate-700" aria-hidden="true" />
 
-          <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
+          <nav
+            aria-label="Menú principal"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto py-1"
+          >
+            <TopIconButton
+              active={activeTab === 'tasks'}
+              onClick={() => setActiveTab('tasks')}
+              icon={<ListTodo className="h-4 w-4 text-sky-400" />}
+              label="Tareas"
+            />
+            <TopIconButton
+              active={activeTab === 'notes'}
+              onClick={() => setActiveTab('notes')}
+              icon={<FileText className="h-4 w-4 text-amber-400" />}
+              label="Notas"
+            />
+            <TopIconButton
+              active={activeTab === 'maintenance'}
+              onClick={() => setActiveTab('maintenance')}
+              icon={<Wrench className="h-4 w-4 text-orange-400" />}
+              label="Mantenimiento"
+            />
 
-          <TopIconButton
-            active={activeTab === 'odoo'}
-            onClick={() => setActiveTab('odoo')}
-            icon={<Building2 className="h-4 w-4 text-violet-400" />}
-            label="Odoo"
-          />
-          <TopIconButton
-            active={activeTab === 'teams'}
-            onClick={() => setActiveTab('teams')}
-            icon={<Users className="h-4 w-4 text-indigo-400" />}
-            label="Teams"
-            unreadCount={unreadCounts.teams ?? 0}
-          />
+            <span className="mx-1 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
 
-          <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
+            <TopIconButton
+              active={activeTab === 'odoo'}
+              onClick={() => setActiveTab('odoo')}
+              icon={<Building2 className="h-4 w-4 text-violet-400" />}
+              label="Odoo"
+            />
+            <TopIconButton
+              active={activeTab === 'teams'}
+              onClick={() => setActiveTab('teams')}
+              icon={<Users className="h-4 w-4 text-indigo-400" />}
+              label="Teams"
+              unreadCount={unreadCounts.teams ?? 0}
+            />
 
-          <TopIconButton
-            active={activeTab === 'whatsapp1'}
-            onClick={() => setActiveTab('whatsapp1')}
-            icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
-            label={workspace.settings.whatsapp1Label}
-            badgeIndex="1"
-            unreadCount={unreadCounts.whatsapp1 ?? 0}
-          />
-          <TopIconButton
-            active={activeTab === 'whatsapp2'}
-            onClick={() => setActiveTab('whatsapp2')}
-            icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
-            label={workspace.settings.whatsapp2Label}
-            badgeIndex="2"
-            unreadCount={unreadCounts.whatsapp2 ?? 0}
-          />
-          <TopIconButton
-            active={activeTab === 'whatsapp3'}
-            onClick={() => setActiveTab('whatsapp3')}
-            icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
-            label={workspace.settings.whatsapp3Label}
-            badgeIndex="3"
-            unreadCount={unreadCounts.whatsapp3 ?? 0}
-          />
-        </nav>
+            <span className="mx-1 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
 
-        <div className="flex items-center gap-2 shrink-0">
+            <TopIconButton
+              active={activeTab === 'whatsapp1'}
+              onClick={() => setActiveTab('whatsapp1')}
+              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              label={workspace.settings.whatsapp1Label}
+              badgeIndex="1"
+              unreadCount={unreadCounts.whatsapp1 ?? 0}
+            />
+            <TopIconButton
+              active={activeTab === 'whatsapp2'}
+              onClick={() => setActiveTab('whatsapp2')}
+              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              label={workspace.settings.whatsapp2Label}
+              badgeIndex="2"
+              unreadCount={unreadCounts.whatsapp2 ?? 0}
+            />
+            <TopIconButton
+              active={activeTab === 'whatsapp3'}
+              onClick={() => setActiveTab('whatsapp3')}
+              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              label={workspace.settings.whatsapp3Label}
+              badgeIndex="3"
+              unreadCount={unreadCounts.whatsapp3 ?? 0}
+            />
+          </nav>
+        </div>
+
+        {/* Center Zone: Compact Always-Active YouTube Music Mini Player */}
+        <div className="flex shrink-0 items-center justify-center">
+          <YouTubeMusicMiniPlayer />
+        </div>
+
+        {/* Right Zone: Utilities + Sync + Settings */}
+        <div className="flex shrink-0 items-center gap-2">
+          {user ? (
+            <button
+              type="button"
+              onClick={handleCopyMacCode}
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/40 px-2.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-950/70"
+              title={`Conectado (${user.email}) · Clic para copiar código para Mac`}
+            >
+              {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <span className="hidden lg:inline">
+                {copiedCode ? 'Copiado' : 'Código para Mac'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={handleSignIn}
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-blue-600 px-2.5 text-[11px] font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+              title="Conectar Google para sincronizar entre tus Macs"
+            >
+              <Cloud className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">
+                {authBusy ? 'Conectando...' : 'Conectar Google'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setDualMonitorMode((v) => !v)}
@@ -1123,10 +1160,19 @@ export default function App() {
           >
             <Settings className="h-4 w-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setCodemagicOpen(true)}
+            className="hidden h-8 items-center whitespace-nowrap rounded-md border border-slate-800 bg-slate-800/70 px-2.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white xl:inline-flex"
+            title="Instrucciones para compilar .dmg en Codemagic"
+          >
+            .dmg
+          </button>
         </div>
       </header>
 
-      {/* Main Content + Optional Monitor 2 Split + Optional YouTube Music Drawer */}
+      {/* Main Content + Optional Monitor 2 Split */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
           className={`grid min-w-0 flex-1 ${
@@ -1211,54 +1257,6 @@ export default function App() {
           )}
         </div>
       </div>
-
-      {/* Unified Always-Active Mini Player & Sync Bottom Bar */}
-      <footer className="flex h-14 shrink-0 items-center justify-between gap-4 border-t border-slate-800 bg-slate-900/95 px-5 text-xs">
-        <YouTubeMusicMiniPlayer />
-
-        <div className="flex shrink-0 items-center gap-3 border-l border-slate-800 pl-4">
-          {user ? (
-            <>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-emerald-400">
-                <Cloud className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">{user.email}</span>
-                <span className="md:hidden">Sincronizado</span>
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyMacCode}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
-                title="Copiar código para enlazar tus Macs"
-              >
-                {copiedCode ? (
-                  <Check className="h-3 w-3 text-emerald-400" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                {copiedCode ? 'Copiado' : 'Código para Mac'}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleSignIn}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-blue-400 hover:text-blue-300"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              {authBusy ? 'Conectando...' : 'Conectar Google'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCodemagicOpen(true)}
-            className="whitespace-nowrap text-slate-400 hover:text-slate-200 hover:underline"
-          >
-            Compilar .dmg
-          </button>
-        </div>
-      </footer>
 
       <CalculatorPanel isOpen={calculatorOpen} onClose={() => setCalculatorOpen(false)} />
 

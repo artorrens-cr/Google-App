@@ -10,7 +10,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             TopBarView(showingSettingsSheet: $showingSettingsSheet)
 
-            ZStack(alignment: .bottomLeading) {
+            ZStack(alignment: .top) {
                 ZStack {
                     Group {
                         switch store.selectedTab {
@@ -70,7 +70,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(OrganizaTheme.canvasBg)
 
-                // Keep YouTube Music WebView alive continuously in memory while toggling visibility
+                // Dropdown YouTube Music panel anchored beneath top bar center player
                 YouTubeMusicBrowserPanel()
                     .frame(
                         width: store.showYouTubeMusicBrowser ? 430 : 0,
@@ -79,13 +79,10 @@ struct ContentView: View {
                     .opacity(store.showYouTubeMusicBrowser ? 1 : 0)
                     .allowsHitTesting(store.showYouTubeMusicBrowser)
                     .clipped()
-                    .padding(store.showYouTubeMusicBrowser ? 16 : 0)
+                    .padding(.top, store.showYouTubeMusicBrowser ? 10 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(OrganizaTheme.canvasBg)
-
-            // Always-visible YouTube Music Mini Player Bar
-            YouTubeMusicMiniBarView(showingSettingsSheet: $showingSettingsSheet)
         }
         .background(OrganizaTheme.canvasBg)
         .sheet(isPresented: $showingSettingsSheet) {

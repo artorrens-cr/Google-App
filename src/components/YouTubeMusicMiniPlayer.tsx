@@ -54,14 +54,6 @@ function parseYouTubeUrl(input: string): ParsedYouTube | null {
   }
 }
 
-function formatSeconds(sec: number): string {
-  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
-  const total = Math.floor(sec);
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
 export function YouTubeMusicMiniPlayer() {
   const [expanded, setExpanded] = useState(false);
   const [urlInput, setUrlInput] = useState(() => {
@@ -87,7 +79,7 @@ export function YouTubeMusicMiniPlayer() {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [trackTitle, setTrackTitle] = useState('Lofi Hip Hop Radio · Focus');
+  const [trackTitle, setTrackTitle] = useState('Lofi Hip Hop Radio');
   const [trackAuthor, setTrackAuthor] = useState('YouTube Music');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -199,109 +191,114 @@ export function YouTubeMusicMiniPlayer() {
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   return (
-    <div className="relative flex min-w-0 flex-1 items-center gap-3">
-      {/* Subtle live progress line along top of bottom bar */}
-      {duration > 0 && (
-        <div className="pointer-events-none fixed right-0 bottom-14 left-0 h-0.5 bg-slate-800/70">
-          <div
-            className="h-full bg-pink-500 transition-[width] duration-300"
-            style={{width: `${progressPct}%`}}
-          />
-        </div>
-      )}
-
-      {/* Visual Artwork / Active Player Badge */}
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition-colors ${
-          isPlaying
-            ? 'border-pink-500/60 bg-pink-500/20 text-pink-400'
-            : 'border-slate-700 bg-slate-800/80 text-pink-400 hover:bg-slate-800'
+    <div className="relative flex shrink-0 items-center">
+      {/* Compact Always-Active Top Bar Player */}
+      <div
+        className={`relative flex items-center gap-2.5 overflow-hidden rounded-lg border px-2.5 py-1 ${
+          expanded ? 'border-pink-500/60 bg-slate-950' : 'border-slate-800 bg-slate-950/90'
         }`}
-        title={expanded ? 'Minimizar reproductor' : 'Cambiar canción o playlist'}
-        aria-label="YouTube Music"
       >
-        {isPlaying ? (
-          <span className="flex h-3.5 items-end gap-0.5" aria-hidden="true">
-            <span className="w-0.5 animate-[bounce_0.9s_ease-in-out_infinite] rounded-full bg-pink-400 h-2.5" />
-            <span className="w-0.5 animate-[bounce_0.7s_ease-in-out_infinite_0.15s] rounded-full bg-pink-400 h-3.5" />
-            <span className="w-0.5 animate-[bounce_0.8s_ease-in-out_infinite_0.3s] rounded-full bg-pink-400 h-2" />
-          </span>
-        ) : (
-          <Music className="h-4 w-4" />
-        )}
-      </button>
-
-      {/* Track Metadata */}
-      <div className="min-w-0 max-w-xs">
-        <p className="truncate text-xs font-medium text-slate-100">{trackTitle}</p>
-        <p className="truncate text-[11px] text-slate-400">
-          {trackAuthor}
-          {duration > 0 ? ` · ${formatSeconds(currentTime)} / ${formatSeconds(duration)}` : ''}
-        </p>
-      </div>
-
-      {/* Transport Controls (Always Active) */}
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => sendPlayerCommand('previousVideo')}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          title="Anterior"
-          aria-label="Pista anterior"
-        >
-          <SkipBack className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={togglePlayPause}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-pink-600 text-white hover:bg-pink-500"
-          title={isPlaying ? 'Pausar' : 'Reproducir'}
-          aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
-        >
-          {isPlaying ? (
-            <Pause className="h-3.5 w-3.5 fill-current" />
-          ) : (
-            <Play className="h-3.5 w-3.5 translate-x-0.5 fill-current" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => sendPlayerCommand('nextVideo')}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          title="Siguiente"
-          aria-label="Siguiente pista"
-        >
-          <SkipForward className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleMute}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          title={isMuted ? 'Activar sonido' : 'Silenciar'}
-          aria-label={isMuted ? 'Activar sonido' : 'Silenciar'}
-        >
-          {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-        </button>
-
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="ml-1 inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
-          aria-expanded={expanded}
+          className="flex min-w-0 items-center gap-2 text-left"
+          title="Abrir o minimizar YouTube Music"
         >
-          {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
-          YouTube Music
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded border ${
+              isPlaying
+                ? 'border-pink-500/50 bg-pink-500/20 text-pink-400'
+                : 'border-slate-800 bg-slate-900 text-pink-400'
+            }`}
+          >
+            {isPlaying ? (
+              <span className="flex h-3 items-end gap-0.5" aria-hidden="true">
+                <span className="h-2 w-0.5 animate-[bounce_0.9s_ease-in-out_infinite] rounded-full bg-pink-400" />
+                <span className="h-3 w-0.5 animate-[bounce_0.7s_ease-in-out_infinite_0.15s] rounded-full bg-pink-400" />
+                <span className="h-1.5 w-0.5 animate-[bounce_0.8s_ease-in-out_infinite_0.3s] rounded-full bg-pink-400" />
+              </span>
+            ) : (
+              <Music className="h-3.5 w-3.5" />
+            )}
+          </span>
+
+          <div className="hidden min-w-0 max-w-[140px] xl:block">
+            <p className="truncate text-[11px] font-medium leading-tight text-slate-100">
+              {trackTitle}
+            </p>
+            <p className="truncate text-[10px] leading-tight text-slate-400">{trackAuthor}</p>
+          </div>
         </button>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => sendPlayerCommand('previousVideo')}
+            className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            title="Anterior"
+            aria-label="Pista anterior"
+          >
+            <SkipBack className="h-3 w-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={togglePlayPause}
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-pink-600 text-white hover:bg-pink-500"
+            title={isPlaying ? 'Pausar' : 'Reproducir'}
+            aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+          >
+            {isPlaying ? (
+              <Pause className="h-3 w-3 fill-current" />
+            ) : (
+              <Play className="h-3 w-3 translate-x-[0.5px] fill-current" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => sendPlayerCommand('nextVideo')}
+            className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            title="Siguiente"
+            aria-label="Siguiente pista"
+          >
+            <SkipForward className="h-3 w-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="hidden h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100 md:flex"
+            title={isMuted ? 'Activar sonido' : 'Silenciar'}
+            aria-label={isMuted ? 'Activar sonido' : 'Silenciar'}
+          >
+            {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            title={expanded ? 'Minimizar YouTube Music' : 'Desplegar YouTube Music'}
+            aria-expanded={expanded}
+          >
+            {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
+        </div>
+
+        {duration > 0 && (
+          <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] bg-slate-800">
+            <div
+              className="h-full bg-pink-500 transition-[width] duration-300"
+              style={{width: `${progressPct}%`}}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Persistent Popover + Mounted IFrame so playback never stops when minimized */}
+      {/* Dropdown Panel anchored beneath Top Bar Player */}
       <div
-        className={`fixed bottom-16 left-5 z-40 w-[380px] rounded-lg border border-slate-800 bg-slate-900 shadow-2xl transition-opacity duration-150 ${
+        className={`fixed top-16 left-1/2 z-40 w-[380px] -translate-x-1/2 rounded-lg border border-slate-800 bg-slate-900 shadow-2xl transition-opacity duration-150 ${
           expanded
             ? 'pointer-events-auto opacity-100'
             : 'pointer-events-none h-0 w-0 overflow-hidden border-0 opacity-0'
@@ -329,7 +326,7 @@ export function YouTubeMusicMiniPlayer() {
               className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
               aria-label="Minimizar panel"
             >
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronUp className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

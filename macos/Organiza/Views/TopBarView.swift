@@ -11,33 +11,45 @@ struct TopBarView: View {
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     var body: some View {
-        HStack(spacing: 14) {
-            Text("Organiza")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(OrganizaTheme.textPrimary)
-
-            Spacer()
-
-            HStack(spacing: 6) {
-                iconGroup(managementTabs)
+        HStack(spacing: 12) {
+            // Left Zone: Brand + Divider + Menu Icons
+            HStack(spacing: 10) {
+                Text("Organiza")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
 
                 Rectangle()
-                    .fill(OrganizaTheme.border)
-                    .frame(width: 1, height: 18)
-                    .padding(.horizontal, 6)
+                    .fill(OrganizaTheme.borderStrong.opacity(0.65))
+                    .frame(width: 1, height: 20)
+                    .padding(.horizontal, 2)
 
-                iconGroup(integrationTabs)
+                HStack(spacing: 4) {
+                    iconGroup(managementTabs)
 
-                Rectangle()
-                    .fill(OrganizaTheme.border)
-                    .frame(width: 1, height: 18)
-                    .padding(.horizontal, 6)
+                    Rectangle()
+                        .fill(OrganizaTheme.border)
+                        .frame(width: 1, height: 18)
+                        .padding(.horizontal, 4)
 
-                iconGroup(whatsappTabs)
+                    iconGroup(integrationTabs)
+
+                    Rectangle()
+                        .fill(OrganizaTheme.border)
+                        .frame(width: 1, height: 18)
+                        .padding(.horizontal, 4)
+
+                    iconGroup(whatsappTabs)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
+            // Center Zone: Compact Always-Active YouTube Music Mini Player
+            YouTubeMusicTopBarPlayer()
+
+            Spacer(minLength: 8)
+
+            // Right Zone: Utility Buttons
             HStack(spacing: 8) {
                 Button {
                     store.openOrFocusSecondMonitor()
@@ -124,7 +136,7 @@ struct TopBarView: View {
                 .help("Configuración")
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .frame(height: 54)
         .background(OrganizaTheme.surfaceBg)
         .overlay(alignment: .bottom) {
@@ -145,15 +157,15 @@ struct TopBarView: View {
                 ZStack(alignment: .topTrailing) {
                     ZStack(alignment: .bottomTrailing) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                            .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
                             .foregroundStyle(iconColor(for: tab))
-                            .frame(width: 36, height: 34)
+                            .frame(width: 34, height: 32)
 
                         if let index = tab.whatsappIndex {
                             Text(index)
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundStyle(.green)
-                                .padding(.trailing, 4)
+                                .padding(.trailing, 3)
                                 .padding(.bottom, 2)
                         }
                     }
@@ -179,25 +191,41 @@ struct TopBarView: View {
             }
             .buttonStyle(.plain)
             .help(store.label(for: tab))
+            .contextMenu {
+                if tab.isWebTab, let controller = store.controller(for: tab) {
+                    Button("Recargar \(store.label(for: tab))") {
+                        controller.reload()
+                    }
+                    if controller.canGoBack {
+                        Button("Atrás") {
+                            controller.goBack()
+                        }
+                    }
+                    Divider()
+                    Button("Reiniciar sesión") {
+                        controller.clearSession(reloadURL: store.urlString(for: tab))
+                    }
+                }
+            }
         }
     }
 
     private func iconColor(for tab: SidebarTab) -> Color {
         switch tab {
         case .whatsapp1, .whatsapp2, .whatsapp3:
-            return Color(red: 0.204, green: 0.827, blue: 0.600) // emerald-400
+            return Color(red: 0.204, green: 0.827, blue: 0.600)
         case .teams:
-            return Color(red: 0.506, green: 0.549, blue: 0.973) // indigo-400
+            return Color(red: 0.506, green: 0.549, blue: 0.973)
         case .odoo:
-            return Color(red: 0.655, green: 0.545, blue: 0.980) // violet-400
+            return Color(red: 0.655, green: 0.545, blue: 0.980)
         case .maintenance:
-            return Color(red: 0.984, green: 0.573, blue: 0.235) // orange-400
+            return Color(red: 0.984, green: 0.573, blue: 0.235)
         case .tasks:
-            return Color(red: 0.220, green: 0.741, blue: 0.973) // sky-400
+            return Color(red: 0.220, green: 0.741, blue: 0.973)
         case .notes:
-            return Color(red: 0.984, green: 0.749, blue: 0.141) // amber-400
+            return Color(red: 0.984, green: 0.749, blue: 0.141)
         case .youtubeMusic:
-            return Color(red: 0.957, green: 0.447, blue: 0.714) // pink-400
+            return Color(red: 0.957, green: 0.447, blue: 0.714)
         }
     }
 }
