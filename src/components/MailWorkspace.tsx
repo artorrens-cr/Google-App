@@ -3,8 +3,8 @@ import {
   Archive,
   ExternalLink,
   Inbox,
-  Mail,
   MailOpen,
+  PanelLeft,
   PenSquare,
   RefreshCw,
   Reply,
@@ -94,6 +94,7 @@ export function MailWorkspace({
   onUnreadCountChange,
 }: MailWorkspaceProps) {
   const [selectedAccount, setSelectedAccount] = useState<MailAccountId>('gmail');
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [gmailFolder, setGmailFolder] = useState<'INBOX' | 'SENT'>('INBOX');
   const [searchQuery, setSearchQuery] = useState('');
   const [messages, setMessages] = useState<GmailMessageSummary[]>([]);
@@ -287,17 +288,32 @@ export function MailWorkspace({
 
   return (
     <div className="flex h-full min-h-[540px] bg-slate-950 text-slate-100">
-      {/* Left Rail: 5 Mail Accounts */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Mail className="h-4 w-4 text-sky-400" />
+      {/* Left Rail: 5 Mail Accounts (expands 224px or collapses to 56px icon rail) */}
+      <aside
+        className={`flex shrink-0 flex-col border-r border-slate-800 bg-slate-900 transition-[width] duration-150 ${
+          sidebarExpanded ? 'w-56' : 'w-14'
+        }`}
+      >
+        <div
+          className={`flex items-center border-b border-slate-800 py-3 ${
+            sidebarExpanded ? 'justify-between px-4' : 'justify-center px-2'
+          }`}
+        >
+          {sidebarExpanded && (
             <h1 className="text-sm font-semibold text-slate-100">Correo</h1>
-          </div>
-          <span className="text-[11px] text-slate-400 tabular-nums">5 cuentas</span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSidebarExpanded((v) => !v)}
+            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            title={sidebarExpanded ? 'Contraer barra a solo iconos' : 'Expandir barra de cuentas'}
+            aria-label={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="flex-1 space-y-1 p-2">
+        <div className={`flex-1 space-y-1.5 ${sidebarExpanded ? 'p-2' : 'flex flex-col items-center p-2'}`}>
           {MAIL_ACCOUNTS.map((acc) => {
             const active = selectedAccount === acc.id;
             const gmailUnread =
@@ -307,23 +323,42 @@ export function MailWorkspace({
                 key={acc.id}
                 type="button"
                 onClick={() => setSelectedAccount(acc.id)}
-                className={`flex w-full items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
+                title={acc.name}
+                aria-label={acc.name}
+                className={`relative flex items-center transition-colors ${
+                  sidebarExpanded
+                    ? 'w-full justify-between gap-2.5 rounded-md px-2.5 py-2 text-left'
+                    : 'h-9 w-9 justify-center rounded-md'
+                } ${
                   active
                     ? 'bg-slate-800 text-slate-100 ring-1 ring-slate-700'
                     : 'text-slate-300 hover:bg-slate-800/50'
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  {renderAccountIcon(acc.id)}
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-slate-100">{acc.name}</p>
-                    <p className="truncate text-[10px] text-slate-400">{acc.subtitle}</p>
-                  </div>
-                </div>
-                {gmailUnread > 0 && (
-                  <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
-                    {gmailUnread}
-                  </span>
+                {sidebarExpanded ? (
+                  <>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {renderAccountIcon(acc.id)}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-100">{acc.name}</p>
+                        <p className="truncate text-[10px] text-slate-400">{acc.subtitle}</p>
+                      </div>
+                    </div>
+                    {gmailUnread > 0 && (
+                      <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                        {gmailUnread}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {renderAccountIcon(acc.id)}
+                    {gmailUnread > 0 && (
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                        {gmailUnread}
+                      </span>
+                    )}
+                  </>
                 )}
               </button>
             );
@@ -331,14 +366,18 @@ export function MailWorkspace({
         </div>
 
         {selectedAccount === 'gmail' && gmailAccessToken && (
-          <div className="border-t border-slate-800 p-3">
+          <div className={`border-t border-slate-800 ${sidebarExpanded ? 'p-3' : 'flex justify-center p-2'}`}>
             <button
               type="button"
               onClick={openNewCompose}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-500"
+              title="Redactar correo"
+              aria-label="Redactar correo"
+              className={`inline-flex items-center justify-center rounded-md bg-blue-600 text-xs font-medium text-white hover:bg-blue-500 ${
+                sidebarExpanded ? 'w-full gap-1.5 px-3 py-2' : 'h-9 w-9'
+              }`}
             >
               <PenSquare className="h-3.5 w-3.5" />
-              Redactar correo
+              {sidebarExpanded && <span>Redactar correo</span>}
             </button>
           </div>
         )}
