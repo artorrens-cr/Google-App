@@ -135,7 +135,7 @@ struct SettingsSheet: View {
                             Text("Página de inicio del Navegador")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
-                            TextField("https://www.google.com", text: $browserHomeURL)
+                            TextField("organiza://start o https://www.google.com", text: $browserHomeURL)
                                 .textFieldStyle(.roundedBorder)
                         }
                     }
