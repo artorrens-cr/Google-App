@@ -88,6 +88,7 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
     private var canGoBackObservation: NSKeyValueObservation?
     private var canGoForwardObservation: NSKeyValueObservation?
     private var downloadProgressObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
     var isStartPage: Bool {
         urlString == Self.startPageURL
@@ -550,6 +551,7 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         completionHandler: @escaping (URL?) -> Void
     ) {
         let destination = BrowserManager.uniqueDownloadDestination(suggestedFilename: suggestedFilename)
+        let key = ObjectIdentifier(download)
         let item = BrowserDownloadItem(
             filename: destination.lastPathComponent,
             destinationURL: destination,
@@ -558,29 +560,28 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
             errorMessage: nil
         )
         Task { @MainActor in
+            self.downloadDestinations[key] = destination
             self.onDownloadStarted?(item)
         }
         completionHandler(destination)
     }
 
     nonisolated func downloadDidFinish(_ download: WKDownload) {
-        let url = download.progress.fileURL
         let key = ObjectIdentifier(download)
         Task { @MainActor in
             self.downloadProgressObservations.removeValue(forKey: key)
-            if let url {
+            if let url = self.downloadDestinations.removeValue(forKey: key) {
                 self.onDownloadUpdated?(url, true, nil)
             }
         }
     }
 
     nonisolated func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        let url = download.progress.fileURL
         let message = error.localizedDescription
         let key = ObjectIdentifier(download)
         Task { @MainActor in
             self.downloadProgressObservations.removeValue(forKey: key)
-            if let url {
+            if let url = self.downloadDestinations.removeValue(forKey: key) {
                 self.onDownloadUpdated?(url, false, message)
             }
         }
@@ -957,7 +958,7 @@ final class BrowserManager: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([item.destinationURL])
     }
 
-    static func uniqueDownloadDestination(suggestedFilename: String) -> URL {
+    nonisolated static func uniqueDownloadDestination(suggestedFilename: String) -> URL {
         let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let safeName = suggestedFilename.isEmpty ? "archivo" : suggestedFilename

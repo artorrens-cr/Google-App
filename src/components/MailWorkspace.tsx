@@ -94,7 +94,7 @@ export function MailWorkspace({
   onUnreadCountChange,
 }: MailWorkspaceProps) {
   const [selectedAccount, setSelectedAccount] = useState<MailAccountId>('gmail');
-  const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [gmailFolder, setGmailFolder] = useState<'INBOX' | 'SENT'>('INBOX');
   const [searchQuery, setSearchQuery] = useState('');
   const [messages, setMessages] = useState<GmailMessageSummary[]>([]);

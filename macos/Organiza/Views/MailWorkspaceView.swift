@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MailWorkspaceView: View {
     @EnvironmentObject private var store: WorkspaceStore
-    @State private var sidebarExpanded = true
+    @State private var sidebarExpanded = false
     @State private var editingHostingerURL = false
     @State private var hostingerDraft = ""
 

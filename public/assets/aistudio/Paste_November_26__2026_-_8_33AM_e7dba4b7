@@ -1,0 +1,420 @@
+Build Organiza.app (Personal / Unsigned)
+15s
+
+
+
+Show command
+Command line invocation:
+    /Applications/Xcode-26.6.app/Contents/Developer/usr/bin/xcodebuild -project macos/Organiza.xcodeproj -scheme Organiza -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= clean build
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = 
+    CODE_SIGNING_ALLOWED = NO
+    CODE_SIGNING_REQUIRED = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:macOS, arch:arm64, id:0000FE00-343A79319AA17942, name:My Mac }
+{ platform:macOS, arch:x86_64, id:0000FE00-343A79319AA17942, name:My Mac }
+{ platform:macOS, name:Any Mac }
+note: Using codesigning identity override: 
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+** CLEAN SUCCEEDED **
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:macOS, arch:arm64, id:0000FE00-343A79319AA17942, name:My Mac }
+{ platform:macOS, arch:x86_64, id:0000FE00-343A79319AA17942, name:My Mac }
+{ platform:macOS, name:Any Mac }
+note: Using codesigning identity override: 
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'Organiza' in project 'Organiza' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: 55bad9d0949d57540cb185ed613500e3
+Build description path: /Users/builder/clone/build/Build/Intermediates.noindex/XCBuildData/55bad9d0949d57540cb185ed613500e3.xcbuilddata
+ClangStatCache /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk /Users/builder/clone/build/SDKStatCaches.noindex/macosx26.5-25F70-d39842d2bf39f7fb7e16d75350e60f5d.sdkstatcache
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -o /Users/builder/clone/build/SDKStatCaches.noindex/macosx26.5-25F70-d39842d2bf39f7fb7e16d75350e60f5d.sdkstatcache
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Intermediates.noindex
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Intermediates.noindex
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Products
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Products
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza-9c47108d372b04c54bcbfd706d15648b-VFS/all-product-headers.yaml
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza-9c47108d372b04c54bcbfd706d15648b-VFS/all-product-headers.yaml
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release
+
+CreateBuildDirectory /Users/builder/clone/build/Build/Products/Release
+    cd /Users/builder/clone/macos/Organiza.xcodeproj
+    builtin-create-build-directory /Users/builder/clone/build/Build/Products/Release
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-project-headers.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-project-headers.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-own-target-headers.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-target-headers.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-generated-files.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-generated-files.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-non-framework-target-headers.hmap (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.DependencyStaticMetadataFileList (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.DependencyMetadataFileList (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza_const_extract_protocols.json (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftFileList (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftFileList
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftConstValuesFileList (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.LinkFileList (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.LinkFileList
+
+WriteAuxiliaryFile /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-OutputFileMap.json (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    write-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-OutputFileMap.json
+
+MkDir /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents/MacOS (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    /bin/mkdir -p /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents/MacOS
+
+MkDir /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    /bin/mkdir -p /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents
+
+MkDir /Users/builder/clone/build/Build/Products/Release/Organiza.app (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    /bin/mkdir -p /Users/builder/clone/build/Build/Products/Release/Organiza.app
+
+ProcessInfoPlistFile /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents/Info.plist /Users/builder/clone/macos/Organiza/Info.plist (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    builtin-infoPlistUtility /Users/builder/clone/macos/Organiza/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents/PkgInfo -expandbuildsettings -platform macosx -o /Users/builder/clone/build/Build/Products/Release/Organiza.app/Contents/Info.plist
+
+SwiftDriver Organiza normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    builtin-SwiftDriver -- /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Organiza -O -whole-module-optimization @/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -target arm64-apple-macos14.0 -g -module-cache-path /Users/builder/clone/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/builder/clone/build/Build/Products/Release -F /Users/builder/clone/build/Build/Products/Release -c -num-threads 7 -Xcc -ivfsstatcache -Xcc /Users/builder/clone/build/SDKStatCaches.noindex/macosx26.5-25F70-d39842d2bf39f7fb7e16d75350e60f5d.sdkstatcache -output-file-map /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/builder/clone/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/builder/clone/build/ModuleCache.noindex -sdk-module-cache-path /Users/builder/clone/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/builder/clone/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza_const_extract_protocols.json -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-generated-files.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-own-target-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-target-headers.hmap -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-project-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Products/Release/include -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources-normal/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-Swift.h -working-directory /Users/builder/clone/macos -no-emit-module-separately-wmo
+
+SwiftDriver\ Compilation Organiza normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    builtin-Swift-Compilation -- /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Organiza -O -whole-module-optimization @/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -target arm64-apple-macos14.0 -g -module-cache-path /Users/builder/clone/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/builder/clone/build/Build/Products/Release -F /Users/builder/clone/build/Build/Products/Release -c -num-threads 7 -Xcc -ivfsstatcache -Xcc /Users/builder/clone/build/SDKStatCaches.noindex/macosx26.5-25F70-d39842d2bf39f7fb7e16d75350e60f5d.sdkstatcache -output-file-map /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/builder/clone/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/builder/clone/build/ModuleCache.noindex -sdk-module-cache-path /Users/builder/clone/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/builder/clone/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza_const_extract_protocols.json -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-generated-files.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-own-target-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-target-headers.hmap -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-project-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Products/Release/include -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources-normal/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-Swift.h -working-directory /Users/builder/clone/macos -no-emit-module-separately-wmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdarg-52V9H13C472RA17MH3TM4RJRB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_AvailabilityInternal-6DGW6FMU4J4HQBDWYH3DDSACH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdbool-1LIZNWPIN0XMVP6MUG8L9OYS7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/SwiftShims-7HOR5MZ78KZ2ETEUBVN1FOBCC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_float-4TX11FXULOWMTF44GHBEOUX3M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_SwiftConcurrencyShims-5RKE0OTWRJM7M5N8R121I3VYG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ptrauth-E4PXJ1H1U1HWYO9IOZ8ZZ5YMU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stddef-AS0WOQRWOO9XX9365OFMF4FWN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/DeveloperToolsSupport-D0H5RVZVWJV6EIUH5PSKFB8BQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ptrcheck-7XHU8PZHORCEKJMSWCWOAJBUJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation1-2AFIS953U25BMS55UG7ZIDISS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_limits-8NBFU8VRFNH26W2TTPGIMMV9I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation2-1OI45ZCMN9JJ8A6S8FDLDF8E9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdint-2CPATX8PMSEEE3CIIZAFSI5D1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_tgmath-56VJF00RKDI4KA7PO1I2CLLHN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/sys_types-EPG7JOCYDBBK25T0E3FT9UV9B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/OpenGL-3Q1UEDMOVSWLIYDADKKZUHK7N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_intrinsics-2EWIZGFQG5DL7RJV0B3VICG8Q.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdatomic-A1KZ36DDQ91UTYI4QUY59FK6A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation3-1F3AQ3TLBA4U04BUWTPO9O9LK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/libDER-3TCQJSSMW6WMGPF45U3CRNFU2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/_Builtin_inttypes-E474E98TGFIHJAJH8K677TPN8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Darwin-E5IKHNL1Y2K2JG8EUVFY6W2L5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/simd-7FHHEUG4ENHTIXNM51HWEVSEC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/MachO-9SZ36U19JCSFU5RX17UBZE1N2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CUPS-BMONOQ6EV2WWZT89EVKCLPFA9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/launch-CZQQDJSTN7FGWVDL9NURRSGKR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/libkern-4FA64COEZJ3JA8U3XOQJOR35R.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Spatial-9268N7DZHD68PAJVNJQWCUTPH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ObjectiveC-DV76V1I5PBR9I7Q8H18EZN36V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/os_object-6IAP9U67IJBTPPM6WYNAV709T.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/os_workgroup-6B4CY2HX8WAZ7HRT59MKMKZOF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Dispatch-DLJLW7Y8TS5XK6E2X03SH8G19.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/XPC-AYL4KHZRKW9PI3RMO2E5766WF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreFoundation-ARU4MYNHJN5YIIHE5WN6S4ZDO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/dnssd-7NL9QIRHZWGY7NYPUIOTTAV2U.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/os-BE0SJCJD5JNW0QV7X8WJ4WX9I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/IOKit-AFNZNKQB2DABBW7S2HOPE4C5K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CFNetwork-E4KR5VQUO67YALGB93F62ISD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ColorSync-8IOQIZOPNMSKBN26GK3XQ5UOD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Security-EO90TMRRWXNYE4I926GKKOTPY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/DiskArbitration-7TMDAQGZB5NLGB23G0JYKVTDQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreGraphics-1SDCDWL27VSMLMRWN8FH6ILIN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreServices-3VKLIAOBV62ET20BVRLPU7JXD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreText-7KNQAZ0Y7RL7XRYQHWQLFDYD8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ImageIO-61O9P4P8QHFLBYKXFFZBWXNWE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Foundation-6E6B80PDZUZ2CF04IDTWD0HUH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/UniformTypeIdentifiers-72X5FMKI8TCY8W27IRX2Y2WXK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/OSLog-6NRQUA0G69SVWU5FY7Y05M19M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/DataDetection-2JQXASIPFQ6TOFWDM8AI13V0F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Accessibility-2TZB2YSMHZJLE5EIK25RJGGTQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/LocalAuthentication-74WTPNR6JTERDCP6YBICSPI4O.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Network-BMBH6Y3R1SBV1Z26TORHVTKD9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/UserNotifications-E55T7JXVL6OGRDDK99SHXUVWN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreData-CE2UIBXZ00EGQKY873FHO4QT3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/IOSurface-4IRV9JXAG1QFR9L65D8DOB485.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Symbols-18FX7H162LJVG5CREATS8PU0M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/JavaScriptCore-1IUV4TI5AGLUQETDR2HD1K9I5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreTransferable-26BJ4LHEZF98CI06MVP672CIV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/ApplicationServices-ZHBPCCHFY1ANICDYXT4YI4MJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/Metal-DB8D0QLH36EMUH6QQT18VJKXP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreVideo-6UVTHS4TYHKZI6ZPQNXZ9N9U4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/CoreImage-5R1IW5MSY58NIMI1SQMS7RUTW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/QuartzCore-3M4YCJF3XA07KZ1HSTW33UOE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/SwiftUICore-CYC6LXQ75NKBQNUF21Y2UDS2W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/AppKit-F3YHJX628ZJVRASGEAJJBV69Z.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/SwiftUI-ERIKUATOTG9G7H71G7B62FHEB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/WebKit-7022RJ3YW255N2MY82BWH88TY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/builder/clone/build/ModuleCache.noindex/AuthenticationServices-1X4ESWBF4CUC254Q4UDNXYJQ7.pcm
+
+SwiftCompile normal arm64 Compiling\ BrandTabIcon.swift,\ BrowserManager.swift,\ BrowserWorkspaceView.swift,\ CalculatorPopoverView.swift,\ ContentView.swift,\ FirebaseSyncService.swift,\ MailWorkspaceView.swift,\ MaintenanceView.swift,\ NotesView.swift,\ NotificationManager.swift,\ OrganizaApp.swift,\ SecondaryWindowView.swift,\ SettingsSheet.swift,\ TasksView.swift,\ TopBarView.swift,\ WebWorkspaceView.swift,\ WorkspaceModels.swift,\ WorkspaceStore.swift,\ YouTubeMusicDrawerView.swift /Users/builder/clone/macos/Organiza/Views/BrandTabIcon.swift /Users/builder/clone/macos/Organiza/Store/BrowserManager.swift /Users/builder/clone/macos/Organiza/Views/BrowserWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/CalculatorPopoverView.swift /Users/builder/clone/macos/Organiza/Views/ContentView.swift /Users/builder/clone/macos/Organiza/Services/FirebaseSyncService.swift /Users/builder/clone/macos/Organiza/Views/MailWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/MaintenanceView.swift /Users/builder/clone/macos/Organiza/Views/NotesView.swift /Users/builder/clone/macos/Organiza/Services/NotificationManager.swift /Users/builder/clone/macos/Organiza/OrganizaApp.swift /Users/builder/clone/macos/Organiza/Views/SecondaryWindowView.swift /Users/builder/clone/macos/Organiza/Views/SettingsSheet.swift /Users/builder/clone/macos/Organiza/Views/TasksView.swift /Users/builder/clone/macos/Organiza/Views/TopBarView.swift /Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift /Users/builder/clone/macos/Organiza/Models/WorkspaceModels.swift /Users/builder/clone/macos/Organiza/Store/WorkspaceStore.swift /Users/builder/clone/macos/Organiza/Views/YouTubeMusicDrawerView.swift /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/IOKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/DataDetection.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation1.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Spatial.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreVideo.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Dispatch.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Swift.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CryptoKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_Builtin_float.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/AppKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/XPC.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation2.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Network.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_WebKit_SwiftUI.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/DeveloperToolsSupport.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreTransferable.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/SwiftUICore.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/UniformTypeIdentifiers.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Metal.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/ObjectiveC.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/QuartzCore.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/OSLog.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation3.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Distributed.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Darwin.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Observation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_StringProcessing.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Foundation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/WebKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/simd.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Symbols.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreGraphics.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_Concurrency.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/AuthenticationServices.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/SwiftUI.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreData.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreFoundation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/System.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreText.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Accessibility.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Combine.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/LocalAuthentication.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/os.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreImage.swiftmodule/arm64e-apple-macos.swiftmodule /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdatomic-A1KZ36DDQ91UTYI4QUY59FK6A.pcm /Users/builder/clone/build/ModuleCache.noindex/CUPS-BMONOQ6EV2WWZT89EVKCLPFA9.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreFoundation-ARU4MYNHJN5YIIHE5WN6S4ZDO.pcm /Users/builder/clone/build/ModuleCache.noindex/Spatial-9268N7DZHD68PAJVNJQWCUTPH.pcm /Users/builder/clone/build/ModuleCache.noindex/libDER-3TCQJSSMW6WMGPF45U3CRNFU2.pcm /Users/builder/clone/build/ModuleCache.noindex/UserNotifications-E55T7JXVL6OGRDDK99SHXUVWN.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftUI-ERIKUATOTG9G7H71G7B62FHEB.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreVideo-6UVTHS4TYHKZI6ZPQNXZ9N9U4.pcm /Users/builder/clone/build/ModuleCache.noindex/IOSurface-4IRV9JXAG1QFR9L65D8DOB485.pcm /Users/builder/clone/build/ModuleCache.noindex/libkern-4FA64COEZJ3JA8U3XOQJOR35R.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreData-CE2UIBXZ00EGQKY873FHO4QT3.pcm /Users/builder/clone/build/ModuleCache.noindex/ObjectiveC-DV76V1I5PBR9I7Q8H18EZN36V.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_tgmath-56VJF00RKDI4KA7PO1I2CLLHN.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_inttypes-E474E98TGFIHJAJH8K677TPN8.pcm /Users/builder/clone/build/ModuleCache.noindex/_AvailabilityInternal-6DGW6FMU4J4HQBDWYH3DDSACH.pcm /Users/builder/clone/build/ModuleCache.noindex/launch-CZQQDJSTN7FGWVDL9NURRSGKR.pcm /Users/builder/clone/build/ModuleCache.noindex/XPC-AYL4KHZRKW9PI3RMO2E5766WF.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreImage-5R1IW5MSY58NIMI1SQMS7RUTW.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation2-1OI45ZCMN9JJ8A6S8FDLDF8E9.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdarg-52V9H13C472RA17MH3TM4RJRB.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreText-7KNQAZ0Y7RL7XRYQHWQLFDYD8.pcm /Users/builder/clone/build/ModuleCache.noindex/Darwin-E5IKHNL1Y2K2JG8EUVFY6W2L5.pcm /Users/builder/clone/build/ModuleCache.noindex/os_object-6IAP9U67IJBTPPM6WYNAV709T.pcm /Users/builder/clone/build/ModuleCache.noindex/Foundation-6E6B80PDZUZ2CF04IDTWD0HUH.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stddef-AS0WOQRWOO9XX9365OFMF4FWN.pcm /Users/builder/clone/build/ModuleCache.noindex/simd-7FHHEUG4ENHTIXNM51HWEVSEC.pcm /Users/builder/clone/build/ModuleCache.noindex/OSLog-6NRQUA0G69SVWU5FY7Y05M19M.pcm /Users/builder/clone/build/ModuleCache.noindex/WebKit-7022RJ3YW255N2MY82BWH88TY.pcm /Users/builder/clone/build/ModuleCache.noindex/DeveloperToolsSupport-D0H5RVZVWJV6EIUH5PSKFB8BQ.pcm /Users/builder/clone/build/ModuleCache.noindex/os_workgroup-6B4CY2HX8WAZ7HRT59MKMKZOF.pcm /Users/builder/clone/build/ModuleCache.noindex/OpenGL-3Q1UEDMOVSWLIYDADKKZUHK7N.pcm /Users/builder/clone/build/ModuleCache.noindex/LocalAuthentication-74WTPNR6JTERDCP6YBICSPI4O.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdint-2CPATX8PMSEEE3CIIZAFSI5D1.pcm /Users/builder/clone/build/ModuleCache.noindex/ApplicationServices-ZHBPCCHFY1ANICDYXT4YI4MJ.pcm /Users/builder/clone/build/ModuleCache.noindex/sys_types-EPG7JOCYDBBK25T0E3FT9UV9B.pcm /Users/builder/clone/build/ModuleCache.noindex/Network-BMBH6Y3R1SBV1Z26TORHVTKD9.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation1-2AFIS953U25BMS55UG7ZIDISS.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_intrinsics-2EWIZGFQG5DL7RJV0B3VICG8Q.pcm /Users/builder/clone/build/ModuleCache.noindex/UniformTypeIdentifiers-72X5FMKI8TCY8W27IRX2Y2WXK.pcm /Users/builder/clone/build/ModuleCache.noindex/AuthenticationServices-1X4ESWBF4CUC254Q4UDNXYJQ7.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdbool-1LIZNWPIN0XMVP6MUG8L9OYS7.pcm /Users/builder/clone/build/ModuleCache.noindex/Dispatch-DLJLW7Y8TS5XK6E2X03SH8G19.pcm /Users/builder/clone/build/ModuleCache.noindex/DiskArbitration-7TMDAQGZB5NLGB23G0JYKVTDQ.pcm /Users/builder/clone/build/ModuleCache.noindex/AppKit-F3YHJX628ZJVRASGEAJJBV69Z.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_limits-8NBFU8VRFNH26W2TTPGIMMV9I.pcm /Users/builder/clone/build/ModuleCache.noindex/_SwiftConcurrencyShims-5RKE0OTWRJM7M5N8R121I3VYG.pcm /Users/builder/clone/build/ModuleCache.noindex/CFNetwork-E4KR5VQUO67YALGB93F62ISD.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreServices-3VKLIAOBV62ET20BVRLPU7JXD.pcm /Users/builder/clone/build/ModuleCache.noindex/ptrauth-E4PXJ1H1U1HWYO9IOZ8ZZ5YMU.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftUICore-CYC6LXQ75NKBQNUF21Y2UDS2W.pcm /Users/builder/clone/build/ModuleCache.noindex/ColorSync-8IOQIZOPNMSKBN26GK3XQ5UOD.pcm /Users/builder/clone/build/ModuleCache.noindex/dnssd-7NL9QIRHZWGY7NYPUIOTTAV2U.pcm /Users/builder/clone/build/ModuleCache.noindex/Symbols-18FX7H162LJVG5CREATS8PU0M.pcm /Users/builder/clone/build/ModuleCache.noindex/IOKit-AFNZNKQB2DABBW7S2HOPE4C5K.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreGraphics-1SDCDWL27VSMLMRWN8FH6ILIN.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_float-4TX11FXULOWMTF44GHBEOUX3M.pcm /Users/builder/clone/build/ModuleCache.noindex/os-BE0SJCJD5JNW0QV7X8WJ4WX9I.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation3-1F3AQ3TLBA4U04BUWTPO9O9LK.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreTransferable-26BJ4LHEZF98CI06MVP672CIV.pcm /Users/builder/clone/build/ModuleCache.noindex/DataDetection-2JQXASIPFQ6TOFWDM8AI13V0F.pcm /Users/builder/clone/build/ModuleCache.noindex/QuartzCore-3M4YCJF3XA07KZ1HSTW33UOE.pcm /Users/builder/clone/build/ModuleCache.noindex/Accessibility-2TZB2YSMHZJLE5EIK25RJGGTQ.pcm /Users/builder/clone/build/ModuleCache.noindex/JavaScriptCore-1IUV4TI5AGLUQETDR2HD1K9I5.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftShims-7HOR5MZ78KZ2ETEUBVN1FOBCC.pcm /Users/builder/clone/build/ModuleCache.noindex/ImageIO-61O9P4P8QHFLBYKXFFZBWXNWE.pcm /Users/builder/clone/build/ModuleCache.noindex/Metal-DB8D0QLH36EMUH6QQT18VJKXP.pcm /Users/builder/clone/build/ModuleCache.noindex/ptrcheck-7XHU8PZHORCEKJMSWCWOAJBUJ.pcm /Users/builder/clone/build/ModuleCache.noindex/MachO-9SZ36U19JCSFU5RX17UBZE1N2.pcm /Users/builder/clone/build/ModuleCache.noindex/Security-EO90TMRRWXNYE4I926GKKOTPY.pcm /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-dependencies-1.json (in target 'Organiza' from project 'Organiza')
+
+CompileSwift normal arm64 (in target 'Organiza' from project 'Organiza')
+    cd /Users/builder/clone/macos
+    
+/Users/builder/clone/macos/Organiza/Store/BrowserManager.swift:552:42: error: call to main actor-isolated static method 'uniqueDownloadDestination(suggestedFilename:)' in a synchronous nonisolated context
+        let destination = BrowserManager.uniqueDownloadDestination(suggestedFilename: suggestedFilename)
+                                         ^
+/Users/builder/clone/macos/Organiza/Store/BrowserManager.swift:960:17: note: calls to static method 'uniqueDownloadDestination(suggestedFilename:)' from outside of its actor context are implicitly asynchronous
+    static func uniqueDownloadDestination(suggestedFilename: String) -> URL {
+                ^
+/Users/builder/clone/macos/Organiza/Store/BrowserManager.swift:567:28: warning: main actor-isolated property 'progress' can not be referenced from a nonisolated context
+        let url = download.progress.fileURL
+                           ^
+/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSProgress.h:248:34: note: property declared here
+@property (readonly) NSProgress *progress;
+                                 ^
+/Users/builder/clone/macos/Organiza/Store/BrowserManager.swift:578:28: warning: main actor-isolated property 'progress' can not be referenced from a nonisolated context
+        let url = download.progress.fileURL
+                           ^
+/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSProgress.h:248:34: note: property declared here
+@property (readonly) NSProgress *progress;
+                                 ^
+/Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift:230:34: warning: main actor-isolated property 'body' can not be referenced from a nonisolated context
+        guard let dict = message.body as? [String: Any] else { return }
+                                 ^
+/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/WebKit.framework/Headers/WKScriptMessage.h:47:42: note: property declared here
+@property (nonatomic, readonly, copy) id body;
+                                         ^
+/Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift:231:20: warning: main actor-isolated property 'name' can not be referenced from a nonisolated context
+        if message.name == "organizaNotify" {
+                   ^
+/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/WebKit.framework/Headers/WKScriptMessage.h:57:49: note: property declared here
+@property (nonatomic, readonly, copy) NSString *name;
+                                                ^
+/Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift:237:27: warning: main actor-isolated property 'name' can not be referenced from a nonisolated context
+        } else if message.name == "organizaMusic" {
+                          ^
+/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/WebKit.framework/Headers/WKScriptMessage.h:57:49: note: property declared here
+@property (nonatomic, readonly, copy) NSString *name;
+                                                ^
+
+Failed frontend command:
+/Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/builder/clone/macos/Organiza/Views/BrandTabIcon.swift /Users/builder/clone/macos/Organiza/Store/BrowserManager.swift /Users/builder/clone/macos/Organiza/Views/BrowserWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/CalculatorPopoverView.swift /Users/builder/clone/macos/Organiza/Views/ContentView.swift /Users/builder/clone/macos/Organiza/Services/FirebaseSyncService.swift /Users/builder/clone/macos/Organiza/Views/MailWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/MaintenanceView.swift /Users/builder/clone/macos/Organiza/Views/NotesView.swift /Users/builder/clone/macos/Organiza/Services/NotificationManager.swift /Users/builder/clone/macos/Organiza/OrganizaApp.swift /Users/builder/clone/macos/Organiza/Views/SecondaryWindowView.swift /Users/builder/clone/macos/Organiza/Views/SettingsSheet.swift /Users/builder/clone/macos/Organiza/Views/TasksView.swift /Users/builder/clone/macos/Organiza/Views/TopBarView.swift /Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift /Users/builder/clone/macos/Organiza/Models/WorkspaceModels.swift /Users/builder/clone/macos/Organiza/Store/WorkspaceStore.swift /Users/builder/clone/macos/Organiza/Views/YouTubeMusicDrawerView.swift -supplementary-output-file-map /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/supplementaryOutputs-1 -target arm64-apple-macos14.0 -disable-cross-import-overlay-search -swift-module-cross-import AuthenticationServices /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Cryptexes/OS/System/Library/Frameworks/AuthenticationServices.framework/Modules/AuthenticationServices.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import AuthenticationServices /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/AuthenticationServices.framework/Modules/AuthenticationServices.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -load-resolved-plugin /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-dependencies-1.json -debug-module-path /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza.swiftmodule -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode-26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk -I /Users/builder/clone/build/Build/Products/Release -F /Users/builder/clone/build/Build/Products/Release -no-color-diagnostics -Xcc -fno-color-diagnostics -g -debug-info-format\=dwarf -dwarf-version\=4 -module-cache-path /Users/builder/clone/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -swift-version 5 -O -serialize-debugging-options -const-gather-protocols-file /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/builder/clone/build/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/builder/clone/macos -file-compilation-dir /Users/builder/clone/macos -Xcc -ivfsstatcache -Xcc /Users/builder/clone/build/SDKStatCaches.noindex/macosx26.5-25F70-d39842d2bf39f7fb7e16d75350e60f5d.sdkstatcache -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-generated-files.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-own-target-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-all-target-headers.hmap -Xcc -iquote -Xcc /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Organiza-project-headers.hmap -Xcc -I/Users/builder/clone/build/Build/Products/Release/include -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources-normal/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources/arm64 -Xcc -I/Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/DerivedSources -no-auto-bridging-header-chaining -module-name Organiza -frontend-parseable-output -disable-clang-spi -clang-target arm64-apple-macos26.5 -target-sdk-version 26.5 -target-sdk-name macosx26.5 -in-process-plugin-server-path /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -enable-default-cmo -num-threads 7 -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrandTabIcon.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrowserManager.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrowserWorkspaceView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/CalculatorPopoverView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/ContentView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/FirebaseSyncService.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/MailWorkspaceView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/MaintenanceView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/NotesView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/NotificationManager.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/OrganizaApp.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/SecondaryWindowView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/SettingsSheet.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/TasksView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/TopBarView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/WebWorkspaceView.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/WorkspaceModels.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/WorkspaceStore.o -o /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/YouTubeMusicDrawerView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrandTabIcon.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrowserManager.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/BrowserWorkspaceView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/CalculatorPopoverView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/ContentView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/FirebaseSyncService.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/MailWorkspaceView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/MaintenanceView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/NotesView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/NotificationManager.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/OrganizaApp.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/SecondaryWindowView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/SettingsSheet.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/TasksView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/TopBarView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/WebWorkspaceView.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/WorkspaceModels.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/WorkspaceStore.o -index-unit-output-path /Organiza.build/Release/Organiza.build/Objects-normal/arm64/YouTubeMusicDrawerView.o
+** BUILD FAILED **
+
+
+The following build commands failed:
+	CompileSwift normal arm64 (in target 'Organiza' from project 'Organiza')
+	SwiftCompile normal arm64 Compiling\ BrandTabIcon.swift,\ BrowserManager.swift,\ BrowserWorkspaceView.swift,\ CalculatorPopoverView.swift,\ ContentView.swift,\ FirebaseSyncService.swift,\ MailWorkspaceView.swift,\ MaintenanceView.swift,\ NotesView.swift,\ NotificationManager.swift,\ OrganizaApp.swift,\ SecondaryWindowView.swift,\ SettingsSheet.swift,\ TasksView.swift,\ TopBarView.swift,\ WebWorkspaceView.swift,\ WorkspaceModels.swift,\ WorkspaceStore.swift,\ YouTubeMusicDrawerView.swift /Users/builder/clone/macos/Organiza/Views/BrandTabIcon.swift /Users/builder/clone/macos/Organiza/Store/BrowserManager.swift /Users/builder/clone/macos/Organiza/Views/BrowserWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/CalculatorPopoverView.swift /Users/builder/clone/macos/Organiza/Views/ContentView.swift /Users/builder/clone/macos/Organiza/Services/FirebaseSyncService.swift /Users/builder/clone/macos/Organiza/Views/MailWorkspaceView.swift /Users/builder/clone/macos/Organiza/Views/MaintenanceView.swift /Users/builder/clone/macos/Organiza/Views/NotesView.swift /Users/builder/clone/macos/Organiza/Services/NotificationManager.swift /Users/builder/clone/macos/Organiza/OrganizaApp.swift /Users/builder/clone/macos/Organiza/Views/SecondaryWindowView.swift /Users/builder/clone/macos/Organiza/Views/SettingsSheet.swift /Users/builder/clone/macos/Organiza/Views/TasksView.swift /Users/builder/clone/macos/Organiza/Views/TopBarView.swift /Users/builder/clone/macos/Organiza/Views/WebWorkspaceView.swift /Users/builder/clone/macos/Organiza/Models/WorkspaceModels.swift /Users/builder/clone/macos/Organiza/Store/WorkspaceStore.swift /Users/builder/clone/macos/Organiza/Views/YouTubeMusicDrawerView.swift /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/IOKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/DataDetection.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation1.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Spatial.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreVideo.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Dispatch.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Swift.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CryptoKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_Builtin_float.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/AppKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/XPC.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation2.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Network.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_WebKit_SwiftUI.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/DeveloperToolsSupport.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreTransferable.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/SwiftUICore.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/UniformTypeIdentifiers.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Metal.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/ObjectiveC.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/QuartzCore.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/OSLog.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_DarwinFoundation3.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Distributed.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Darwin.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Observation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_StringProcessing.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Foundation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/WebKit.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/simd.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Symbols.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreGraphics.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/_Concurrency.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/AuthenticationServices.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/SwiftUI.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreData.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreFoundation.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/System.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreText.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Accessibility.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/Combine.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/LocalAuthentication.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/os.swiftmodule/arm64e-apple-macos.swiftmodule /Applications/Xcode-26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/prebuilt-modules/26.5/CoreImage.swiftmodule/arm64e-apple-macos.swiftmodule /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdatomic-A1KZ36DDQ91UTYI4QUY59FK6A.pcm /Users/builder/clone/build/ModuleCache.noindex/CUPS-BMONOQ6EV2WWZT89EVKCLPFA9.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreFoundation-ARU4MYNHJN5YIIHE5WN6S4ZDO.pcm /Users/builder/clone/build/ModuleCache.noindex/Spatial-9268N7DZHD68PAJVNJQWCUTPH.pcm /Users/builder/clone/build/ModuleCache.noindex/libDER-3TCQJSSMW6WMGPF45U3CRNFU2.pcm /Users/builder/clone/build/ModuleCache.noindex/UserNotifications-E55T7JXVL6OGRDDK99SHXUVWN.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftUI-ERIKUATOTG9G7H71G7B62FHEB.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreVideo-6UVTHS4TYHKZI6ZPQNXZ9N9U4.pcm /Users/builder/clone/build/ModuleCache.noindex/IOSurface-4IRV9JXAG1QFR9L65D8DOB485.pcm /Users/builder/clone/build/ModuleCache.noindex/libkern-4FA64COEZJ3JA8U3XOQJOR35R.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreData-CE2UIBXZ00EGQKY873FHO4QT3.pcm /Users/builder/clone/build/ModuleCache.noindex/ObjectiveC-DV76V1I5PBR9I7Q8H18EZN36V.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_tgmath-56VJF00RKDI4KA7PO1I2CLLHN.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_inttypes-E474E98TGFIHJAJH8K677TPN8.pcm /Users/builder/clone/build/ModuleCache.noindex/_AvailabilityInternal-6DGW6FMU4J4HQBDWYH3DDSACH.pcm /Users/builder/clone/build/ModuleCache.noindex/launch-CZQQDJSTN7FGWVDL9NURRSGKR.pcm /Users/builder/clone/build/ModuleCache.noindex/XPC-AYL4KHZRKW9PI3RMO2E5766WF.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreImage-5R1IW5MSY58NIMI1SQMS7RUTW.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation2-1OI45ZCMN9JJ8A6S8FDLDF8E9.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdarg-52V9H13C472RA17MH3TM4RJRB.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreText-7KNQAZ0Y7RL7XRYQHWQLFDYD8.pcm /Users/builder/clone/build/ModuleCache.noindex/Darwin-E5IKHNL1Y2K2JG8EUVFY6W2L5.pcm /Users/builder/clone/build/ModuleCache.noindex/os_object-6IAP9U67IJBTPPM6WYNAV709T.pcm /Users/builder/clone/build/ModuleCache.noindex/Foundation-6E6B80PDZUZ2CF04IDTWD0HUH.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stddef-AS0WOQRWOO9XX9365OFMF4FWN.pcm /Users/builder/clone/build/ModuleCache.noindex/simd-7FHHEUG4ENHTIXNM51HWEVSEC.pcm /Users/builder/clone/build/ModuleCache.noindex/OSLog-6NRQUA0G69SVWU5FY7Y05M19M.pcm /Users/builder/clone/build/ModuleCache.noindex/WebKit-7022RJ3YW255N2MY82BWH88TY.pcm /Users/builder/clone/build/ModuleCache.noindex/DeveloperToolsSupport-D0H5RVZVWJV6EIUH5PSKFB8BQ.pcm /Users/builder/clone/build/ModuleCache.noindex/os_workgroup-6B4CY2HX8WAZ7HRT59MKMKZOF.pcm /Users/builder/clone/build/ModuleCache.noindex/OpenGL-3Q1UEDMOVSWLIYDADKKZUHK7N.pcm /Users/builder/clone/build/ModuleCache.noindex/LocalAuthentication-74WTPNR6JTERDCP6YBICSPI4O.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdint-2CPATX8PMSEEE3CIIZAFSI5D1.pcm /Users/builder/clone/build/ModuleCache.noindex/ApplicationServices-ZHBPCCHFY1ANICDYXT4YI4MJ.pcm /Users/builder/clone/build/ModuleCache.noindex/sys_types-EPG7JOCYDBBK25T0E3FT9UV9B.pcm /Users/builder/clone/build/ModuleCache.noindex/Network-BMBH6Y3R1SBV1Z26TORHVTKD9.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation1-2AFIS953U25BMS55UG7ZIDISS.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_intrinsics-2EWIZGFQG5DL7RJV0B3VICG8Q.pcm /Users/builder/clone/build/ModuleCache.noindex/UniformTypeIdentifiers-72X5FMKI8TCY8W27IRX2Y2WXK.pcm /Users/builder/clone/build/ModuleCache.noindex/AuthenticationServices-1X4ESWBF4CUC254Q4UDNXYJQ7.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_stdbool-1LIZNWPIN0XMVP6MUG8L9OYS7.pcm /Users/builder/clone/build/ModuleCache.noindex/Dispatch-DLJLW7Y8TS5XK6E2X03SH8G19.pcm /Users/builder/clone/build/ModuleCache.noindex/DiskArbitration-7TMDAQGZB5NLGB23G0JYKVTDQ.pcm /Users/builder/clone/build/ModuleCache.noindex/AppKit-F3YHJX628ZJVRASGEAJJBV69Z.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_limits-8NBFU8VRFNH26W2TTPGIMMV9I.pcm /Users/builder/clone/build/ModuleCache.noindex/_SwiftConcurrencyShims-5RKE0OTWRJM7M5N8R121I3VYG.pcm /Users/builder/clone/build/ModuleCache.noindex/CFNetwork-E4KR5VQUO67YALGB93F62ISD.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreServices-3VKLIAOBV62ET20BVRLPU7JXD.pcm /Users/builder/clone/build/ModuleCache.noindex/ptrauth-E4PXJ1H1U1HWYO9IOZ8ZZ5YMU.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftUICore-CYC6LXQ75NKBQNUF21Y2UDS2W.pcm /Users/builder/clone/build/ModuleCache.noindex/ColorSync-8IOQIZOPNMSKBN26GK3XQ5UOD.pcm /Users/builder/clone/build/ModuleCache.noindex/dnssd-7NL9QIRHZWGY7NYPUIOTTAV2U.pcm /Users/builder/clone/build/ModuleCache.noindex/Symbols-18FX7H162LJVG5CREATS8PU0M.pcm /Users/builder/clone/build/ModuleCache.noindex/IOKit-AFNZNKQB2DABBW7S2HOPE4C5K.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreGraphics-1SDCDWL27VSMLMRWN8FH6ILIN.pcm /Users/builder/clone/build/ModuleCache.noindex/_Builtin_float-4TX11FXULOWMTF44GHBEOUX3M.pcm /Users/builder/clone/build/ModuleCache.noindex/os-BE0SJCJD5JNW0QV7X8WJ4WX9I.pcm /Users/builder/clone/build/ModuleCache.noindex/_DarwinFoundation3-1F3AQ3TLBA4U04BUWTPO9O9LK.pcm /Users/builder/clone/build/ModuleCache.noindex/CoreTransferable-26BJ4LHEZF98CI06MVP672CIV.pcm /Users/builder/clone/build/ModuleCache.noindex/DataDetection-2JQXASIPFQ6TOFWDM8AI13V0F.pcm /Users/builder/clone/build/ModuleCache.noindex/QuartzCore-3M4YCJF3XA07KZ1HSTW33UOE.pcm /Users/builder/clone/build/ModuleCache.noindex/Accessibility-2TZB2YSMHZJLE5EIK25RJGGTQ.pcm /Users/builder/clone/build/ModuleCache.noindex/JavaScriptCore-1IUV4TI5AGLUQETDR2HD1K9I5.pcm /Users/builder/clone/build/ModuleCache.noindex/SwiftShims-7HOR5MZ78KZ2ETEUBVN1FOBCC.pcm /Users/builder/clone/build/ModuleCache.noindex/ImageIO-61O9P4P8QHFLBYKXFFZBWXNWE.pcm /Users/builder/clone/build/ModuleCache.noindex/Metal-DB8D0QLH36EMUH6QQT18VJKXP.pcm /Users/builder/clone/build/ModuleCache.noindex/ptrcheck-7XHU8PZHORCEKJMSWCWOAJBUJ.pcm /Users/builder/clone/build/ModuleCache.noindex/MachO-9SZ36U19JCSFU5RX17UBZE1N2.pcm /Users/builder/clone/build/ModuleCache.noindex/Security-EO90TMRRWXNYE4I926GKKOTPY.pcm /Users/builder/clone/build/Build/Intermediates.noindex/Organiza.build/Release/Organiza.build/Objects-normal/arm64/Organiza-dependencies-1.json (in target 'Organiza' from project 'Organiza')
+	Building project Organiza with scheme Organiza and configuration Release
+(3 failures)
+O
+Allen Rojas
+O
+
+Applications
+Builds
+OTA Updates
+App Preview
+Settings
+Billing
+Allen Rojas
+
+Google-App
+Google-App
+github.com/artorrens-cr/Google-App
+
+
+Start new build
+Build overview
+ID:
+6b07dec95875c49912d64446
+
+Please provide this ID when you contact our support team
+Index:
+9
+Status:
+failed
+Workflow:
+Organiza macOS Build
+Started by:
+Allen Rojas
+Allen Rojas
+ar.torrens@icloud.com
+Started:
+7 hours ago
+Nov 26th, 2026 at 01:25 CST
+Duration:
+1m 5s
+Machine:
+Mac mini M2
+Branch:
+main
+Commit:
+390b167
+Your trial ends December 1, 2026. Enable billing to run new builds after that date.
+Enable billing
+Click on the build steps for details.
+Preparing build machine
+23s
+Fetching app sources
+4s
+Install XcodeGen
+17s
+Generate Xcode Project
+1s
+Package .app and .dmg
+< 1s
+Publishing
+1s
+Cleaning up
+< 1s
+Step 4 script `Build Organiza.app (Personal / Unsigned)` exited with status code 65
+
