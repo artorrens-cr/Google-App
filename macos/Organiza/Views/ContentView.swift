@@ -74,6 +74,24 @@ struct ContentView: View {
                             } else {
                                 MailWorkspaceView()
                             }
+                        case .browser:
+                            if store.isSecondMonitorOpen && otherTab == .browser && role == .secondary {
+                                ContentUnavailableView(
+                                    "Abierto en la otra ventana",
+                                    systemImage: "rectangle.split.2x1",
+                                    description: Text("El Navegador se está mostrando en la otra ventana.")
+                                )
+                                .overlay(alignment: .bottom) {
+                                    Button("Traer a esta ventana") {
+                                        store.selectTab(.browser, for: role)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(OrganizaTheme.primaryBlue)
+                                    .padding(.bottom, 40)
+                                }
+                            } else {
+                                BrowserWorkspaceView(browserManager: store.browserManager)
+                            }
                         default:
                             EmptyView()
                         }

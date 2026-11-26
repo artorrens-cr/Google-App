@@ -29,6 +29,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onMusicStateChange: ((YouTubeMusicState) -> Void)?
+    var onOpenExternalURL: ((URL) -> Void)?
 
     private var titleObservation: NSKeyValueObservation?
 
@@ -307,7 +308,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             if allowedInApp {
                 webView.load(navigationAction.request)
             } else {
-                NSWorkspace.shared.open(url)
+                let scheme = url.scheme?.lowercased() ?? ""
+                if (scheme == "http" || scheme == "https"), let onOpenExternalURL {
+                    onOpenExternalURL(url)
+                } else {
+                    NSWorkspace.shared.open(url)
+                }
             }
         }
         return nil

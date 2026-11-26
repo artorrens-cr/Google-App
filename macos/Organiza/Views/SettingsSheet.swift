@@ -8,6 +8,7 @@ struct SettingsSheet: View {
     @State private var odooURL = ""
     @State private var teamsURL = ""
     @State private var hostingerMailURL = ""
+    @State private var browserHomeURL = ""
     @State private var whatsapp1Label = ""
     @State private var whatsapp2Label = ""
     @State private var whatsapp3Label = ""
@@ -129,6 +130,14 @@ struct SettingsSheet: View {
                             TextField("https://mail.hostinger.com", text: $hostingerMailURL)
                                 .textFieldStyle(.roundedBorder)
                         }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Página de inicio del Navegador")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                            TextField("https://www.google.com", text: $browserHomeURL)
+                                .textFieldStyle(.roundedBorder)
+                        }
                     }
 
                     // WhatsApp labels
@@ -166,6 +175,7 @@ struct SettingsSheet: View {
                     )
                     store.updateSettings(updated)
                     store.updateHostingerMailURL(hostingerMailURL)
+                    store.browserManager.updateHomeURL(browserHomeURL)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -173,13 +183,14 @@ struct SettingsSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 540, height: 540)
+        .frame(width: 540, height: 570)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             store.syncError = nil
             odooURL = store.settings.odooURL
             teamsURL = store.settings.teamsURL
             hostingerMailURL = store.hostingerMailURL
+            browserHomeURL = store.browserManager.homeURL
             whatsapp1Label = store.settings.whatsapp1Label
             whatsapp2Label = store.settings.whatsapp2Label
             whatsapp3Label = store.settings.whatsapp3Label

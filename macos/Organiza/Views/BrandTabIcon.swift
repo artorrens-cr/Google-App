@@ -26,6 +26,8 @@ struct BrandTabIcon: View {
             return Color(red: 0.984, green: 0.573, blue: 0.235)
         case .tasks, .mail:
             return Color(red: 0.220, green: 0.741, blue: 0.973)
+        case .browser:
+            return Color(red: 0.376, green: 0.647, blue: 0.980)
         case .notes:
             return Color(red: 0.984, green: 0.749, blue: 0.141)
         case .youtubeMusic:

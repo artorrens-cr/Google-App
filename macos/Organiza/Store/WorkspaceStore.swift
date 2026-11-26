@@ -27,6 +27,7 @@ final class WorkspaceStore: ObservableObject {
 
     let firebaseSync = FirebaseSyncService()
     let notificationManager = NotificationManager()
+    let browserManager = BrowserManager()
 
     // Deterministic UUIDs per web slot so WKWebsiteDataStore persists sessions independently across launches
     let webSessionUUIDs: [SidebarTab: UUID] = [
@@ -108,7 +109,7 @@ final class WorkspaceStore: ObservableObject {
         case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
-        case .tasks, .notes, .maintenance, .mail: return ""
+        case .tasks, .notes, .maintenance, .mail, .browser: return ""
         }
     }
 
@@ -168,6 +169,9 @@ final class WorkspaceStore: ObservableObject {
                     self?.musicState = state
                 }
             }
+            controller.onOpenExternalURL = { [weak self] url in
+                self?.openURLInInternalBrowser(url)
+            }
             webControllers[tab] = controller
         }
 
@@ -189,7 +193,21 @@ final class WorkspaceStore: ObservableObject {
                 let finalTitle = title.isEmpty ? account.title : "\(account.title) · \(title)"
                 self.notificationManager.sendNativeNotification(tab: .mail, title: finalTitle, body: body)
             }
+            controller.onOpenExternalURL = { [weak self] url in
+                self?.openURLInInternalBrowser(url)
+            }
             mailControllers[account] = controller
+        }
+    }
+
+    func openURLInInternalBrowser(_ url: URL) {
+        browserManager.openNewTab(urlString: url.absoluteString, switchTo: true)
+        if isSecondMonitorOpen && secondaryWindow?.isKeyWindow == true {
+            selectSecondaryTab(.browser)
+        } else if !isPrimaryOpen && isSecondaryOpen {
+            selectSecondaryTab(.browser)
+        } else {
+            selectMainTab(.browser)
         }
     }
 

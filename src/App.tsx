@@ -11,6 +11,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Globe,
   ListTodo,
   LogOut,
   Mail,
@@ -24,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import {OdooLogoIcon, TeamsLogoIcon} from './components/BrandIcons';
+import {BrowserWorkspace} from './components/BrowserWorkspace';
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
 import {MailWorkspace} from './components/MailWorkspace';
@@ -1046,6 +1048,10 @@ export default function App() {
       );
     }
 
+    if (tabToRender === 'browser') {
+      return <BrowserWorkspace />;
+    }
+
     return (
       <WebIntegrationPanel
         tab={tabToRender}
@@ -1104,6 +1110,12 @@ export default function App() {
               icon={<Mail className="h-4 w-4 text-sky-400" />}
               label="Correo (5 cuentas)"
               unreadCount={unreadCounts.mail ?? 0}
+            />
+            <TopIconButton
+              active={activeTab === 'browser'}
+              onClick={() => setActiveTab('browser')}
+              icon={<Globe className="h-4 w-4 text-blue-400" />}
+              label="Navegador"
             />
             <TopIconButton
               active={activeTab === 'odoo'}
@@ -1277,6 +1289,12 @@ export default function App() {
                     icon={<Mail className="h-3.5 w-3.5 text-sky-400" />}
                     label="Correo"
                     unreadCount={unreadCounts.mail ?? 0}
+                  />
+                  <TopIconButton
+                    active={secondaryTab === 'browser'}
+                    onClick={() => setSecondaryTab('browser')}
+                    icon={<Globe className="h-3.5 w-3.5 text-blue-400" />}
+                    label="Navegador"
                   />
                   <TopIconButton
                     active={secondaryTab === 'odoo'}

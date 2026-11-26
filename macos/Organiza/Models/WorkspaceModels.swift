@@ -23,6 +23,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case notes
     case maintenance
     case mail
+    case browser
     case odoo
     case teams
     case whatsapp1
@@ -33,7 +34,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     static var mainBarTabs: [SidebarTab] {
-        [.tasks, .notes, .maintenance, .mail, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
+        [.tasks, .notes, .maintenance, .mail, .browser, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
     }
 
     var defaultTitle: String {
@@ -42,6 +43,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .notes: return "Notas"
         case .maintenance: return "Mantenimiento"
         case .mail: return "Correo"
+        case .browser: return "Navegador"
         case .odoo: return "Odoo"
         case .teams: return "Teams"
         case .whatsapp1: return "WhatsApp 1"
@@ -57,6 +59,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .notes: return "note.text"
         case .maintenance: return "wrench.and.screwdriver"
         case .mail: return "envelope"
+        case .browser: return "globe"
         case .odoo: return "building.2"
         case .teams: return "video"
         case .whatsapp1, .whatsapp2, .whatsapp3: return "message"
@@ -77,13 +80,13 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic:
             return true
-        case .tasks, .notes, .maintenance, .mail:
+        case .tasks, .notes, .maintenance, .mail, .browser:
             return false
         }
     }
 
     var usesHostedWebViews: Bool {
-        isWebTab || self == .mail
+        isWebTab || self == .mail || self == .browser
     }
 
     var supportsUnreadBadge: Bool {
