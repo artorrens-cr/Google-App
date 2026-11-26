@@ -207,7 +207,12 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
         let resolved = BrowserManager.normalizeInput(trimmed)
         guard let url = URL(string: resolved) else { return }
         self.urlString = resolved
-        webView.load(URLRequest(url: url))
+        if url.isFileURL {
+            self.title = url.lastPathComponent
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
     }
 
     func showStartPage() {
@@ -475,11 +480,26 @@ final class BrowserTabController: NSObject, ObservableObject, Identifiable, WKNa
             let scheme = url.scheme?.lowercased() ?? ""
             if scheme == "http" || scheme == "https" {
                 onOpenNewTab?(url, isPrivate)
-            } else {
+            } else if scheme != "blob" && scheme != "data" {
                 NSWorkspace.shared.open(url)
             }
         }
         return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        panel.begin { response in
+            completionHandler(response == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(
@@ -980,7 +1000,7 @@ final class BrowserManager: ObservableObject {
         if trimmed == BrowserTabController.startPageURL {
             return trimmed
         }
-        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("file://") {
             return trimmed
         }
 

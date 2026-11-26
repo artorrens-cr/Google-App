@@ -172,6 +172,18 @@ final class WorkspaceStore: ObservableObject {
             controller.onOpenExternalURL = { [weak self] url in
                 self?.openURLInInternalBrowser(url)
             }
+            controller.onOpenFileInBrowser = { [weak self] fileURL in
+                self?.openURLInInternalBrowser(fileURL)
+            }
+            controller.onDownloadRecorded = { [weak self] item in
+                guard let self else { return }
+                self.browserManager.downloads.insert(item, at: 0)
+                self.notificationManager.sendNativeNotification(
+                    tab: tab,
+                    title: "Descarga completada",
+                    body: item.filename
+                )
+            }
             webControllers[tab] = controller
         }
 
@@ -195,6 +207,18 @@ final class WorkspaceStore: ObservableObject {
             }
             controller.onOpenExternalURL = { [weak self] url in
                 self?.openURLInInternalBrowser(url)
+            }
+            controller.onOpenFileInBrowser = { [weak self] fileURL in
+                self?.openURLInInternalBrowser(fileURL)
+            }
+            controller.onDownloadRecorded = { [weak self] item in
+                guard let self else { return }
+                self.browserManager.downloads.insert(item, at: 0)
+                self.notificationManager.sendNativeNotification(
+                    tab: .mail,
+                    title: "Descarga completada",
+                    body: item.filename
+                )
             }
             mailControllers[account] = controller
         }
