@@ -24,7 +24,7 @@ struct BrandTabIcon: View {
             return Color(red: 0.204, green: 0.827, blue: 0.600)
         case .maintenance:
             return Color(red: 0.984, green: 0.573, blue: 0.235)
-        case .tasks:
+        case .tasks, .mail:
             return Color(red: 0.220, green: 0.741, blue: 0.973)
         case .notes:
             return Color(red: 0.984, green: 0.749, blue: 0.141)
@@ -34,6 +34,61 @@ struct BrandTabIcon: View {
             return Color(red: 0.643, green: 0.400, blue: 0.596)
         case .teams:
             return Color(red: 0.314, green: 0.349, blue: 0.788)
+        }
+    }
+}
+
+struct MailAccountBrandIcon: View {
+    let account: MailAccount
+    var size: CGFloat = 18
+
+    var body: some View {
+        switch account {
+        case .gmail:
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.22)
+                    .fill(Color(red: 0.918, green: 0.263, blue: 0.208).opacity(0.16))
+                Text("M")
+                    .font(.system(size: size * 0.54, weight: .bold))
+                    .foregroundStyle(Color(red: 0.918, green: 0.263, blue: 0.208))
+            }
+            .frame(width: size, height: size)
+        case .outlookPersonal:
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.22)
+                    .fill(Color(red: 0.000, green: 0.471, blue: 0.831))
+                Text("O")
+                    .font(.system(size: size * 0.54, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: size, height: size)
+        case .microsoft365:
+            VStack(spacing: size * 0.08) {
+                HStack(spacing: size * 0.08) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.949, green: 0.314, blue: 0.133))
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.498, green: 0.729, blue: 0.000))
+                }
+                HStack(spacing: size * 0.08) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.000, green: 0.643, blue: 0.937))
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 1.000, green: 0.725, blue: 0.000))
+                }
+            }
+            .frame(width: size * 0.82, height: size * 0.82)
+            .frame(width: size, height: size)
+        case .icloud:
+            Image(systemName: "icloud.fill")
+                .font(.system(size: size * 0.76))
+                .foregroundStyle(Color(red: 0.220, green: 0.741, blue: 0.973))
+                .frame(width: size, height: size)
+        case .hostinger:
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.22)
+                    .fill(Color(red: 0.404, green: 0.239, blue: 0.902))
+                Text("H")
+                    .font(.system(size: size * 0.54, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: size, height: size)
         }
     }
 }

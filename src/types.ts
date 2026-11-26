@@ -2,11 +2,14 @@ export type TabId =
   | 'tasks'
   | 'notes'
   | 'maintenance'
+  | 'mail'
   | 'odoo'
   | 'teams'
   | 'whatsapp1'
   | 'whatsapp2'
   | 'whatsapp3';
+
+export type MailAccountId = 'gmail' | 'outlookPersonal' | 'microsoft365' | 'icloud' | 'hostinger';
 
 export type TaskPriority = 'Baja' | 'Media' | 'Alta' | 'Urgente';
 export type TaskStatus = 'Pendiente' | 'En progreso' | 'Completada';

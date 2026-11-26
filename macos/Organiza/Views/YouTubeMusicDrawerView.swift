@@ -2,12 +2,17 @@ import SwiftUI
 
 struct YouTubeMusicTopBarPlayer: View {
     @EnvironmentObject private var store: WorkspaceStore
+    let role: WindowRole
+
+    private var isDropdownOpenHere: Bool {
+        store.showYouTubeMusicBrowser && store.youtubeMusicDropdownRole == role
+    }
 
     var body: some View {
         let state = store.musicState
         HStack(spacing: 10) {
             Button {
-                store.showYouTubeMusicBrowser.toggle()
+                store.toggleYouTubeMusicBrowser(from: role)
             } label: {
                 HStack(spacing: 8) {
                     artworkView(urlString: state.artworkURL, isPlaying: state.isPlaying)
@@ -44,6 +49,7 @@ struct YouTubeMusicTopBarPlayer: View {
 
                     Button {
                         if !state.hasTrack {
+                            store.youtubeMusicDropdownRole = role
                             store.showYouTubeMusicBrowser = true
                         } else {
                             controller.toggleYouTubeMusicPlayPause()
@@ -76,15 +82,15 @@ struct YouTubeMusicTopBarPlayer: View {
             }
 
             Button {
-                store.showYouTubeMusicBrowser.toggle()
+                store.toggleYouTubeMusicBrowser(from: role)
             } label: {
-                Image(systemName: store.showYouTubeMusicBrowser ? "chevron.up" : "chevron.down")
+                Image(systemName: isDropdownOpenHere ? "chevron.up" : "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(store.showYouTubeMusicBrowser ? Color.pink : OrganizaTheme.textSecondary)
+                    .foregroundStyle(isDropdownOpenHere ? Color.pink : OrganizaTheme.textSecondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(store.showYouTubeMusicBrowser ? "Minimizar YouTube Music" : "Desplegar YouTube Music")
+            .help(isDropdownOpenHere ? "Minimizar YouTube Music" : "Desplegar YouTube Music")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -94,7 +100,7 @@ struct YouTubeMusicTopBarPlayer: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(store.showYouTubeMusicBrowser ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
+                .stroke(isDropdownOpenHere ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
         )
     }
 

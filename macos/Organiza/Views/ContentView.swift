@@ -1,50 +1,103 @@
 import SwiftUI
+import AppKit
+
+private struct WindowAccessor: NSViewRepresentable {
+    let onResolve: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            if let window = view.window {
+                onResolve(window)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if let window = nsView.window {
+                onResolve(window)
+            }
+        }
+    }
+}
 
 struct ContentView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    let role: WindowRole
     @State private var showingSettingsSheet = false
 
     private let webTabs: [SidebarTab] = [.odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
 
+    private var currentTab: SidebarTab {
+        store.activeTab(for: role)
+    }
+
+    private var otherTab: SidebarTab {
+        store.activeTab(for: role == .primary ? .secondary : .primary)
+    }
+
+    private var isYouTubeDropdownVisibleHere: Bool {
+        store.showYouTubeMusicBrowser && store.youtubeMusicDropdownRole == role
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            TopBarView(showingSettingsSheet: $showingSettingsSheet)
+            TopBarView(role: role, showingSettingsSheet: $showingSettingsSheet)
 
             ZStack(alignment: .top) {
                 ZStack {
                     Group {
-                        switch store.selectedTab {
+                        switch currentTab {
                         case .tasks:
                             TasksView()
                         case .notes:
                             NotesView()
                         case .maintenance:
                             MaintenanceView()
-                        default:
-                            EmptyView()
-                        }
-                    }
-                    .opacity(store.selectedTab.isWebTab ? 0 : 1)
-                    .allowsHitTesting(!store.selectedTab.isWebTab)
-
-                    ForEach(webTabs) { tab in
-                        if store.isSecondMonitorOpen && store.secondaryTab == tab {
-                            if store.selectedTab == tab {
+                        case .mail:
+                            if store.isSecondMonitorOpen && otherTab == .mail && role == .secondary {
                                 ContentUnavailableView(
-                                    "Abierto en el Monitor 2",
+                                    "Abierto en la otra ventana",
                                     systemImage: "rectangle.split.2x1",
-                                    description: Text("Esta pestaña se está mostrando en la ventana del segundo monitor.")
+                                    description: Text("El módulo de Correo se está mostrando en la otra ventana.")
                                 )
                                 .overlay(alignment: .bottom) {
-                                    Button("Traer a la ventana principal") {
-                                        store.selectMainTab(tab)
+                                    Button("Traer a esta ventana") {
+                                        store.selectTab(.mail, for: role)
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(OrganizaTheme.primaryBlue)
                                     .padding(.bottom, 40)
                                 }
+                            } else {
+                                MailWorkspaceView()
                             }
-                        } else if let controller = store.controller(for: tab),
+                        default:
+                            EmptyView()
+                        }
+                    }
+                    .opacity(currentTab.isWebTab ? 0 : 1)
+                    .allowsHitTesting(!currentTab.isWebTab)
+
+                    ForEach(webTabs) { tab in
+                        if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {
+                            ContentUnavailableView(
+                                "Abierto en la otra ventana",
+                                systemImage: "rectangle.split.2x1",
+                                description: Text("Esta pestaña se está mostrando en la otra ventana.")
+                            )
+                            .overlay(alignment: .bottom) {
+                                Button("Traer a esta ventana") {
+                                    store.selectTab(tab, for: role)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(OrganizaTheme.primaryBlue)
+                                .padding(.bottom, 40)
+                            }
+                        } else if !(store.isSecondMonitorOpen && otherTab == tab),
+                                  let controller = store.controller(for: tab),
                                   let sessionId = store.webSessionUUIDs[tab] {
                             WebWorkspaceContainer(
                                 controller: controller,
@@ -62,29 +115,30 @@ struct ContentView: View {
                                     store.updateSettings(updated)
                                 }
                             )
-                            .opacity(store.selectedTab == tab ? 1 : 0)
-                            .allowsHitTesting(store.selectedTab == tab)
+                            .opacity(currentTab == tab ? 1 : 0)
+                            .allowsHitTesting(currentTab == tab)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(OrganizaTheme.canvasBg)
 
-                // Dropdown YouTube Music panel anchored beneath top bar center player
-                YouTubeMusicBrowserPanel()
-                    .frame(
-                        width: store.showYouTubeMusicBrowser ? 430 : 0,
-                        height: store.showYouTubeMusicBrowser ? 520 : 0
-                    )
-                    .opacity(store.showYouTubeMusicBrowser ? 1 : 0)
-                    .allowsHitTesting(store.showYouTubeMusicBrowser)
-                    .clipped()
-                    .padding(.top, store.showYouTubeMusicBrowser ? 10 : 0)
+                // Dropdown YouTube Music panel anchored beneath the active window's top bar
+                if isYouTubeDropdownVisibleHere {
+                    YouTubeMusicBrowserPanel()
+                        .frame(width: 430, height: 520)
+                        .padding(.top, 10)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(OrganizaTheme.canvasBg)
         }
         .background(OrganizaTheme.canvasBg)
+        .background(
+            WindowAccessor { window in
+                store.registerWindow(window, role: role)
+            }
+        )
         .sheet(isPresented: $showingSettingsSheet) {
             SettingsSheet()
                 .environmentObject(store)

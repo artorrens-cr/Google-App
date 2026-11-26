@@ -3,11 +3,12 @@ import SwiftUI
 struct TopBarView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.openWindow) private var openWindow
+    let role: WindowRole
     @Binding var showingSettingsSheet: Bool
     @State private var showingCalculator = false
 
     private let managementTabs: [SidebarTab] = [.tasks, .notes, .maintenance]
-    private let integrationTabs: [SidebarTab] = [.odoo, .teams]
+    private let integrationTabs: [SidebarTab] = [.mail, .odoo, .teams]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     var body: some View {
@@ -45,15 +46,14 @@ struct TopBarView: View {
             Spacer(minLength: 8)
 
             // Center Zone: Compact Always-Active YouTube Music Mini Player
-            YouTubeMusicTopBarPlayer()
+            YouTubeMusicTopBarPlayer(role: role)
 
             Spacer(minLength: 8)
 
             // Right Zone: Utility Buttons
             HStack(spacing: 8) {
                 Button {
-                    store.openOrFocusSecondMonitor()
-                    openWindow(id: "secondary")
+                    store.toggleDualMonitor(from: role, openWindow: openWindow)
                 } label: {
                     Image(systemName: "rectangle.split.2x1")
                         .font(.system(size: 13.5, weight: .medium))
@@ -69,7 +69,7 @@ struct TopBarView: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .help("Extender a 2 monitores")
+                .help(store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores")
 
                 Button {
                     showingCalculator.toggle()
@@ -148,11 +148,12 @@ struct TopBarView: View {
 
     @ViewBuilder
     private func iconGroup(_ tabs: [SidebarTab]) -> some View {
+        let activeTab = store.activeTab(for: role)
         ForEach(tabs) { tab in
-            let isSelected = store.selectedTab == tab
+            let isSelected = activeTab == tab
             let unread = store.unreadCount(for: tab)
             Button {
-                store.selectMainTab(tab)
+                store.selectTab(tab, for: role)
             } label: {
                 ZStack(alignment: .topTrailing) {
                     BrandTabIcon(tab: tab, isSelected: isSelected, size: 17)

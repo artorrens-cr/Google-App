@@ -6,15 +6,20 @@ import AppKit
 final class WorkspaceStore: ObservableObject {
     @Published var settings: WorkspaceSettings = .defaults
     @Published var selectedTab: SidebarTab = .tasks
-    @Published var secondaryTab: SidebarTab? = nil
+    @Published var secondaryTab: SidebarTab = .teams
     @Published var isSecondMonitorOpen = false
     @Published var showYouTubeMusicBrowser = false
+    @Published var youtubeMusicDropdownRole: WindowRole? = nil
     @Published var musicState = YouTubeMusicState()
 
     @Published var tasks: [TaskItem] = []
     @Published var notes: [NoteItem] = []
     @Published var maintenanceJobs: [MaintenanceJob] = []
     @Published var unreadCounts: [SidebarTab: Int] = [:]
+
+    @Published var selectedMailAccount: MailAccount = .gmail
+    @Published var hostingerMailURL: String = UserDefaults.standard.string(forKey: "organiza_hostinger_mail_url") ?? "https://mail.hostinger.com"
+    @Published var mailUnreadCounts: [MailAccount: Int] = [:]
 
     @Published var isSyncing = false
     @Published var syncError: String? = nil
@@ -34,11 +39,20 @@ final class WorkspaceStore: ObservableObject {
     ]
 
     private(set) var webControllers: [SidebarTab: IsolatedWebController] = [:]
+    private(set) var mailControllers: [MailAccount: IsolatedWebController] = [:]
 
     private let saveURL: URL
     private var syncTimer: Timer?
     private var noteDebounceTask: Task<Void, Never>?
     private var activeObserver: NSObjectProtocol?
+
+    private weak var primaryWindow: NSWindow?
+    private weak var secondaryWindow: NSWindow?
+    private var isPrimaryOpen = false
+    private var isSecondaryOpen = false
+    private var pendingPositionRole: WindowRole?
+    private weak var pendingSourceWindow: NSWindow?
+    private var windowCloseObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -94,16 +108,42 @@ final class WorkspaceStore: ObservableObject {
         case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
-        case .tasks, .notes, .maintenance: return ""
+        case .tasks, .notes, .maintenance, .mail: return ""
         }
+    }
+
+    func mailURLString(for account: MailAccount) -> String {
+        switch account {
+        case .hostinger:
+            let trimmed = hostingerMailURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? account.defaultURL : trimmed
+        default:
+            return account.defaultURL
+        }
+    }
+
+    func updateHostingerMailURL(_ rawURL: String) {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = trimmed.isEmpty ? "https://mail.hostinger.com" : String(trimmed.prefix(500))
+        hostingerMailURL = clean
+        UserDefaults.standard.set(clean, forKey: "organiza_hostinger_mail_url")
+        mailControllers[.hostinger]?.load(urlString: clean)
     }
 
     func unreadCount(for tab: SidebarTab) -> Int {
         unreadCounts[tab] ?? 0
     }
 
+    func mailUnreadCount(for account: MailAccount) -> Int {
+        mailUnreadCounts[account] ?? 0
+    }
+
     func controller(for tab: SidebarTab) -> IsolatedWebController? {
         webControllers[tab]
+    }
+
+    func mailController(for account: MailAccount) -> IsolatedWebController? {
+        mailControllers[account]
     }
 
     private func setupControllers() {
@@ -130,19 +170,142 @@ final class WorkspaceStore: ObservableObject {
             }
             webControllers[tab] = controller
         }
+
+        for account in MailAccount.allCases {
+            let controller = IsolatedWebController(
+                tab: .mail,
+                sessionUUID: account.sessionUUID,
+                initialURL: mailURLString(for: account)
+            )
+            controller.onUnreadCountChange = { [weak self] _, count in
+                guard let self else { return }
+                self.mailUnreadCounts[account] = count
+                self.unreadCounts[.mail] = self.mailUnreadCounts.values.reduce(0, +)
+                let total = self.unreadCounts.values.reduce(0, +)
+                self.notificationManager.updateDockBadge(totalUnread: total)
+            }
+            controller.onWebNotification = { [weak self] _, title, body in
+                guard let self else { return }
+                let finalTitle = title.isEmpty ? account.title : "\(account.title) · \(title)"
+                self.notificationManager.sendNativeNotification(tab: .mail, title: finalTitle, body: body)
+            }
+            mailControllers[account] = controller
+        }
     }
 
     private func setupNotifications() {
         notificationManager.requestAuthorization()
         notificationManager.onSelectTab = { [weak self] tab in
-            self?.selectMainTab(tab)
+            guard let self else { return }
+            if !self.isPrimaryOpen && self.isSecondaryOpen {
+                self.selectSecondaryTab(tab)
+            } else {
+                self.selectMainTab(tab)
+            }
         }
     }
 
-    // MARK: - Dual Monitor Support
+    // MARK: - Dual Monitor & Symmetric Window Support
+
+    func activeTab(for role: WindowRole) -> SidebarTab {
+        role == .primary ? selectedTab : secondaryTab
+    }
+
+    func selectTab(_ tab: SidebarTab, for role: WindowRole) {
+        switch role {
+        case .primary:
+            selectMainTab(tab)
+        case .secondary:
+            selectSecondaryTab(tab)
+        }
+    }
+
+    func toggleYouTubeMusicBrowser(from role: WindowRole) {
+        if showYouTubeMusicBrowser && youtubeMusicDropdownRole == role {
+            showYouTubeMusicBrowser = false
+            youtubeMusicDropdownRole = nil
+        } else {
+            youtubeMusicDropdownRole = role
+            showYouTubeMusicBrowser = true
+        }
+    }
+
+    func registerWindow(_ window: NSWindow, role: WindowRole) {
+        switch role {
+        case .primary:
+            primaryWindow = window
+            isPrimaryOpen = true
+        case .secondary:
+            secondaryWindow = window
+            isSecondaryOpen = true
+        }
+        isSecondMonitorOpen = isPrimaryOpen && isSecondaryOpen
+
+        let key = ObjectIdentifier(window)
+        if windowCloseObservers[key] == nil {
+            windowCloseObservers[key] = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.windowCloseObservers.removeValue(forKey: key)
+                    switch role {
+                    case .primary:
+                        self.primaryWindow = nil
+                        self.isPrimaryOpen = false
+                    case .secondary:
+                        self.secondaryWindow = nil
+                        self.isSecondaryOpen = false
+                    }
+                    self.isSecondMonitorOpen = self.isPrimaryOpen && self.isSecondaryOpen
+                    if self.youtubeMusicDropdownRole == role {
+                        self.showYouTubeMusicBrowser = false
+                        self.youtubeMusicDropdownRole = nil
+                    }
+                }
+            }
+        }
+
+        if pendingPositionRole == role {
+            pendingPositionRole = nil
+            let sourceWin = pendingSourceWindow
+            pendingSourceWindow = nil
+            positionWindow(window, oppositeTo: sourceWin)
+        }
+    }
+
+    func toggleDualMonitor(from role: WindowRole, openWindow: OpenWindowAction) {
+        let otherRole: WindowRole = (role == .primary) ? .secondary : .primary
+
+        if isSecondMonitorOpen {
+            // Close the OTHER window, keeping the window where the user clicked open
+            let windowToClose = (otherRole == .primary) ? primaryWindow : secondaryWindow
+            windowToClose?.close()
+            return
+        }
+
+        let sourceWindow = (role == .primary ? primaryWindow : secondaryWindow) ?? NSApp.keyWindow
+
+        // Ensure the newly opened window does not collide on the same hosted WebView tab
+        if otherRole == .secondary {
+            if selectedTab.usesHostedWebViews && secondaryTab == selectedTab {
+                secondaryTab = (selectedTab == .teams) ? .whatsapp1 : .teams
+            }
+        } else {
+            if secondaryTab.usesHostedWebViews && selectedTab == secondaryTab {
+                selectedTab = (secondaryTab == .tasks) ? .notes : .tasks
+            }
+        }
+
+        pendingPositionRole = otherRole
+        pendingSourceWindow = sourceWindow
+        openWindow(id: otherRole == .primary ? "main" : "secondary")
+    }
 
     func selectMainTab(_ tab: SidebarTab) {
-        if isSecondMonitorOpen && tab.isWebTab && secondaryTab == tab {
+        if isSecondMonitorOpen && tab.usesHostedWebViews && secondaryTab == tab {
             let previous = selectedTab
             selectedTab = tab
             secondaryTab = (previous != tab) ? previous : (tab == .teams ? .whatsapp1 : .teams)
@@ -152,8 +315,8 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func selectSecondaryTab(_ tab: SidebarTab) {
-        if tab.isWebTab && selectedTab == tab {
-            let previous = secondaryTab ?? .tasks
+        if isSecondMonitorOpen && tab.usesHostedWebViews && selectedTab == tab {
+            let previous = secondaryTab
             secondaryTab = tab
             selectedTab = (previous != tab) ? previous : .tasks
         } else {
@@ -161,28 +324,25 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func openOrFocusSecondMonitor() {
-        if secondaryTab == nil || (secondaryTab?.isWebTab == true && secondaryTab == selectedTab) {
-            secondaryTab = (selectedTab == .teams) ? .whatsapp1 : .teams
-        }
-        isSecondMonitorOpen = true
-    }
-
-    func positionSecondaryWindow(_ window: NSWindow) {
+    private func positionWindow(_ window: NSWindow, oppositeTo sourceWindow: NSWindow?) {
         let screens = NSScreen.screens
         if screens.count > 1 {
-            let secondFrame = screens[1].visibleFrame
-            window.setFrame(secondFrame, display: true, animate: true)
-        } else if let mainFrame = screens.first?.visibleFrame {
-            let halfWidth = max(620, mainFrame.width * 0.48)
-            let frame = NSRect(
-                x: mainFrame.maxX - halfWidth,
-                y: mainFrame.minY,
-                width: halfWidth,
-                height: mainFrame.height
-            )
+            let sourceScreen = sourceWindow?.screen
+            let targetScreen: NSScreen
+            if let sourceScreen, let other = screens.first(where: { $0 != sourceScreen }) {
+                targetScreen = other
+            } else {
+                targetScreen = screens[1]
+            }
+            window.setFrame(targetScreen.visibleFrame, display: true, animate: true)
+        } else if let visible = screens.first?.visibleFrame {
+            let halfWidth = max(640, visible.width * 0.49)
+            let sourceOnRight = (sourceWindow?.frame.midX ?? visible.minX) > visible.midX
+            let x = sourceOnRight ? visible.minX : (visible.maxX - halfWidth)
+            let frame = NSRect(x: x, y: visible.minY, width: halfWidth, height: visible.height)
             window.setFrame(frame, display: true, animate: true)
         }
+        window.makeKeyAndOrderFront(nil)
     }
 
     // MARK: - Cloud Sync Lifecycle

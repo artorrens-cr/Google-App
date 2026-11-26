@@ -13,10 +13,16 @@ enum OrganizaTheme {
     static let textSecondary = Color(red: 0.580, green: 0.639, blue: 0.722) // #94A3B8 (slate-400)
 }
 
+enum WindowRole: Equatable {
+    case primary
+    case secondary
+}
+
 enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case tasks
     case notes
     case maintenance
+    case mail
     case odoo
     case teams
     case whatsapp1
@@ -27,7 +33,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     static var mainBarTabs: [SidebarTab] {
-        [.tasks, .notes, .maintenance, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
+        [.tasks, .notes, .maintenance, .mail, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
     }
 
     var defaultTitle: String {
@@ -35,6 +41,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .tasks: return "Tareas"
         case .notes: return "Notas"
         case .maintenance: return "Mantenimiento"
+        case .mail: return "Correo"
         case .odoo: return "Odoo"
         case .teams: return "Teams"
         case .whatsapp1: return "WhatsApp 1"
@@ -49,6 +56,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .tasks: return "checklist"
         case .notes: return "note.text"
         case .maintenance: return "wrench.and.screwdriver"
+        case .mail: return "envelope"
         case .odoo: return "building.2"
         case .teams: return "video"
         case .whatsapp1, .whatsapp2, .whatsapp3: return "message"
@@ -69,17 +77,71 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic:
             return true
-        case .tasks, .notes, .maintenance:
+        case .tasks, .notes, .maintenance, .mail:
             return false
         }
     }
 
+    var usesHostedWebViews: Bool {
+        isWebTab || self == .mail
+    }
+
     var supportsUnreadBadge: Bool {
         switch self {
-        case .teams, .whatsapp1, .whatsapp2, .whatsapp3:
+        case .mail, .teams, .whatsapp1, .whatsapp2, .whatsapp3:
             return true
         default:
             return false
+        }
+    }
+}
+
+enum MailAccount: String, CaseIterable, Identifiable, Codable {
+    case gmail
+    case outlookPersonal
+    case microsoft365
+    case icloud
+    case hostinger
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .gmail: return "Gmail"
+        case .outlookPersonal: return "Outlook personal"
+        case .microsoft365: return "Microsoft 365"
+        case .icloud: return "iCloud Mail"
+        case .hostinger: return "Hostinger"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .gmail: return "mail.google.com"
+        case .outlookPersonal: return "outlook.live.com"
+        case .microsoft365: return "outlook.office.com"
+        case .icloud: return "icloud.com/mail"
+        case .hostinger: return "Webmail corporativo"
+        }
+    }
+
+    var defaultURL: String {
+        switch self {
+        case .gmail: return "https://mail.google.com"
+        case .outlookPersonal: return "https://outlook.live.com/mail/"
+        case .microsoft365: return "https://outlook.office.com/mail/"
+        case .icloud: return "https://www.icloud.com/mail"
+        case .hostinger: return "https://mail.hostinger.com"
+        }
+    }
+
+    var sessionUUID: UUID {
+        switch self {
+        case .gmail: return UUID(uuidString: "B0000001-0000-0000-0000-000000000001")!
+        case .outlookPersonal: return UUID(uuidString: "B0000001-0000-0000-0000-000000000002")!
+        case .microsoft365: return UUID(uuidString: "B0000001-0000-0000-0000-000000000003")!
+        case .icloud: return UUID(uuidString: "B0000001-0000-0000-0000-000000000004")!
+        case .hostinger: return UUID(uuidString: "B0000001-0000-0000-0000-000000000005")!
         }
     }
 }

@@ -66,7 +66,7 @@ export function CodemagicModal({isOpen, onClose}: CodemagicModalProps) {
                 <p className="text-xs text-slate-400">
                   XcodeGen generará el proyecto <code className="font-mono text-slate-200">.xcodeproj</code> automáticamente y obtendrás{' '}
                   <code className="font-mono text-slate-200">Organiza-macOS.dmg</code> y{' '}
-                  <code className="font-mono text-slate-200">Organiza-macOS.zip</code> en Artifacts. La primera vez ábrelo con clic derecho → Abrir.
+                  <code className="font-mono text-slate-200">Organiza-macOS.zip</code> en Artifacts. Al abrir una nueva versión en macOS Sequoia, pulsa <strong>Listo</strong> y autorízala en <strong>Configuración del Sistema → Privacidad y seguridad → Abrir de todos modos</strong> (o ejecuta <code className="font-mono text-slate-200">xattr -cr /Applications/Organiza.app</code>).
                 </p>
               </div>
             </div>

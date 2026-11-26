@@ -287,11 +287,24 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if url.host?.contains("login.microsoftonline.com") == true ||
-                url.host?.contains("teams.microsoft.com") == true ||
-                url.host?.contains("accounts.google.com") == true ||
-                url.host?.contains("youtube.com") == true ||
-                url.host?.contains("odoo") == true {
+            let host = url.host?.lowercased() ?? ""
+            let allowedInApp =
+                host.contains("login.microsoftonline.com") ||
+                host.contains("login.live.com") ||
+                host.contains("teams.microsoft.com") ||
+                host.contains("outlook.live.com") ||
+                host.contains("outlook.office.com") ||
+                host.contains("outlook.office365.com") ||
+                host.contains("accounts.google.com") ||
+                host.contains("mail.google.com") ||
+                host.contains("icloud.com") ||
+                host.contains("appleid.apple.com") ||
+                host.contains("idmsa.apple.com") ||
+                host.contains("hostinger.com") ||
+                host.contains("youtube.com") ||
+                host.contains("odoo") ||
+                tab == .mail
+            if allowedInApp {
                 webView.load(navigationAction.request)
             } else {
                 NSWorkspace.shared.open(url)

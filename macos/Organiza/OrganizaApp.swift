@@ -6,7 +6,7 @@ struct OrganizaApp: App {
 
     var body: some Scene {
         WindowGroup("Organiza", id: "main") {
-            ContentView()
+            ContentView(role: .primary)
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1080, minHeight: 680)
@@ -14,12 +14,13 @@ struct OrganizaApp: App {
         .defaultSize(width: 1360, height: 860)
         .windowStyle(.titleBar)
 
-        WindowGroup("Organiza · Monitor 2", id: "secondary") {
+        WindowGroup("Organiza", id: "secondary") {
             SecondaryWindowView()
                 .environmentObject(store)
-                .frame(minWidth: 640, minHeight: 540)
+                .preferredColorScheme(.dark)
+                .frame(minWidth: 1080, minHeight: 680)
         }
-        .defaultSize(width: 1120, height: 820)
+        .defaultSize(width: 1360, height: 860)
         .windowStyle(.titleBar)
     }
 }

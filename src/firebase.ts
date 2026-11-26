@@ -1,13 +1,51 @@
 import {initializeApp} from 'firebase/app';
-import {getAuth, GoogleAuthProvider} from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  User,
+} from 'firebase/auth';
 import {doc, getDocFromServer, getFirestore} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firestoreDatabaseId =
+  (firebaseConfig as {firestoreDatabaseId?: string}).firestoreDatabaseId ??
+  'ai-studio-d97a1341-82d1-456b-bbd6-bdbd7ab6d1fa';
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.modify'];
+GMAIL_SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({prompt: 'select_account'});
+
+// Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
+let cachedGmailAccessToken: string | null = null;
+
+onAuthStateChanged(auth, (user) => {
+  if (!user) {
+    cachedGmailAccessToken = null;
+  }
+});
+
+export async function signInWithGoogleWorkspace(): Promise<{
+  user: User;
+  accessToken: string | null;
+}> {
+  const result = await signInWithPopup(auth, googleProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  cachedGmailAccessToken = credential?.accessToken ?? null;
+  return {user: result.user, accessToken: cachedGmailAccessToken};
+}
+
+export function getCachedGmailAccessToken(): string | null {
+  return cachedGmailAccessToken;
+}
+
+export function clearCachedGmailAccessToken(): void {
+  cachedGmailAccessToken = null;
+}
 
 export enum OperationType {
   CREATE = 'create',
