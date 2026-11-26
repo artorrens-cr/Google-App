@@ -757,7 +757,7 @@ struct WebWorkspaceContainer: View {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(OrganizaTheme.panelBg.opacity(0.96))
+                        .fill(OrganizaTheme.surfaceBg.opacity(0.96))
                         .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
                 )
                 .overlay(
