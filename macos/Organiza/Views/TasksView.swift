@@ -29,133 +29,159 @@ struct TasksView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tareas")
-                        .font(.title2.weight(.semibold))
-                    Text("\(store.sortedTasks.filter { $0.status != .completed }.count) pendientes")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                // Header Row matching Web Preview
+                HStack(spacing: 14) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Tareas")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
 
-                Spacer()
-
-                Picker("Estado", selection: $filterStatus) {
-                    Text("Todas").tag(TaskStatus?.none)
-                    ForEach(TaskStatus.allCases) { status in
-                        Text(status.rawValue).tag(TaskStatus?.some(status))
+                        Text("\(store.sortedTasks.filter { $0.status != .completed }.count) pendientes")
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(OrganizaTheme.textSecondary)
                     }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 340)
 
-                Button {
-                    showingAddSheet = true
-                } label: {
-                    Label("Nueva tarea", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(20)
+                    Spacer()
 
-            Divider()
-
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField("Buscar tareas...", text: $searchText)
-                    .textFieldStyle(.plain)
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(Color(nsColor: .controlBackgroundColor))
-
-            Divider()
-
-            if filteredTasks.isEmpty {
-                ContentUnavailableView(
-                    "Sin tareas registradas",
-                    systemImage: "checklist",
-                    description: Text("Agrega una tarea con el botón Nueva tarea.")
-                )
-            } else {
-                List {
-                    ForEach(filteredTasks) { task in
-                        HStack(alignment: .top, spacing: 12) {
+                    // Inline Search Box
+                    HStack(spacing: 7) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                        TextField("Buscar tareas...", text: $searchText)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        if !searchText.isEmpty {
                             Button {
-                                store.toggleTaskCompletion(task.id)
+                                searchText = ""
                             } label: {
-                                Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(task.status == .completed ? .green : .secondary)
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
                             }
-                            .buttonStyle(.borderless)
-                            .padding(.top, 2)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(task.title)
-                                    .font(.headline)
-                                    .strikethrough(task.status == .completed)
-                                    .foregroundStyle(task.status == .completed ? .secondary : .primary)
-
-                                if !task.details.isEmpty {
-                                    Text(task.details)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                HStack(spacing: 8) {
-                                    Text("Prioridad: \(task.priority.rawValue)")
-                                    Text("·")
-                                    Text(task.status.rawValue)
-                                    if !task.dueDate.isEmpty {
-                                        Text("·")
-                                        Text("Vence: \(task.dueDate)")
-                                    }
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            }
-
-                            Spacer()
-
-                            Menu {
-                                ForEach(TaskStatus.allCases) { st in
-                                    Button(st.rawValue) {
-                                        store.updateTaskStatus(task.id, status: st)
-                                    }
-                                }
-                                Divider()
-                                Button("Eliminar", role: .destructive) {
-                                    store.deleteTask(task.id)
-                                }
-                            } label: {
-                                Image(systemName: "ellipsis.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .menuStyle(.borderlessButton)
-                            .frame(width: 28)
+                            .buttonStyle(.plain)
                         }
-                        .padding(.vertical, 6)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(width: 210)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+
+                    // Custom Segmented Filter (no system red accent!)
+                    HStack(spacing: 2) {
+                        filterButton(title: "Todas", status: nil)
+                        ForEach(TaskStatus.allCases) { status in
+                            filterButton(title: status.rawValue, status: status)
+                        }
+                    }
+                    .padding(3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+
+                    Button {
+                        showingAddSheet = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Nueva tarea")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(OrganizaTheme.primaryBlue)
+                        )
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .listStyle(.inset)
+
+                // Task List Container Card
+                if filteredTasks.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("No hay tareas en esta vista")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        Text("Crea una nueva tarea o cambia el filtro de estado.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+
+                        Button {
+                            showingAddSheet = true
+                        } label: {
+                            Text("Crear primera tarea")
+                                .font(.system(size: 12, weight: .medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .fill(OrganizaTheme.primaryBlue)
+                                )
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(filteredTasks.enumerated()), id: \.element.id) { index, task in
+                            taskRow(task)
+                            if index < filteredTasks.count - 1 {
+                                Rectangle()
+                                    .fill(OrganizaTheme.border)
+                                    .frame(height: 1)
+                            }
+                        }
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+                }
             }
+            .frame(maxWidth: 980)
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
+        .background(OrganizaTheme.canvasBg)
         .sheet(isPresented: $showingAddSheet) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Nueva tarea")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
 
                 TextField("Título de la tarea", text: $newTitle)
                     .textFieldStyle(.roundedBorder)
@@ -170,8 +196,7 @@ struct TasksView: View {
                             Text(p.rawValue).tag(p)
                         }
                     }
-                    .frame(width: 200)
-
+                    .frame(width: 210)
                     Spacer()
                 }
 
@@ -186,6 +211,8 @@ struct TasksView: View {
                         resetForm()
                         showingAddSheet = false
                     }
+                    .buttonStyle(.bordered)
+
                     Button("Guardar tarea") {
                         let dateStr = hasDueDate ? Self.dateFormatter.string(from: newDueDate) : ""
                         store.addTask(
@@ -198,11 +225,130 @@ struct TasksView: View {
                         showingAddSheet = false
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(OrganizaTheme.primaryBlue)
                     .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding(24)
             .frame(width: 440)
+            .background(OrganizaTheme.surfaceBg)
+        }
+    }
+
+    private func filterButton(title: String, status: TaskStatus?) -> some View {
+        let isActive = filterStatus == status
+        return Button {
+            filterStatus = status
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(isActive ? OrganizaTheme.elevatedBg : Color.clear)
+                )
+                .foregroundStyle(isActive ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func taskRow(_ task: TaskItem) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Button {
+                store.toggleTaskCompletion(task.id)
+            } label: {
+                Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(task.status == .completed ? Color(red: 0.204, green: 0.827, blue: 0.600) : OrganizaTheme.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(task.title)
+                    .font(.system(size: 14, weight: .medium))
+                    .strikethrough(task.status == .completed)
+                    .foregroundStyle(task.status == .completed ? OrganizaTheme.textSecondary : OrganizaTheme.textPrimary)
+
+                if !task.details.isEmpty {
+                    Text(task.details)
+                        .font(.system(size: 12))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Prioridad \(task.priority.rawValue)")
+                        .foregroundStyle(priorityColor(task.priority))
+                        .fontWeight(task.priority == .high || task.priority == .urgent ? .medium : .regular)
+                    Text("·")
+                    Text(task.status.rawValue)
+                    if !task.dueDate.isEmpty {
+                        Text("·")
+                        Text("Vence \(task.dueDate)")
+                    }
+                }
+                .font(.system(size: 11.5))
+                .monospacedDigit()
+                .foregroundStyle(OrganizaTheme.textSecondary)
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(TaskStatus.allCases) { st in
+                        Button(st.rawValue) {
+                            store.updateTaskStatus(task.id, status: st)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(task.status.rawValue)
+                            .font(.system(size: 11.5))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(OrganizaTheme.elevatedBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(OrganizaTheme.borderStrong.opacity(0.45), lineWidth: 1)
+                    )
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+
+                Button {
+                    store.deleteTask(task.id)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help("Eliminar tarea")
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 15)
+    }
+
+    private func priorityColor(_ priority: TaskPriority) -> Color {
+        switch priority {
+        case .urgent:
+            return Color(red: 0.973, green: 0.443, blue: 0.443) // red-400
+        case .high:
+            return Color(red: 0.984, green: 0.749, blue: 0.141) // amber-400
+        default:
+            return OrganizaTheme.textSecondary
         }
     }
 

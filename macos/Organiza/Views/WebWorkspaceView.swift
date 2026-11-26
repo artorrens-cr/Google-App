@@ -413,9 +413,11 @@ struct WebWorkspaceContainer: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(OrganizaTheme.surfaceBg)
 
-            Divider()
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
 
             IsolatedWKWebViewRepresentable(webView: controller.webView)
         }

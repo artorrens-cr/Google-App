@@ -1201,13 +1201,28 @@ export default function App() {
       <footer className="flex h-14 shrink-0 items-center justify-between gap-4 border-t border-slate-800 bg-slate-900/95 px-5 text-xs">
         <YouTubeMusicMiniPlayer />
 
-        <div className="flex shrink-0 items-center gap-4 border-l border-slate-800 pl-4">
+        <div className="flex shrink-0 items-center gap-3 border-l border-slate-800 pl-4">
           {user ? (
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-emerald-400">
-              <Cloud className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{user.email}</span>
-              <span className="md:hidden">Sincronizado</span>
-            </span>
+            <>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-emerald-400">
+                <Cloud className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">{user.email}</span>
+                <span className="md:hidden">Sincronizado</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyMacCode}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                title="Copiar código para enlazar tus Macs"
+              >
+                {copiedCode ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                {copiedCode ? 'Copiado' : 'Código para Mac'}
+              </button>
+            </>
           ) : (
             <button
               type="button"

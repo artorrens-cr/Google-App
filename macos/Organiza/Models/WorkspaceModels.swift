@@ -1,4 +1,17 @@
 import Foundation
+import SwiftUI
+
+enum OrganizaTheme {
+    static let canvasBg = Color(red: 0.008, green: 0.024, blue: 0.090)      // #020617 (slate-950)
+    static let surfaceBg = Color(red: 0.059, green: 0.090, blue: 0.165)     // #0F172A (slate-900)
+    static let elevatedBg = Color(red: 0.118, green: 0.161, blue: 0.231)    // #1E293B (slate-800)
+    static let border = Color(red: 0.118, green: 0.161, blue: 0.231)        // #1E293B (slate-800)
+    static let borderStrong = Color(red: 0.278, green: 0.333, blue: 0.412)  // #475569 (slate-600)
+    static let primaryBlue = Color(red: 0.145, green: 0.388, blue: 0.922)   // #2563EB (blue-600)
+    static let pinkAccent = Color(red: 0.859, green: 0.153, blue: 0.467)    // #DB2777 (pink-600)
+    static let textPrimary = Color(red: 0.945, green: 0.961, blue: 0.976)   // #F1F5F9 (slate-100)
+    static let textSecondary = Color(red: 0.580, green: 0.639, blue: 0.722) // #94A3B8 (slate-400)
+}
 
 enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case tasks

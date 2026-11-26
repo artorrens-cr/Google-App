@@ -2,6 +2,7 @@ import SwiftUI
 
 struct YouTubeMusicMiniBarView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @Binding var showingSettingsSheet: Bool
 
     var body: some View {
         let state = store.musicState
@@ -10,83 +11,88 @@ struct YouTubeMusicMiniBarView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Rectangle()
-                            .fill(Color.white.opacity(0.08))
+                            .fill(OrganizaTheme.border)
                         Rectangle()
-                            .fill(Color.pink)
+                            .fill(OrganizaTheme.pinkAccent)
                             .frame(width: geo.size.width * state.progress)
                     }
                 }
                 .frame(height: 2)
             } else {
-                Divider()
+                Rectangle()
+                    .fill(OrganizaTheme.border)
+                    .frame(height: 1)
             }
 
             HStack(spacing: 14) {
-                // Artwork & Track Metadata
-                HStack(spacing: 10) {
+                // Left Cluster: Artwork + Metadata + Transport + Expand Button (matches Web Preview)
+                HStack(spacing: 12) {
                     artworkView(urlString: state.artworkURL, isPlaying: state.isPlaying)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(OrganizaTheme.textPrimary)
 
-                        Text(state.artist)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: 260, alignment: .leading)
-                }
-
-                Spacer()
-
-                // Transport Controls
-                if let controller = store.controller(for: .youtubeMusic) {
-                    HStack(spacing: 16) {
-                        Button {
-                            controller.previousYouTubeMusicTrack()
-                        } label: {
-                            Image(systemName: "backward.fill")
-                                .font(.system(size: 13))
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Anterior")
-
-                        Button {
-                            if !state.hasTrack {
-                                store.showYouTubeMusicBrowser = true
-                            } else {
-                                controller.toggleYouTubeMusicPlayPause()
+                        HStack(spacing: 4) {
+                            Text(state.artist)
+                            if state.hasTrack && state.durationSeconds > 0 {
+                                Text("·")
+                                Text("\(state.formattedElapsed) / \(state.formattedDuration)")
+                                    .monospacedDigit()
                             }
-                        } label: {
-                            Image(systemName: state.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                                .font(.system(size: 26))
-                                .foregroundStyle(.pink)
                         }
-                        .buttonStyle(.borderless)
-                        .help(state.isPlaying ? "Pausar" : "Reproducir")
-
-                        Button {
-                            controller.nextYouTubeMusicTrack()
-                        } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: 13))
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Siguiente")
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                        .foregroundStyle(OrganizaTheme.textSecondary)
                     }
-                }
+                    .frame(maxWidth: 240, alignment: .leading)
 
-                Spacer()
+                    if let controller = store.controller(for: .youtubeMusic) {
+                        HStack(spacing: 10) {
+                            Button {
+                                controller.previousYouTubeMusicTrack()
+                            } label: {
+                                Image(systemName: "backward.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                                    .frame(width: 26, height: 26)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Anterior")
 
-                // Elapsed Time & Expand Browser Button
-                HStack(spacing: 12) {
-                    if state.hasTrack && state.durationSeconds > 0 {
-                        Text("\(state.formattedElapsed) / \(state.formattedDuration)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            Button {
+                                if !state.hasTrack {
+                                    store.showYouTubeMusicBrowser = true
+                                } else {
+                                    controller.toggleYouTubeMusicPlayPause()
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(OrganizaTheme.pinkAccent)
+                                        .frame(width: 30, height: 30)
+                                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.white)
+                                        .offset(x: state.isPlaying ? 0 : 1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help(state.isPlaying ? "Pausar" : "Reproducir")
+
+                            Button {
+                                controller.nextYouTubeMusicTrack()
+                            } label: {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                                    .frame(width: 26, height: 26)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Siguiente")
+                        }
                     }
 
                     Button {
@@ -94,25 +100,68 @@ struct YouTubeMusicMiniBarView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: store.showYouTubeMusicBrowser ? "chevron.down" : "chevron.up")
-                                .font(.caption2.weight(.semibold))
+                                .font(.system(size: 10, weight: .semibold))
                             Text(store.showYouTubeMusicBrowser ? "Minimizar" : "YouTube Music")
-                                .font(.caption.weight(.medium))
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(store.showYouTubeMusicBrowser ? Color.pink.opacity(0.22) : Color.white.opacity(0.08))
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(store.showYouTubeMusicBrowser ? OrganizaTheme.pinkAccent.opacity(0.22) : OrganizaTheme.elevatedBg)
                         )
-                        .foregroundStyle(store.showYouTubeMusicBrowser ? .pink : .primary)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(store.showYouTubeMusicBrowser ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.borderStrong.opacity(0.5), lineWidth: 1)
+                        )
+                        .foregroundStyle(store.showYouTubeMusicBrowser ? Color.pink : OrganizaTheme.textPrimary)
                     }
                     .buttonStyle(.plain)
                     .help("Mostrar u ocultar explorador de YouTube Music")
                 }
+
+                Spacer()
+
+                // Right Cluster: Firebase Sync Status (cleanly matching Web Preview bottom bar)
+                HStack(spacing: 12) {
+                    Rectangle()
+                        .fill(OrganizaTheme.border)
+                        .frame(width: 1, height: 20)
+
+                    if store.isCloudConnected {
+                        Button {
+                            Task { await store.syncFromCloud() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "cloud.fill")
+                                    .font(.system(size: 11))
+                                Text(store.cloudUserEmail.isEmpty ? "Sincronizado" : store.cloudUserEmail)
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .foregroundStyle(Color(red: 0.204, green: 0.827, blue: 0.600))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clic para sincronizar ahora")
+                    } else {
+                        Button {
+                            showingSettingsSheet = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "cloud")
+                                    .font(.system(size: 11))
+                                Text("Conectar Google")
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .foregroundStyle(Color(red: 0.376, green: 0.647, blue: 0.980))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Configurar sincronización con Firebase")
+                    }
+                }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .frame(height: 54)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(OrganizaTheme.surfaceBg)
         }
     }
 
@@ -139,10 +188,12 @@ struct YouTubeMusicMiniBarView: View {
     private func fallbackArtwork(isPlaying: Bool) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7)
-                .fill(Color.pink.opacity(isPlaying ? 0.24 : 0.14))
+                .fill(OrganizaTheme.pinkAccent.opacity(isPlaying ? 0.24 : 0.14))
+            RoundedRectangle(cornerRadius: 7)
+                .stroke(OrganizaTheme.pinkAccent.opacity(0.35), lineWidth: 1)
             Image(systemName: isPlaying ? "waveform" : "music.note")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.pink)
+                .foregroundStyle(Color(red: 0.957, green: 0.447, blue: 0.714))
         }
         .frame(width: 36, height: 36)
     }
@@ -155,9 +206,10 @@ struct YouTubeMusicBrowserPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "music.note")
-                    .foregroundStyle(.pink)
+                    .foregroundStyle(Color(red: 0.957, green: 0.447, blue: 0.714))
                 Text("YouTube Music")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
 
                 Spacer()
 
@@ -167,6 +219,7 @@ struct YouTubeMusicBrowserPanel: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.caption)
+                            .foregroundStyle(OrganizaTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
                     .help("Recargar YouTube Music")
@@ -177,26 +230,29 @@ struct YouTubeMusicBrowserPanel: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.caption)
+                        .foregroundStyle(OrganizaTheme.textSecondary)
                 }
                 .buttonStyle(.borderless)
                 .help("Minimizar al mini reproductor")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(OrganizaTheme.surfaceBg)
 
-            Divider()
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
 
             if let controller = store.controller(for: .youtubeMusic) {
                 IsolatedWKWebViewRepresentable(webView: controller.webView)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(OrganizaTheme.surfaceBg)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .stroke(OrganizaTheme.borderStrong.opacity(0.5), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.45), radius: 20, x: 0, y: 8)
+        .shadow(color: .black.opacity(0.55), radius: 24, x: 0, y: 10)
     }
 }

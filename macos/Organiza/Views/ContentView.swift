@@ -10,9 +10,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             TopBarView(showingSettingsSheet: $showingSettingsSheet)
 
-            Divider()
-
-            ZStack(alignment: .bottomTrailing) {
+            ZStack(alignment: .bottomLeading) {
                 ZStack {
                     Group {
                         switch store.selectedTab {
@@ -42,6 +40,7 @@ struct ContentView: View {
                                         store.selectMainTab(tab)
                                     }
                                     .buttonStyle(.borderedProminent)
+                                    .tint(OrganizaTheme.primaryBlue)
                                     .padding(.bottom, 40)
                                 }
                             }
@@ -69,6 +68,7 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(OrganizaTheme.canvasBg)
 
                 // Keep YouTube Music WebView alive continuously in memory while toggling visibility
                 YouTubeMusicBrowserPanel()
@@ -79,13 +79,15 @@ struct ContentView: View {
                     .opacity(store.showYouTubeMusicBrowser ? 1 : 0)
                     .allowsHitTesting(store.showYouTubeMusicBrowser)
                     .clipped()
-                    .padding(store.showYouTubeMusicBrowser ? 14 : 0)
+                    .padding(store.showYouTubeMusicBrowser ? 16 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(OrganizaTheme.canvasBg)
 
             // Always-visible YouTube Music Mini Player Bar
-            YouTubeMusicMiniBarView()
+            YouTubeMusicMiniBarView(showingSettingsSheet: $showingSettingsSheet)
         }
+        .background(OrganizaTheme.canvasBg)
         .sheet(isPresented: $showingSettingsSheet) {
             SettingsSheet()
                 .environmentObject(store)

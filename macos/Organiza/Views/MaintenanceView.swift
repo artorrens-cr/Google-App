@@ -25,110 +25,219 @@ struct MaintenanceView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Trabajos de mantenimiento")
-                        .font(.title2.weight(.semibold))
-                    Text("\(store.sortedMaintenanceJobs.filter { $0.status != .completed }.count) activos")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 14) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Trabajos de mantenimiento")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
 
-                Spacer()
-
-                Picker("Estado", selection: $filterStatus) {
-                    Text("Todos").tag(MaintenanceStatus?.none)
-                    ForEach(MaintenanceStatus.allCases) { st in
-                        Text(st.rawValue).tag(MaintenanceStatus?.some(st))
+                        Text("\(store.sortedMaintenanceJobs.filter { $0.status != .completed }.count) activos")
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(OrganizaTheme.textSecondary)
                     }
+
+                    Spacer()
+
+                    HStack(spacing: 2) {
+                        filterButton(title: "Todos", status: nil)
+                        ForEach(MaintenanceStatus.allCases) { status in
+                            filterButton(title: status.rawValue, status: status)
+                        }
+                    }
+                    .padding(3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+
+                    Button {
+                        showingAddSheet = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Registrar trabajo")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(OrganizaTheme.primaryBlue)
+                        )
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 400)
 
-                Button {
-                    showingAddSheet = true
-                } label: {
-                    Label("Registrar trabajo", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(20)
+                if filteredJobs.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("Sin trabajos de mantenimiento registrados")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        Text("Programa trabajos preventivos, correctivos o inspecciones.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
 
-            Divider()
+                        Button {
+                            showingAddSheet = true
+                        } label: {
+                            Text("Registrar primer trabajo")
+                                .font(.system(size: 12, weight: .medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .fill(OrganizaTheme.primaryBlue)
+                                )
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+                } else {
+                    VStack(spacing: 0) {
+                        // Table Header
+                        HStack(spacing: 12) {
+                            Text("Trabajo").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Equipo / Área").frame(width: 130, alignment: .leading)
+                            Text("Tipo").frame(width: 90, alignment: .leading)
+                            Text("Responsable").frame(width: 120, alignment: .leading)
+                            Text("Fecha").frame(width: 95, alignment: .leading)
+                            Text("Estado").frame(width: 125, alignment: .leading)
+                            Text("Acción").frame(width: 44, alignment: .trailing)
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(OrganizaTheme.canvasBg.opacity(0.6))
 
-            if filteredJobs.isEmpty {
-                ContentUnavailableView(
-                    "Sin trabajos de mantenimiento",
-                    systemImage: "wrench.and.screwdriver",
-                    description: Text("Programa mantenimientos preventivos, correctivos o inspecciones.")
-                )
-            } else {
-                List {
-                    ForEach(filteredJobs) { job in
-                        HStack(alignment: .top, spacing: 14) {
-                            Image(systemName: icon(for: job.status))
-                                .font(.title3)
-                                .foregroundStyle(color(for: job.status))
-                                .padding(.top, 2)
+                        Rectangle()
+                            .fill(OrganizaTheme.border)
+                            .frame(height: 1)
 
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(job.title)
-                                    .font(.headline)
-
-                                HStack(spacing: 8) {
-                                    Text("Equipo: \(job.assetName.isEmpty ? "Sin especificar" : job.assetName)")
-                                    Text("·")
-                                    Text(job.type.rawValue)
-                                    Text("·")
-                                    Text("Responsable: \(job.assignee.isEmpty ? "Sin asignar" : job.assignee)")
-                                    Text("·")
-                                    Text("Fecha: \(job.scheduledDate)")
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-
-                                if !job.notes.isEmpty {
-                                    Text(job.notes)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .padding(.top, 2)
-                                }
-                            }
-
-                            Spacer()
-
-                            Menu {
-                                ForEach(MaintenanceStatus.allCases) { status in
-                                    Button(status.rawValue) {
-                                        store.updateMaintenanceStatus(job.id, status: status)
+                        ForEach(Array(filteredJobs.enumerated()), id: \.element.id) { index, job in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(job.title)
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(OrganizaTheme.textPrimary)
+                                    if !job.notes.isEmpty {
+                                        Text(job.notes)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(OrganizaTheme.textSecondary)
                                     }
                                 }
-                                Divider()
-                                Button("Eliminar", role: .destructive) {
-                                    store.deleteMaintenanceJob(job.id)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Text(job.assetName.isEmpty ? "Sin especificar" : job.assetName)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.85))
+                                    .frame(width: 130, alignment: .leading)
+
+                                Text(job.type.rawValue)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.85))
+                                    .frame(width: 90, alignment: .leading)
+
+                                Text(job.assignee.isEmpty ? "Sin asignar" : job.assignee)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.85))
+                                    .frame(width: 120, alignment: .leading)
+
+                                Text(job.scheduledDate)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                                    .frame(width: 95, alignment: .leading)
+
+                                Menu {
+                                    ForEach(MaintenanceStatus.allCases) { status in
+                                        Button(status.rawValue) {
+                                            store.updateMaintenanceStatus(job.id, status: status)
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(job.status.rawValue)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(OrganizaTheme.textSecondary)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .fill(OrganizaTheme.elevatedBg)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .stroke(OrganizaTheme.borderStrong.opacity(0.45), lineWidth: 1)
+                                    )
+                                    .foregroundStyle(OrganizaTheme.textPrimary)
                                 }
-                            } label: {
-                                Text(job.status.rawValue)
-                                    .font(.caption.weight(.medium))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(color(for: job.status).opacity(0.14))
-                                    .foregroundStyle(color(for: job.status))
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .menuStyle(.borderlessButton)
+                                .frame(width: 125, alignment: .leading)
+
+                                Button {
+                                    store.deleteMaintenanceJob(job.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(OrganizaTheme.textSecondary)
+                                        .frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(.plain)
+                                .frame(width: 44, alignment: .trailing)
                             }
-                            .menuStyle(.borderlessButton)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+
+                            if index < filteredJobs.count - 1 {
+                                Rectangle()
+                                    .fill(OrganizaTheme.border)
+                                    .frame(height: 1)
+                            }
                         }
-                        .padding(.vertical, 6)
                     }
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(OrganizaTheme.surfaceBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
                 }
-                .listStyle(.inset)
             }
+            .frame(maxWidth: 1080)
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
+        .background(OrganizaTheme.canvasBg)
         .sheet(isPresented: $showingAddSheet) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Registrar trabajo de mantenimiento")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
 
                 TextField("Título del trabajo", text: $newTitle)
                     .textFieldStyle(.roundedBorder)
@@ -160,6 +269,8 @@ struct MaintenanceView: View {
                         resetForm()
                         showingAddSheet = false
                     }
+                    .buttonStyle(.bordered)
+
                     Button("Guardar") {
                         store.addMaintenanceJob(
                             title: newTitle,
@@ -173,12 +284,32 @@ struct MaintenanceView: View {
                         showingAddSheet = false
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(OrganizaTheme.primaryBlue)
                     .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding(24)
             .frame(width: 480)
+            .background(OrganizaTheme.surfaceBg)
         }
+    }
+
+    private func filterButton(title: String, status: MaintenanceStatus?) -> some View {
+        let isActive = filterStatus == status
+        return Button {
+            filterStatus = status
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(isActive ? OrganizaTheme.elevatedBg : Color.clear)
+                )
+                .foregroundStyle(isActive ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+        }
+        .buttonStyle(.plain)
     }
 
     private func resetForm() {
@@ -188,23 +319,5 @@ struct MaintenanceView: View {
         newAssignee = ""
         newDate = Date()
         newNotes = ""
-    }
-
-    private func icon(for status: MaintenanceStatus) -> String {
-        switch status {
-        case .scheduled: return "calendar.badge.clock"
-        case .active: return "gearshape.2.fill"
-        case .completed: return "checkmark.seal.fill"
-        case .deferred: return "pause.circle"
-        }
-    }
-
-    private func color(for status: MaintenanceStatus) -> Color {
-        switch status {
-        case .scheduled: return .blue
-        case .active: return .orange
-        case .completed: return .green
-        case .deferred: return .secondary
-        }
     }
 }

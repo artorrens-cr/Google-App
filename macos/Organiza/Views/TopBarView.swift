@@ -13,23 +13,25 @@ struct TopBarView: View {
     var body: some View {
         HStack(spacing: 14) {
             Text("Organiza")
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(OrganizaTheme.textPrimary)
 
             Spacer()
 
             HStack(spacing: 6) {
                 iconGroup(managementTabs)
 
-                Divider()
-                    .frame(height: 18)
-                    .padding(.horizontal, 4)
+                Rectangle()
+                    .fill(OrganizaTheme.border)
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 6)
 
                 iconGroup(integrationTabs)
 
-                Divider()
-                    .frame(height: 18)
-                    .padding(.horizontal, 4)
+                Rectangle()
+                    .fill(OrganizaTheme.border)
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 6)
 
                 iconGroup(whatsappTabs)
             }
@@ -37,34 +39,40 @@ struct TopBarView: View {
             Spacer()
 
             HStack(spacing: 8) {
-                // Dual Monitor Button
                 Button {
                     store.openOrFocusSecondMonitor()
                     openWindow(id: "secondary")
                 } label: {
                     Image(systemName: "rectangle.split.2x1")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(store.isSecondMonitorOpen ? .blue : .primary)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(store.isSecondMonitorOpen ? Color.blue : OrganizaTheme.textPrimary)
                         .frame(width: 32, height: 32)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(store.isSecondMonitorOpen ? Color.blue.opacity(0.18) : Color.white.opacity(0.06))
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(store.isSecondMonitorOpen ? OrganizaTheme.primaryBlue.opacity(0.20) : OrganizaTheme.elevatedBg.opacity(0.75))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(store.isSecondMonitorOpen ? OrganizaTheme.primaryBlue.opacity(0.8) : OrganizaTheme.border, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
                 .help("Extender a 2 monitores")
 
-                // Calculator Popover Button
                 Button {
                     showingCalculator.toggle()
                 } label: {
                     Image(systemName: "plus.forwardslash.minus")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(showingCalculator ? .orange : .primary)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(showingCalculator ? Color.orange : OrganizaTheme.textPrimary)
                         .frame(width: 32, height: 32)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(showingCalculator ? Color.orange.opacity(0.18) : Color.white.opacity(0.06))
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(showingCalculator ? Color.orange.opacity(0.18) : OrganizaTheme.elevatedBg.opacity(0.75))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(showingCalculator ? Color.orange.opacity(0.7) : OrganizaTheme.border, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
@@ -73,10 +81,6 @@ struct TopBarView: View {
                     CalculatorPopoverView()
                 }
 
-                Divider()
-                    .frame(height: 18)
-
-                // Firebase Sync Button
                 Button {
                     if store.isCloudConnected {
                         Task { await store.syncFromCloud() }
@@ -85,36 +89,49 @@ struct TopBarView: View {
                     }
                 } label: {
                     Image(systemName: store.isCloudConnected ? "icloud.and.arrow.down" : "icloud.slash")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(store.isCloudConnected ? .green : .secondary)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(store.isCloudConnected ? Color.green : OrganizaTheme.textSecondary)
                         .frame(width: 32, height: 32)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.white.opacity(0.06))
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(store.isCloudConnected ? Color.green.opacity(0.12) : OrganizaTheme.elevatedBg.opacity(0.75))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(store.isCloudConnected ? Color.green.opacity(0.4) : OrganizaTheme.border, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
                 .help(store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase")
 
-                // Settings Button
                 Button {
                     showingSettingsSheet = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
                         .frame(width: 32, height: 32)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.white.opacity(0.06))
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(OrganizaTheme.elevatedBg.opacity(0.75))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(OrganizaTheme.border, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
                 .help("Configuración")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .padding(.horizontal, 20)
+        .frame(height: 54)
+        .background(OrganizaTheme.surfaceBg)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+        }
     }
 
     @ViewBuilder
@@ -128,21 +145,25 @@ struct TopBarView: View {
                 ZStack(alignment: .topTrailing) {
                     ZStack(alignment: .bottomTrailing) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? .white : iconColor(for: tab))
-                            .frame(width: 36, height: 32)
+                            .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(iconColor(for: tab))
+                            .frame(width: 36, height: 34)
 
                         if let index = tab.whatsappIndex {
                             Text(index)
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(isSelected ? .white : .green)
+                                .foregroundStyle(.green)
                                 .padding(.trailing, 4)
                                 .padding(.bottom, 2)
                         }
                     }
                     .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(isSelected ? Color.accentColor : Color.white.opacity(0.06))
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
                     )
 
                     if unread > 0 {
@@ -152,7 +173,7 @@ struct TopBarView: View {
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Capsule().fill(Color.red))
-                            .offset(x: 5, y: -5)
+                            .offset(x: 4, y: -4)
                     }
                 }
             }
@@ -164,19 +185,19 @@ struct TopBarView: View {
     private func iconColor(for tab: SidebarTab) -> Color {
         switch tab {
         case .whatsapp1, .whatsapp2, .whatsapp3:
-            return .green
+            return Color(red: 0.204, green: 0.827, blue: 0.600) // emerald-400
         case .teams:
-            return .indigo
+            return Color(red: 0.506, green: 0.549, blue: 0.973) // indigo-400
         case .odoo:
-            return .purple
+            return Color(red: 0.655, green: 0.545, blue: 0.980) // violet-400
         case .maintenance:
-            return .orange
+            return Color(red: 0.984, green: 0.573, blue: 0.235) // orange-400
         case .tasks:
-            return .blue
+            return Color(red: 0.220, green: 0.741, blue: 0.973) // sky-400
         case .notes:
-            return .yellow
+            return Color(red: 0.984, green: 0.749, blue: 0.141) // amber-400
         case .youtubeMusic:
-            return .pink
+            return Color(red: 0.957, green: 0.447, blue: 0.714) // pink-400
         }
     }
 }

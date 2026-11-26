@@ -19,71 +19,122 @@ struct NotesView: View {
     }
 
     var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
+            // Left Sidebar Pane
             VStack(spacing: 0) {
                 HStack {
                     Text("Notas")
-                        .font(.title3.weight(.semibold))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
                     Spacer()
                     Button {
                         let created = store.createNote()
                         selectedNoteId = created.id
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Nueva")
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(OrganizaTheme.primaryBlue)
+                        )
+                        .foregroundStyle(.white)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .help("Crear nueva nota")
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.vertical, 10)
+
+                Rectangle()
+                    .fill(OrganizaTheme.border)
+                    .frame(height: 1)
 
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
                     TextField("Buscar notas...", text: $searchText)
                         .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color(nsColor: .controlBackgroundColor))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(OrganizaTheme.canvasBg)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(OrganizaTheme.borderStrong.opacity(0.45), lineWidth: 1)
+                )
+                .padding(12)
 
-                Divider()
+                Rectangle()
+                    .fill(OrganizaTheme.border)
+                    .frame(height: 1)
 
                 if filteredNotes.isEmpty {
-                    ContentUnavailableView(
-                        "Sin notas",
-                        systemImage: "note.text",
-                        description: Text("Crea una nota nueva con el botón superior.")
-                    )
-                } else {
-                    List(filteredNotes, selection: $selectedNoteId) { note in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                if note.isPinned {
-                                    Image(systemName: "pin.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
-                                }
-                                Text(note.title.isEmpty ? "Sin título" : note.title)
-                                    .font(.headline)
-                                    .lineLimit(1)
-                            }
-                            Text(note.content.isEmpty ? "Nota vacía" : note.content)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                            Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.vertical, 4)
-                        .tag(note.id)
+                    VStack(spacing: 8) {
+                        Text("Sin notas")
+                            .font(.system(size: 12))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
                     }
-                    .listStyle(.inset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(filteredNotes) { note in
+                                let isSelected = selectedNoteId == note.id
+                                Button {
+                                    selectedNoteId = note.id
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 6) {
+                                            if note.isPinned {
+                                                Image(systemName: "pin.fill")
+                                                    .font(.system(size: 10))
+                                                    .foregroundStyle(Color(red: 0.984, green: 0.749, blue: 0.141))
+                                            }
+                                            Text(note.title.isEmpty ? "Sin título" : note.title)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                                .lineLimit(1)
+                                        }
+                                        Text(note.content.isEmpty ? "Nota vacía" : note.content)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(OrganizaTheme.textSecondary)
+                                            .lineLimit(2)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .background(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                }
+                                .buttonStyle(.plain)
+
+                                Rectangle()
+                                    .fill(OrganizaTheme.border)
+                                    .frame(height: 1)
+                            }
+                        }
+                    }
                 }
             }
-            .frame(minWidth: 250, idealWidth: 280, maxWidth: 340)
+            .frame(width: 265)
+            .background(OrganizaTheme.surfaceBg)
 
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(width: 1)
+
+            // Right Editor Pane
             if let index = selectedNoteIndex {
                 let note = store.notes[index]
                 VStack(spacing: 0) {
@@ -99,7 +150,8 @@ struct NotesView: View {
                                 }
                             )
                         )
-                        .font(.title2.weight(.semibold))
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
                         .textFieldStyle(.plain)
 
                         Button {
@@ -108,25 +160,36 @@ struct NotesView: View {
                             store.updateNote(updated)
                         } label: {
                             Image(systemName: note.isPinned ? "pin.fill" : "pin")
-                                .foregroundStyle(note.isPinned ? .orange : .secondary)
+                                .font(.system(size: 13))
+                                .foregroundStyle(note.isPinned ? Color(red: 0.984, green: 0.749, blue: 0.141) : OrganizaTheme.textSecondary)
+                                .frame(width: 30, height: 30)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(note.isPinned ? Color.orange.opacity(0.15) : Color.clear)
+                                )
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .help(note.isPinned ? "Desfijar nota" : "Fijar nota")
 
-                        Button(role: .destructive) {
+                        Button {
                             let idToDelete = note.id
                             selectedNoteId = nil
                             store.deleteNote(idToDelete)
                         } label: {
                             Image(systemName: "trash")
-                                .foregroundStyle(.red)
+                                .font(.system(size: 13))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .frame(width: 30, height: 30)
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .help("Eliminar nota")
                     }
-                    .padding(18)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
 
-                    Divider()
+                    Rectangle()
+                        .fill(OrganizaTheme.border)
+                        .frame(height: 1)
 
                     TextEditor(
                         text: Binding(
@@ -138,16 +201,41 @@ struct NotesView: View {
                             }
                         )
                     )
-                    .font(.body)
-                    .padding(16)
+                    .font(.system(size: 14))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                    .scrollContentBackground(.hidden)
+                    .padding(20)
+                    .background(OrganizaTheme.canvasBg)
                 }
+                .background(OrganizaTheme.canvasBg)
             } else {
-                ContentUnavailableView(
-                    "Selecciona una nota",
-                    systemImage: "doc.text",
-                    description: Text("Elige una nota de la lista o crea una nueva.")
-                )
+                VStack(spacing: 12) {
+                    Text("Selecciona o crea una nota")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+
+                    Button {
+                        let created = store.createNote()
+                        selectedNoteId = created.id
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Nueva nota")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(OrganizaTheme.primaryBlue)
+                        )
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(OrganizaTheme.canvasBg)
             }
         }
         .onAppear {

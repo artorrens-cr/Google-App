@@ -27,21 +27,25 @@ struct SecondaryWindowView: View {
                             ZStack(alignment: .topTrailing) {
                                 ZStack(alignment: .bottomTrailing) {
                                     Image(systemName: tab.systemImage)
-                                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                                        .foregroundStyle(isSelected ? .white : .primary)
+                                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                                        .foregroundStyle(OrganizaTheme.textPrimary)
                                         .frame(width: 34, height: 30)
 
                                     if let idx = tab.whatsappIndex {
                                         Text(idx)
                                             .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(isSelected ? .white : .green)
+                                            .foregroundStyle(Color(red: 0.204, green: 0.827, blue: 0.600))
                                             .padding(.trailing, 4)
                                             .padding(.bottom, 2)
                                     }
                                 }
                                 .background(
                                     RoundedRectangle(cornerRadius: 7)
-                                        .fill(isSelected ? Color.accentColor : Color.white.opacity(0.06))
+                                        .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
                                 )
 
                                 if count > 0 {
@@ -72,9 +76,11 @@ struct SecondaryWindowView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(OrganizaTheme.surfaceBg)
 
-            Divider()
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
 
             ZStack {
                 if activeTab == .tasks {
@@ -94,6 +100,7 @@ struct SecondaryWindowView: View {
                             store.selectSecondaryTab(activeTab)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(OrganizaTheme.primaryBlue)
                         .padding(.bottom, 40)
                     }
                 } else if let controller = store.controller(for: activeTab),
@@ -117,7 +124,9 @@ struct SecondaryWindowView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(OrganizaTheme.canvasBg)
         }
+        .background(OrganizaTheme.canvasBg)
         .preferredColorScheme(.dark)
         .onAppear {
             store.isSecondMonitorOpen = true

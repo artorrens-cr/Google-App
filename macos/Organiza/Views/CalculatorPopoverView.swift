@@ -42,7 +42,8 @@ struct CalculatorPopoverView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(OrganizaTheme.canvasBg))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(OrganizaTheme.border, lineWidth: 1))
 
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 8) {
@@ -67,16 +68,17 @@ struct CalculatorPopoverView: View {
         }
         .padding(14)
         .frame(width: 256)
+        .background(OrganizaTheme.surfaceBg)
     }
 
     private func buttonColor(for key: String) -> Color {
         if ["÷", "×", "-", "+", "="].contains(key) {
-            return pendingOp == key ? Color.orange.opacity(0.95) : Color.blue.opacity(0.8)
+            return pendingOp == key ? Color.orange : OrganizaTheme.primaryBlue
         }
         if ["AC", "±", "%", "⌫"].contains(key) {
-            return Color.white.opacity(0.16)
+            return OrganizaTheme.elevatedBg
         }
-        return Color.white.opacity(0.08)
+        return OrganizaTheme.elevatedBg.opacity(0.65)
     }
 
     private func handleKey(_ key: String) {
