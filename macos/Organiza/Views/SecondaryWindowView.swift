@@ -25,28 +25,16 @@ struct SecondaryWindowView: View {
                             store.selectSecondaryTab(tab)
                         } label: {
                             ZStack(alignment: .topTrailing) {
-                                ZStack(alignment: .bottomTrailing) {
-                                    Image(systemName: tab.systemImage)
-                                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
-                                        .foregroundStyle(OrganizaTheme.textPrimary)
-                                        .frame(width: 34, height: 30)
-
-                                    if let idx = tab.whatsappIndex {
-                                        Text(idx)
-                                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(Color(red: 0.204, green: 0.827, blue: 0.600))
-                                            .padding(.trailing, 4)
-                                            .padding(.bottom, 2)
-                                    }
-                                }
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
-                                )
+                                BrandTabIcon(tab: tab, isSelected: isSelected, size: 16)
+                                    .frame(width: 34, height: 30)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
+                                    )
 
                                 if count > 0 {
                                     Text(count > 99 ? "99+" : "\(count)")

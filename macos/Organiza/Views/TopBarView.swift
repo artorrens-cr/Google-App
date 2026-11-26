@@ -155,28 +155,16 @@ struct TopBarView: View {
                 store.selectMainTab(tab)
             } label: {
                 ZStack(alignment: .topTrailing) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(iconColor(for: tab))
-                            .frame(width: 34, height: 32)
-
-                        if let index = tab.whatsappIndex {
-                            Text(index)
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.green)
-                                .padding(.trailing, 3)
-                                .padding(.bottom, 2)
-                        }
-                    }
-                    .background(
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7)
-                            .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
-                    )
+                    BrandTabIcon(tab: tab, isSelected: isSelected, size: 17)
+                        .frame(width: 34, height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
+                        )
 
                     if unread > 0 {
                         Text(unread > 99 ? "99+" : "\(unread)")
@@ -207,25 +195,6 @@ struct TopBarView: View {
                     }
                 }
             }
-        }
-    }
-
-    private func iconColor(for tab: SidebarTab) -> Color {
-        switch tab {
-        case .whatsapp1, .whatsapp2, .whatsapp3:
-            return Color(red: 0.204, green: 0.827, blue: 0.600)
-        case .teams:
-            return Color(red: 0.506, green: 0.549, blue: 0.973)
-        case .odoo:
-            return Color(red: 0.655, green: 0.545, blue: 0.980)
-        case .maintenance:
-            return Color(red: 0.984, green: 0.573, blue: 0.235)
-        case .tasks:
-            return Color(red: 0.220, green: 0.741, blue: 0.973)
-        case .notes:
-            return Color(red: 0.984, green: 0.749, blue: 0.141)
-        case .youtubeMusic:
-            return Color(red: 0.957, green: 0.447, blue: 0.714)
         }
     }
 }

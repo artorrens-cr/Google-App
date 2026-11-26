@@ -2,7 +2,6 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {onAuthStateChanged, signInWithPopup, signOut, User} from 'firebase/auth';
 import {
   Bell,
-  Building2,
   Calculator,
   Check,
   CheckCircle2,
@@ -20,10 +19,10 @@ import {
   Search,
   Settings,
   Trash2,
-  Users,
   Wrench,
   X,
 } from 'lucide-react';
+import {OdooLogoIcon, TeamsLogoIcon} from './components/BrandIcons';
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
 import {YouTubeMusicMiniPlayer} from './components/YouTubeMusicMiniPlayer';
@@ -1045,13 +1044,13 @@ export default function App() {
             <TopIconButton
               active={activeTab === 'odoo'}
               onClick={() => setActiveTab('odoo')}
-              icon={<Building2 className="h-4 w-4 text-violet-400" />}
+              icon={<OdooLogoIcon className="h-[18px] w-[18px]" />}
               label="Odoo"
             />
             <TopIconButton
               active={activeTab === 'teams'}
               onClick={() => setActiveTab('teams')}
-              icon={<Users className="h-4 w-4 text-indigo-400" />}
+              icon={<TeamsLogoIcon className="h-[18px] w-[18px]" />}
               label="Teams"
               unreadCount={unreadCounts.teams ?? 0}
             />
@@ -1063,7 +1062,6 @@ export default function App() {
               onClick={() => setActiveTab('whatsapp1')}
               icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
               label={workspace.settings.whatsapp1Label}
-              badgeIndex="1"
               unreadCount={unreadCounts.whatsapp1 ?? 0}
             />
             <TopIconButton
@@ -1071,7 +1069,6 @@ export default function App() {
               onClick={() => setActiveTab('whatsapp2')}
               icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
               label={workspace.settings.whatsapp2Label}
-              badgeIndex="2"
               unreadCount={unreadCounts.whatsapp2 ?? 0}
             />
             <TopIconButton
@@ -1079,7 +1076,6 @@ export default function App() {
               onClick={() => setActiveTab('whatsapp3')}
               icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
               label={workspace.settings.whatsapp3Label}
-              badgeIndex="3"
               unreadCount={unreadCounts.whatsapp3 ?? 0}
             />
           </nav>
@@ -1214,13 +1210,13 @@ export default function App() {
                   <TopIconButton
                     active={secondaryTab === 'odoo'}
                     onClick={() => setSecondaryTab('odoo')}
-                    icon={<Building2 className="h-3.5 w-3.5 text-violet-400" />}
+                    icon={<OdooLogoIcon className="h-4 w-4" />}
                     label="Odoo"
                   />
                   <TopIconButton
                     active={secondaryTab === 'teams'}
                     onClick={() => setSecondaryTab('teams')}
-                    icon={<Users className="h-3.5 w-3.5 text-indigo-400" />}
+                    icon={<TeamsLogoIcon className="h-4 w-4" />}
                     label="Teams"
                     unreadCount={unreadCounts.teams ?? 0}
                   />
@@ -1229,7 +1225,6 @@ export default function App() {
                     onClick={() => setSecondaryTab('whatsapp1')}
                     icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
                     label={workspace.settings.whatsapp1Label}
-                    badgeIndex="1"
                     unreadCount={unreadCounts.whatsapp1 ?? 0}
                   />
                   <TopIconButton
@@ -1237,7 +1232,6 @@ export default function App() {
                     onClick={() => setSecondaryTab('whatsapp2')}
                     icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
                     label={workspace.settings.whatsapp2Label}
-                    badgeIndex="2"
                     unreadCount={unreadCounts.whatsapp2 ?? 0}
                   />
                   <TopIconButton
@@ -1245,7 +1239,6 @@ export default function App() {
                     onClick={() => setSecondaryTab('whatsapp3')}
                     icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
                     label={workspace.settings.whatsapp3Label}
-                    badgeIndex="3"
                     unreadCount={unreadCounts.whatsapp3 ?? 0}
                   />
                 </div>
@@ -1696,7 +1689,6 @@ interface TopIconButtonProps {
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
-  badgeIndex?: string;
   unreadCount?: number;
 }
 
@@ -1705,7 +1697,6 @@ function TopIconButton({
   onClick,
   icon,
   label,
-  badgeIndex,
   unreadCount = 0,
 }: TopIconButtonProps) {
   return (
@@ -1721,11 +1712,6 @@ function TopIconButton({
       }`}
     >
       {icon}
-      {badgeIndex && (
-        <span className="absolute right-1 bottom-0.5 font-mono text-[9px] font-bold leading-none text-emerald-400">
-          {badgeIndex}
-        </span>
-      )}
       {unreadCount > 0 && (
         <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
           {unreadCount > 99 ? '99+' : unreadCount}
