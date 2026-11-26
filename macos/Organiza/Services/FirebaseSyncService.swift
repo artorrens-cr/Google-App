@@ -171,9 +171,11 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         let endpoint = URL(string: "https://securetoken.googleapis.com/v1/token?key=\(Self.apiKey)")!
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let body = "grant_type=refresh_token&refresh_token=\(session.refreshToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? session.refreshToken)"
-        req.httpBody = body.data(using: .utf8)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "grant_type": "refresh_token",
+            "refresh_token": session.refreshToken
+        ])
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else {

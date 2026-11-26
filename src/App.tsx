@@ -83,8 +83,10 @@ function generateFirestoreId(prefix: string): string {
 }
 
 function buildMacSyncPayload(user: User): string {
+  const raw = user.toJSON() as {stsTokenManager?: {refreshToken?: string}};
   const token =
     user.refreshToken ||
+    raw.stsTokenManager?.refreshToken ||
     (user as unknown as {stsTokenManager?: {refreshToken?: string}}).stsTokenManager?.refreshToken ||
     '';
   return JSON.stringify({
@@ -117,6 +119,8 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [macCodeModalOpen, setMacCodeModalOpen] = useState(false);
+  const macCodeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isMacAuthMode =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('macos_auth') === '1';
@@ -275,12 +279,23 @@ export default function App() {
 
   const handleCopyMacCode = async () => {
     if (!user) return;
+    const payload = buildMacSyncPayload(user);
+    setMacCodeModalOpen(true);
     try {
-      await navigator.clipboard.writeText(buildMacSyncPayload(user));
+      await navigator.clipboard.writeText(payload);
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
     } catch {
-      // Clipboard blocked
+      if (macCodeTextareaRef.current) {
+        macCodeTextareaRef.current.select();
+        try {
+          document.execCommand('copy');
+          setCopiedCode(true);
+          setTimeout(() => setCopiedCode(false), 2000);
+        } catch {
+          // User can copy manually from the modal textarea
+        }
+      }
     }
   };
 
@@ -1615,6 +1630,65 @@ export default function App() {
       )}
 
       <CodemagicModal isOpen={codemagicOpen} onClose={() => setCodemagicOpen(false)} />
+
+      {/* Modal Código de Enlace para Mac */}
+      {macCodeModalOpen && user && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mac-sync-code-title"
+        >
+          <div className="w-full max-w-lg rounded-lg border border-slate-800 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 id="mac-sync-code-title" className="text-base font-semibold text-slate-100">
+                Código de enlace para tus Macs
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMacCodeModalOpen(false)}
+                className="rounded p-1 text-slate-400 hover:text-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-400">
+              Copia este código y pégalo en tu Mac en{' '}
+              <strong className="text-slate-200">Configuración (⚙️) → Pegar código de enlace JSON → Enlazar</strong>.
+            </p>
+            <textarea
+              ref={macCodeTextareaRef}
+              readOnly
+              rows={4}
+              value={buildMacSyncPayload(user)}
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full rounded-md border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMacCodeModalOpen(false)}
+                className="rounded-md border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (macCodeTextareaRef.current) {
+                    macCodeTextareaRef.current.select();
+                  }
+                  void handleCopyMacCode();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+              >
+                {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCode ? 'Copiado al portapapeles' : 'Copiar código'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

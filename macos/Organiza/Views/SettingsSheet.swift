@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct SettingsSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
@@ -47,13 +48,20 @@ struct SettingsSheet: View {
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("1. En la app web de Organiza haz clic en Conectar Google (abajo a la derecha) y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo para vincular este Mac al instante:")
+                                Text("1. En la app web de Organiza haz clic en Conectar Google (abajo a la derecha) y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(OrganizaTheme.textSecondary)
 
                                 HStack(spacing: 8) {
                                     TextField("Pegar código de enlace JSON...", text: $syncCodeInput)
                                         .textFieldStyle(.roundedBorder)
+
+                                    Button("Pegar") {
+                                        if let clip = NSPasteboard.general.string(forType: .string) {
+                                            syncCodeInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
 
                                     Button("Enlazar") {
                                         Task {
@@ -66,18 +74,6 @@ struct SettingsSheet: View {
                                     .buttonStyle(.borderedProminent)
                                     .tint(OrganizaTheme.primaryBlue)
                                     .disabled(syncCodeInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isSyncing)
-                                }
-
-                                Divider()
-                                    .padding(.vertical, 2)
-
-                                HStack(spacing: 10) {
-                                    Button("Abrir inicio de sesión web (si la app está publicada)") {
-                                        Task { await store.connectGoogleViaBrowser() }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .disabled(store.isSyncing)
 
                                     if store.isSyncing {
                                         ProgressView()
@@ -167,9 +163,10 @@ struct SettingsSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 540, height: 530)
+        .frame(width: 540, height: 500)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
+            store.syncError = nil
             odooURL = store.settings.odooURL
             teamsURL = store.settings.teamsURL
             whatsapp1Label = store.settings.whatsapp1Label
