@@ -1,0 +1,35 @@
+workflows:
+  macos-organiza-build:
+    name: Organiza macOS Build
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen
+      - name: Generate Xcode Project
+        script: |
+          xcodegen generate --spec macos/project.yml
+      - name: Build Organiza.app (Personal / Unsigned)
+        script: |
+          xcodebuild \
+            -project macos/Organiza.xcodeproj \
+            -scheme Organiza \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+      - name: Package .app and .dmg
+        script: |
+          mkdir -p artifacts
+          cp -R build/Build/Products/Release/Organiza.app artifacts/Organiza.app
+          cd artifacts
+          zip -r Organiza-macOS.zip Organiza.app
+          hdiutil create -volname "Organiza" -srcfolder Organiza.app -ov -format UDZO Organiza-macOS.dmg
+    artifacts:
+      - artifacts/Organiza-macOS.dmg
+      - artifacts/Organiza-macOS.zip
