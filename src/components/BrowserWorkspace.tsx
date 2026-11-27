@@ -540,17 +540,17 @@ export function BrowserWorkspace() {
         </div>
       </div>
 
-      {/* Safari Full-Width Tab Bar */}
-      {!showTabOverview && (
-        <div className="flex items-center gap-1 border-b border-slate-800 bg-slate-950 px-2 py-1">
+      {/* Safari Tab Bar (auto-hidden on single unpinned tab) */}
+      {!showTabOverview && (tabs.length > 1 || tabs.some((t) => t.isPinned)) && (
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 bg-slate-950 px-2 py-1">
           {orderedTabs.map((tab) => {
             const active = tab.id === activeTab.id;
             return (
               <div
                 key={tab.id}
                 onClick={() => setActiveTabId(tab.id)}
-                className={`group flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1 text-xs transition-colors ${
-                  tab.isPinned ? 'max-w-[140px]' : ''
+                className={`group flex min-w-[110px] flex-1 cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1 text-xs transition-colors ${
+                  tab.isPinned ? 'max-w-[140px]' : 'max-w-[220px]'
                 } ${
                   active
                     ? tab.isPrivate

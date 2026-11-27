@@ -63,8 +63,8 @@ struct BrowserWorkspaceView: View {
                 )
             }
 
-            // 2. Safari Full-Width Tab Bar (expandable pills + pinned tabs on left)
-            if !showingTabOverview {
+            // 2. Safari Tab Bar (auto-hidden on single unpinned tab like macOS Safari)
+            if !showingTabOverview && (browserManager.tabs.count > 1 || browserManager.tabs.contains(where: { $0.isPinned })) {
                 SafariTabBarView(browserManager: browserManager)
             }
 
@@ -514,7 +514,7 @@ private struct SafariTabBarView: View {
     @ObservedObject var browserManager: BrowserManager
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             ForEach(browserManager.tabs) { tab in
                 SafariTabItemView(
                     tab: tab,
@@ -527,6 +527,7 @@ private struct SafariTabBarView: View {
                     onCloseOthers: { browserManager.closeOtherTabs(keeping: tab.id) }
                 )
             }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -618,7 +619,7 @@ private struct SafariTabItemView: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: 24)
         }
-        .frame(maxWidth: tab.isPinned ? 120 : .infinity, maxHeight: 24)
+        .frame(minWidth: tab.isPinned ? 84 : 110, maxWidth: tab.isPinned ? 120 : 220, maxHeight: 24)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(
