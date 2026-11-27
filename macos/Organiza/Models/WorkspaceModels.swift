@@ -9,7 +9,7 @@ enum OrganizaTheme {
     static let border = Color.white.opacity(0.08)                            // macOS hairline separator
     static let borderStrong = Color.white.opacity(0.16)                      // macOS active control stroke
     static let primaryBlue = Color(red: 0.039, green: 0.518, blue: 1.000)   // #0A84FF (macOS systemBlue)
-    static let pinkAccent = Color(red: 1.000, green: 0.216, blue: 0.373)    // #FF375F (Apple Music / macOS pink)
+    static let musicRed = Color(red: 0.937, green: 0.137, blue: 0.157)      // #EF2328 (YouTube Music red)
     static let textPrimary = Color(red: 0.961, green: 0.961, blue: 0.969)   // #F5F5F7 (macOS label)
     static let textSecondary = Color(red: 0.596, green: 0.596, blue: 0.624) // #98989F (macOS secondaryLabel)
 }

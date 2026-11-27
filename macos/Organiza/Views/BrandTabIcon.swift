@@ -368,8 +368,8 @@ struct YouTubeMusicTileIcon: View {
     var body: some View {
         MacTileSurface(
             size: size,
-            topColor: Color(red: 1.000, green: 0.239, blue: 0.408),
-            bottomColor: Color(red: 0.835, green: 0.075, blue: 0.263)
+            topColor: Color(red: 1.000, green: 0.180, blue: 0.180),
+            bottomColor: Color(red: 0.780, green: 0.039, blue: 0.055)
         ) {
             if isPlaying {
                 HStack(alignment: .bottom, spacing: max(1.4, size * 0.075)) {
@@ -385,55 +385,16 @@ struct YouTubeMusicTileIcon: View {
                 }
                 .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
             } else {
-                BeamedMusicNoteMark()
-                    .frame(width: size * 0.52, height: size * 0.54)
-                    .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
-            }
-        }
-    }
-}
-
-private struct BeamedMusicNoteMark: View {
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                // Top tilted beam
-                Path { p in
-                    p.move(to: CGPoint(x: w * 0.28, y: h * 0.15))
-                    p.addLine(to: CGPoint(x: w * 0.94, y: h * 0.03))
-                    p.addLine(to: CGPoint(x: w * 0.94, y: h * 0.22))
-                    p.addLine(to: CGPoint(x: w * 0.28, y: h * 0.34))
-                    p.closeSubpath()
+                ZStack {
+                    Circle()
+                        .stroke(.white.opacity(0.95), lineWidth: max(1.2, size * 0.075))
+                        .frame(width: size * 0.60, height: size * 0.60)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: size * 0.27, weight: .bold))
+                        .foregroundStyle(.white)
+                        .offset(x: size * 0.025)
                 }
-                .fill(.white)
-
-                // Left stem
-                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
-                    .fill(.white)
-                    .frame(width: w * 0.13, height: h * 0.62)
-                    .position(x: w * 0.345, y: h * 0.52)
-
-                // Right stem
-                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
-                    .fill(.white)
-                    .frame(width: w * 0.13, height: h * 0.62)
-                    .position(x: w * 0.875, y: h * 0.40)
-
-                // Left note head
-                Ellipse()
-                    .fill(.white)
-                    .frame(width: w * 0.36, height: h * 0.26)
-                    .rotationEffect(.degrees(-18))
-                    .position(x: w * 0.23, y: h * 0.81)
-
-                // Right note head
-                Ellipse()
-                    .fill(.white)
-                    .frame(width: w * 0.36, height: h * 0.26)
-                    .rotationEffect(.degrees(-18))
-                    .position(x: w * 0.76, y: h * 0.69)
+                .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
             }
         }
     }

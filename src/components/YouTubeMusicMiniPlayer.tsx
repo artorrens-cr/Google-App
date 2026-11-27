@@ -195,7 +195,7 @@ export function YouTubeMusicMiniPlayer() {
       {/* Compact Always-Active Top Bar Player */}
       <div
         className={`relative flex items-center gap-2.5 overflow-hidden rounded-[9px] border px-2.5 py-1 ${
-          expanded ? 'border-pink-500/60 bg-[#16171a]' : 'border-white/[0.08] bg-[#16171a]/75'
+          expanded ? 'border-red-500/60 bg-[#16171a]' : 'border-white/[0.08] bg-[#16171a]/75'
         }`}
       >
         <button
@@ -228,7 +228,7 @@ export function YouTubeMusicMiniPlayer() {
           <button
             type="button"
             onClick={togglePlayPause}
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-pink-600 text-white hover:bg-pink-500"
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white hover:bg-red-500"
             title={isPlaying ? 'Pausar' : 'Reproducir'}
             aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
           >
@@ -273,7 +273,7 @@ export function YouTubeMusicMiniPlayer() {
         {duration > 0 && (
           <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] bg-slate-800">
             <div
-              className="h-full bg-pink-500 transition-[width] duration-300"
+              className="h-full bg-red-500 transition-[width] duration-300"
               style={{width: `${progressPct}%`}}
             />
           </div>
@@ -330,7 +330,7 @@ export function YouTubeMusicMiniPlayer() {
               />
               <button
                 type="submit"
-                className="whitespace-nowrap shrink-0 rounded-md bg-pink-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-pink-500"
+                className="whitespace-nowrap shrink-0 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500"
               >
                 Cargar
               </button>

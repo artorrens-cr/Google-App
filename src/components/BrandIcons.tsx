@@ -634,8 +634,8 @@ export function YouTubeMusicAppIcon({
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
       <defs>
         <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FF3D68" />
-          <stop offset="100%" stopColor="#D51343" />
+          <stop offset="0%" stopColor="#FF2E2E" />
+          <stop offset="100%" stopColor="#C70A0E" />
         </linearGradient>
       </defs>
       <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
@@ -656,10 +656,10 @@ export function YouTubeMusicAppIcon({
           <rect x="14.4" y="11.6" width="2.4" height="5.7" rx="1.2" fill="#FFFFFF" />
         </>
       ) : (
-        <path
-          d="M16.8 6.4 9.6 7.8v7.6a2.35 2.35 0 1 0 1.45 2.17V10.6l4.3-.84v4.4a2.35 2.35 0 1 0 1.45 2.17V6.4Z"
-          fill="#FFFFFF"
-        />
+        <>
+          <circle cx="12" cy="12" r="5.6" stroke="#FFFFFF" strokeOpacity="0.95" strokeWidth="1.5" />
+          <path d="M10.4 9.35 15.1 12l-4.7 2.65V9.35Z" fill="#FFFFFF" />
+        </>
       )}
     </svg>
   );

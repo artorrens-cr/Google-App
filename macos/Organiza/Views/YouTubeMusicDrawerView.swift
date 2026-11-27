@@ -60,7 +60,7 @@ struct YouTubeMusicTopBarPlayer: View {
                     } label: {
                         ZStack {
                             Circle()
-                                .fill(OrganizaTheme.pinkAccent)
+                                .fill(OrganizaTheme.musicRed)
                                 .frame(width: 26, height: 26)
                             Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 10.5))
@@ -91,7 +91,7 @@ struct YouTubeMusicTopBarPlayer: View {
             } label: {
                 Image(systemName: isDropdownOpenHere ? "chevron.up" : "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isDropdownOpenHere ? Color.pink : OrganizaTheme.textSecondary)
+                    .foregroundStyle(isDropdownOpenHere ? OrganizaTheme.musicRed : OrganizaTheme.textSecondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -106,7 +106,7 @@ struct YouTubeMusicTopBarPlayer: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(isDropdownOpenHere ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
+                .strokeBorder(isDropdownOpenHere ? OrganizaTheme.musicRed.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
         )
     }
 
