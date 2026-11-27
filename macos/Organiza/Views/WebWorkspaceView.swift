@@ -53,6 +53,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private var canGoBackObservation: NSKeyValueObservation?
     private var canGoForwardObservation: NSKeyValueObservation?
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var hiddenDownloadPopups: [ObjectIdentifier: WKWebView] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
 
     private static let notificationBridgeScript = """
@@ -88,6 +89,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     (function() {
       if (window.__organizaDownloadBridgeInstalled) return;
       window.__organizaDownloadBridgeInstalled = true;
+
+      try {
+        if ('showSaveFilePicker' in window) {
+          delete window.showSaveFilePicker;
+        }
+      } catch (e) {}
 
       function arrayBufferToBase64(buffer) {
         const bytes = new Uint8Array(buffer);
@@ -590,10 +597,18 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         download.delegate = self
+        if webView === self.popupWebView {
+            self.popupWebView = nil
+        }
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         download.delegate = self
+        if webView === self.popupWebView {
+            self.popupWebView = nil
+        }
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -605,6 +620,19 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let key = ObjectIdentifier(webView)
+        if hiddenDownloadPopups[key] != nil {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard let self else { return }
+                if let hidden = self.hiddenDownloadPopups.removeValue(forKey: key),
+                   let url = hidden.url,
+                   url.absoluteString != "about:blank" {
+                    self.popupWebView = hidden
+                }
+            }
+            return
+        }
         guard webView === self.webView else { return }
         isLoading = false
         loadErrorMessage = nil
@@ -617,6 +645,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
         guard webView === self.webView else { return }
         isLoading = false
         let nsErr = error as NSError
@@ -629,6 +658,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
         guard webView === self.webView else { return }
         isLoading = false
         let nsErr = error as NSError
@@ -639,6 +669,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
         if webView === self.webView {
             if hasStartedInitialLoad {
                 reload()
@@ -700,6 +731,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     nonisolated static func uniqueDownloadDestination(suggestedFilename: String) -> URL {
         let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
+        try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
         let rawName = suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines)
         let sanitized = rawName.replacingOccurrences(of: "/", with: "-")
         let safeName = sanitized.isEmpty ? "archivo" : sanitized
@@ -717,10 +749,32 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     // MARK: - WKUIDelegate
 
+    private func isLikelyDownloadURL(_ url: URL) -> Bool {
+        let lower = url.absoluteString.lowercased()
+        let pathLower = url.path.lowercased()
+        if lower.contains("download.aspx") ||
+            lower.contains("export=download") ||
+            lower.contains("response-content-disposition") ||
+            lower.contains("content-disposition=attachment") ||
+            lower.contains("/download") ||
+            lower.contains("download=1") ||
+            lower.contains("download=true") {
+            return true
+        }
+        let downloadExtensions = [
+            ".pdf", ".xlsx", ".xls", ".csv", ".docx", ".doc", ".pptx", ".ppt",
+            ".zip", ".rar", ".7z", ".dmg", ".pkg", ".txt", ".json", ".xml"
+        ]
+        return downloadExtensions.contains { pathLower.hasSuffix($0) }
+    }
+
     private func shouldKeepPopupInApp(url: URL?) -> Bool {
         guard let url else { return true }
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == "about" || scheme == "javascript" || scheme.isEmpty {
+            return true
+        }
+        if isLikelyDownloadURL(url) {
             return true
         }
         let host = url.host?.lowercased() ?? ""
@@ -731,6 +785,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         return
             host.contains("whatsapp.com") ||
             host.contains("whatsapp.net") ||
+            host.contains("fbcdn.net") ||
             host.contains("login.microsoftonline.com") ||
             host.contains("login.live.com") ||
             host.contains("teams.microsoft.com") ||
@@ -739,12 +794,20 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             host.contains("outlook.office365.com") ||
             host.contains("microsoft.com") ||
             host.contains("sharepoint.com") ||
+            host.contains("svc.ms") ||
+            host.contains("1drv.ms") ||
+            host.contains("onedrive.live.com") ||
+            host.contains("officeapps.live.com") ||
+            host.contains("cdn.office.net") ||
+            host.contains("blob.core.windows.net") ||
             host.contains("accounts.google.com") ||
             host.contains("mail.google.com") ||
+            host.contains("googleusercontent.com") ||
             host.contains("icloud.com") ||
             host.contains("appleid.apple.com") ||
             host.contains("idmsa.apple.com") ||
             host.contains("hostinger.com") ||
+            host.contains("s3.amazonaws.com") ||
             host.contains("youtube.com") ||
             host.contains("odoo")
     }
@@ -755,6 +818,14 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        if navigationAction.shouldPerformDownload {
+            webView.startDownload(using: navigationAction.request) { [weak self] download in
+                guard let self else { return }
+                download.delegate = self
+            }
+            return nil
+        }
+
         if let url = navigationAction.request.url {
             let scheme = url.scheme?.lowercased() ?? ""
             if scheme == "blob" || scheme == "data" {
@@ -780,11 +851,16 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         popup.allowsBackForwardNavigationGestures = true
         popup.navigationDelegate = self
         popup.uiDelegate = self
-        self.popupWebView = popup
+        if let url = navigationAction.request.url, isLikelyDownloadURL(url) {
+            hiddenDownloadPopups[ObjectIdentifier(popup)] = popup
+        } else {
+            self.popupWebView = popup
+        }
         return popup
     }
 
     func webViewDidClose(_ webView: WKWebView) {
+        hiddenDownloadPopups.removeValue(forKey: ObjectIdentifier(webView))
         if webView === popupWebView {
             popupWebView = nil
         }
