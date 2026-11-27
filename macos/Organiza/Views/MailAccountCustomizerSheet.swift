@@ -455,7 +455,7 @@ struct MailAccountCustomizerSheet: View {
                 operation: .copy,
                 fraction: 1.0
             )
-            ctx.flushGraphicsState()
+            ctx.flushGraphics()
         }
         NSGraphicsContext.restoreGraphicsState()
         return rep.representation(using: .png, properties: [:])
