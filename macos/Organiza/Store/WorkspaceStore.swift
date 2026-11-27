@@ -286,6 +286,7 @@ final class WorkspaceStore: ObservableObject {
                 guard let self else { return }
                 self.notificationManager.sendNativeNotification(
                     tab: tab,
+                    subtitle: self.label(for: tab),
                     title: "Descarga completada",
                     body: filename
                 )
@@ -310,7 +311,13 @@ final class WorkspaceStore: ObservableObject {
                 guard let self else { return }
                 let accountTitle = self.mailTitle(for: account)
                 let finalTitle = title.isEmpty ? accountTitle : "\(accountTitle) · \(title)"
-                self.notificationManager.sendNativeNotification(tab: .mail, title: finalTitle, body: body)
+                self.notificationManager.sendNativeNotification(
+                    tab: .mail,
+                    mailAccount: account,
+                    mailCustomization: self.customization(for: account),
+                    title: finalTitle,
+                    body: body
+                )
             }
             controller.onOpenExternalURL = { url in
                 NSWorkspace.shared.open(url)
@@ -319,6 +326,9 @@ final class WorkspaceStore: ObservableObject {
                 guard let self else { return }
                 self.notificationManager.sendNativeNotification(
                     tab: .mail,
+                    mailAccount: account,
+                    mailCustomization: self.customization(for: account),
+                    subtitle: self.mailTitle(for: account),
                     title: "Descarga completada",
                     body: filename
                 )
@@ -340,12 +350,15 @@ final class WorkspaceStore: ObservableObject {
 
     private func setupNotifications() {
         notificationManager.requestAuthorization()
-        notificationManager.onSelectTab = { [weak self] tab in
+        notificationManager.onSelectTab = { [weak self] tab, mailAccount in
             guard let self else { return }
             if !self.isPrimaryOpen && self.isSecondaryOpen {
                 self.selectSecondaryTab(tab)
             } else {
                 self.selectMainTab(tab)
+            }
+            if tab == .mail, let mailAccount {
+                self.selectMailAccount(mailAccount)
             }
         }
     }

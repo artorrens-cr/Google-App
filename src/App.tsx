@@ -339,6 +339,7 @@ export default function App() {
       if (Notification.permission === 'granted') {
         new Notification(title, {
           body: 'Nuevo mensaje recibido (vista previa de notificación nativa).',
+          icon: '/organiza-icon.png',
         });
       }
     }

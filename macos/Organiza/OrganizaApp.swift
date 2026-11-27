@@ -1,7 +1,20 @@
 import SwiftUI
+import AppKit
+
+final class OrganizaAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let appIcon = NSImage(named: "AppIcon") {
+            NSApplication.shared.applicationIconImage = appIcon
+        } else if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+                  let icnsImage = NSImage(contentsOf: icnsURL) {
+            NSApplication.shared.applicationIconImage = icnsImage
+        }
+    }
+}
 
 @main
 struct OrganizaApp: App {
+    @NSApplicationDelegateAdaptor(OrganizaAppDelegate.self) private var appDelegate
     @StateObject private var store = WorkspaceStore()
 
     var body: some Scene {
