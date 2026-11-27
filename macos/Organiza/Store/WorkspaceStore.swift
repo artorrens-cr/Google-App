@@ -18,8 +18,13 @@ final class WorkspaceStore: ObservableObject {
     @Published var unreadCounts: [SidebarTab: Int] = [:]
 
     @Published var selectedMailAccount: MailAccount = .gmail
+    @Published var mailAccountOrder: [MailAccount] = MailAccount.defaultOrder
+    @Published var mailCustomizations: [MailAccount: MailAccountCustomization] = [:]
     @Published var hostingerMailURL: String = UserDefaults.standard.string(forKey: "organiza_hostinger_mail_url") ?? "https://mail.hostinger.com"
     @Published var mailUnreadCounts: [MailAccount: Int] = [:]
+
+    private let mailOrderDefaultsKey = "organiza_mail_account_order_v1"
+    private let mailCustomizationsDefaultsKey = "organiza_mail_customizations_v1"
 
     @Published var isSyncing = false
     @Published var syncError: String? = nil
@@ -61,6 +66,7 @@ final class WorkspaceStore: ObservableObject {
         self.saveURL = folder.appendingPathComponent("workspace_v3.json")
 
         loadLocal()
+        loadMailPreferences()
         setupControllers()
         setupNotifications()
         setupSyncLifecycle()
@@ -130,6 +136,111 @@ final class WorkspaceStore: ObservableObject {
         mailControllers[.hostinger]?.updateConfiguredURLIfNeeded(clean)
     }
 
+    // MARK: - Mail Account Order & Icon Customization
+
+    var isMailOrderDefault: Bool {
+        mailAccountOrder == MailAccount.defaultOrder
+    }
+
+    func customization(for account: MailAccount) -> MailAccountCustomization {
+        mailCustomizations[account] ?? MailAccountCustomization.defaultFor(account)
+    }
+
+    func mailTitle(for account: MailAccount) -> String {
+        let custom = customization(for: account).customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? account.title : custom
+    }
+
+    func updateMailCustomization(_ updated: MailAccountCustomization, for account: MailAccount) {
+        var sanitized = updated
+        sanitized.customLabel = String(updated.customLabel.prefix(40))
+        sanitized.monogram = String(updated.monogram.prefix(3))
+        if sanitized.mode == .brand && sanitized.customLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            mailCustomizations.removeValue(forKey: account)
+        } else {
+            mailCustomizations[account] = sanitized
+        }
+        saveMailCustomizations()
+    }
+
+    func resetMailCustomization(for account: MailAccount) {
+        mailCustomizations.removeValue(forKey: account)
+        saveMailCustomizations()
+    }
+
+    func moveMailAccount(_ dragged: MailAccount, toTarget target: MailAccount) {
+        guard dragged != target,
+              let fromIdx = mailAccountOrder.firstIndex(of: dragged),
+              let toIdx = mailAccountOrder.firstIndex(of: target) else {
+            return
+        }
+        var next = mailAccountOrder
+        let item = next.remove(at: fromIdx)
+        next.insert(item, at: toIdx)
+        mailAccountOrder = next
+        saveMailOrder()
+    }
+
+    func moveMailAccountStep(_ account: MailAccount, delta: Int) {
+        guard let idx = mailAccountOrder.firstIndex(of: account) else { return }
+        let targetIdx = idx + delta
+        guard targetIdx >= 0 && targetIdx < mailAccountOrder.count else { return }
+        var next = mailAccountOrder
+        next.swapAt(idx, targetIdx)
+        mailAccountOrder = next
+        saveMailOrder()
+    }
+
+    func resetMailAccountOrder() {
+        mailAccountOrder = MailAccount.defaultOrder
+        saveMailOrder()
+    }
+
+    private func loadMailPreferences() {
+        if let rawOrder = UserDefaults.standard.stringArray(forKey: mailOrderDefaultsKey) {
+            var seen = Set<MailAccount>()
+            var resolved: [MailAccount] = []
+            for key in rawOrder {
+                if let account = MailAccount(rawValue: key), !seen.contains(account) {
+                    seen.insert(account)
+                    resolved.append(account)
+                }
+            }
+            for account in MailAccount.defaultOrder where !seen.contains(account) {
+                resolved.append(account)
+            }
+            mailAccountOrder = resolved
+        } else {
+            mailAccountOrder = MailAccount.defaultOrder
+        }
+
+        if let first = mailAccountOrder.first {
+            selectedMailAccount = first
+        }
+
+        if let data = UserDefaults.standard.data(forKey: mailCustomizationsDefaultsKey),
+           let decoded = try? JSONDecoder().decode([String: MailAccountCustomization].self, from: data) {
+            var mapped: [MailAccount: MailAccountCustomization] = [:]
+            for (rawKey, value) in decoded {
+                if let account = MailAccount(rawValue: rawKey) {
+                    mapped[account] = value
+                }
+            }
+            mailCustomizations = mapped
+        }
+    }
+
+    private func saveMailOrder() {
+        UserDefaults.standard.set(mailAccountOrder.map(\.rawValue), forKey: mailOrderDefaultsKey)
+    }
+
+    private func saveMailCustomizations() {
+        let keyed = Dictionary(uniqueKeysWithValues: mailCustomizations.map { ($0.key.rawValue, $0.value) })
+        if let data = try? JSONEncoder().encode(keyed) {
+            UserDefaults.standard.set(data, forKey: mailCustomizationsDefaultsKey)
+        }
+    }
+
     func unreadCount(for tab: SidebarTab) -> Int {
         unreadCounts[tab] ?? 0
     }
@@ -197,7 +308,8 @@ final class WorkspaceStore: ObservableObject {
             }
             controller.onWebNotification = { [weak self] _, title, body in
                 guard let self else { return }
-                let finalTitle = title.isEmpty ? account.title : "\(account.title) · \(title)"
+                let accountTitle = self.mailTitle(for: account)
+                let finalTitle = title.isEmpty ? accountTitle : "\(accountTitle) · \(title)"
                 self.notificationManager.sendNativeNotification(tab: .mail, title: finalTitle, body: body)
             }
             controller.onOpenExternalURL = { url in

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct BrandTabIcon: View {
     let tab: SidebarTab
@@ -270,9 +271,73 @@ private struct WhatsAppTileIcon: View {
 
 struct MailAccountBrandIcon: View {
     let account: MailAccount
+    var customization: MailAccountCustomization? = nil
     var size: CGFloat = 20
 
     var body: some View {
+        let custom = customization ?? MailAccountCustomization.defaultFor(account)
+        switch custom.mode {
+        case .symbol:
+            MacTileSurface(
+                size: size,
+                topColor: custom.colorPreset.topColor,
+                bottomColor: custom.colorPreset.bottomColor
+            ) {
+                Image(systemName: custom.symbolName.isEmpty ? "envelope.fill" : custom.symbolName)
+                    .font(.system(size: size * 0.48, weight: .semibold))
+                    .foregroundStyle(custom.colorPreset.foregroundColor)
+                    .shadow(color: Color.black.opacity(custom.colorPreset == .white ? 0.08 : 0.18), radius: 0.8, y: 0.5)
+            }
+
+        case .monogram:
+            let text = custom.monogram.trimmingCharacters(in: .whitespacesAndNewlines)
+            let display = text.isEmpty ? String(account.title.prefix(2)).uppercased() : text
+            MacTileSurface(
+                size: size,
+                topColor: custom.colorPreset.topColor,
+                bottomColor: custom.colorPreset.bottomColor
+            ) {
+                Text(display)
+                    .font(.system(size: display.count == 1 ? size * 0.52 : size * 0.40, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .foregroundStyle(custom.colorPreset.foregroundColor)
+                    .shadow(color: Color.black.opacity(custom.colorPreset == .white ? 0.08 : 0.16), radius: 0.8, y: 0.5)
+            }
+
+        case .image:
+            if let b64 = custom.customImageBase64,
+               let data = Data(base64Encoded: b64),
+               let nsImage = NSImage(data: data) {
+                let radius = size * 0.265
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.32), Color.white.opacity(0.06)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.75
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(0.30), radius: 1.8, x: 0, y: 1)
+            } else {
+                defaultBrandView
+            }
+
+        case .brand:
+            defaultBrandView
+        }
+    }
+
+    @ViewBuilder
+    private var defaultBrandView: some View {
         switch account {
         case .gmail:
             MacTileSurface(

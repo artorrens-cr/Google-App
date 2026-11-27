@@ -10,6 +10,7 @@ import {
   Reply,
   Search,
   Send,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,14 +22,16 @@ import {
   sendGmailMessage,
   trashGmailMessage,
 } from '../gmailApi';
-import {MailAccountId} from '../types';
+import {MailAccountCustomization, MailAccountId} from '../types';
 import {
+  defaultMailCustomization,
   GmailLogoIcon,
-  HostingerLogoIcon,
-  ICloudLogoIcon,
-  Microsoft365LogoIcon,
-  OutlookLogoIcon,
+  MailAccountBrandTile,
 } from './BrandIcons';
+import {
+  MailAccountCustomizerModal,
+  MailAccountMeta,
+} from './MailAccountCustomizerModal';
 
 interface MailWorkspaceProps {
   gmailAccessToken: string | null;
@@ -47,12 +50,18 @@ interface PendingConfirmAction {
   run: () => Promise<void>;
 }
 
-const MAIL_ACCOUNTS: Array<{
-  id: MailAccountId;
-  name: string;
-  subtitle: string;
-  defaultURL: string;
-}> = [
+const DEFAULT_MAIL_ORDER: MailAccountId[] = [
+  'gmail',
+  'outlookPersonal',
+  'microsoft365',
+  'icloud',
+  'hostinger',
+];
+
+const MAIL_ORDER_STORAGE_KEY = 'organiza_mail_account_order_v1';
+const MAIL_CUSTOM_STORAGE_KEY = 'organiza_mail_customizations_v1';
+
+const MAIL_ACCOUNTS: MailAccountMeta[] = [
   {
     id: 'gmail',
     name: 'Gmail',
@@ -85,6 +94,42 @@ const MAIL_ACCOUNTS: Array<{
   },
 ];
 
+function loadInitialMailOrder(): MailAccountId[] {
+  try {
+    const raw = localStorage.getItem(MAIL_ORDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_MAIL_ORDER;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return DEFAULT_MAIL_ORDER;
+    const valid = new Set<MailAccountId>(DEFAULT_MAIL_ORDER);
+    const seen = new Set<MailAccountId>();
+    const result: MailAccountId[] = [];
+    for (const item of parsed) {
+      if (typeof item === 'string' && valid.has(item as MailAccountId) && !seen.has(item as MailAccountId)) {
+        seen.add(item as MailAccountId);
+        result.push(item as MailAccountId);
+      }
+    }
+    for (const id of DEFAULT_MAIL_ORDER) {
+      if (!seen.has(id)) result.push(id);
+    }
+    return result;
+  } catch {
+    return DEFAULT_MAIL_ORDER;
+  }
+}
+
+function loadInitialCustomizations(): Partial<Record<MailAccountId, MailAccountCustomization>> {
+  try {
+    const raw = localStorage.getItem(MAIL_CUSTOM_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as Partial<Record<MailAccountId, MailAccountCustomization>>;
+  } catch {
+    return {};
+  }
+}
+
 export function MailWorkspace({
   gmailAccessToken,
   userEmail,
@@ -93,7 +138,16 @@ export function MailWorkspace({
   onConnectGmail,
   onUnreadCountChange,
 }: MailWorkspaceProps) {
-  const [selectedAccount, setSelectedAccount] = useState<MailAccountId>('gmail');
+  const [accountOrder, setAccountOrder] = useState<MailAccountId[]>(() => loadInitialMailOrder());
+  const [customizations, setCustomizations] = useState<
+    Partial<Record<MailAccountId, MailAccountCustomization>>
+  >(() => loadInitialCustomizations());
+  const [selectedAccount, setSelectedAccount] = useState<MailAccountId>(
+    () => loadInitialMailOrder()[0] ?? 'gmail',
+  );
+  const [draggingId, setDraggingId] = useState<MailAccountId | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<MailAccountId | null>(null);
+  const [customizerOpenAccount, setCustomizerOpenAccount] = useState<MailAccountId | null>(null);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [gmailFolder, setGmailFolder] = useState<'INBOX' | 'SENT'>('INBOX');
   const [searchQuery, setSearchQuery] = useState('');
@@ -117,6 +171,78 @@ export function MailWorkspace({
   useEffect(() => {
     setHostingerDraft(hostingerURL);
   }, [hostingerURL]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MAIL_ORDER_STORAGE_KEY, JSON.stringify(accountOrder));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [accountOrder]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MAIL_CUSTOM_STORAGE_KEY, JSON.stringify(customizations));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [customizations]);
+
+  const isDefaultOrder = useMemo(
+    () => accountOrder.every((id, i) => DEFAULT_MAIL_ORDER[i] === id),
+    [accountOrder],
+  );
+
+  const moveAccount = useCallback((dragged: MailAccountId, target: MailAccountId) => {
+    if (dragged === target) return;
+    setAccountOrder((prev) => {
+      const fromIdx = prev.indexOf(dragged);
+      const toIdx = prev.indexOf(target);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev];
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      return next;
+    });
+  }, []);
+
+  const stepAccount = useCallback((account: MailAccountId, delta: -1 | 1) => {
+    setAccountOrder((prev) => {
+      const idx = prev.indexOf(account);
+      const nextIdx = idx + delta;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+      return next;
+    });
+  }, []);
+
+  const updateAccountCustomization = useCallback(
+    (account: MailAccountId, next: MailAccountCustomization) => {
+      const sanitized: MailAccountCustomization = {
+        ...next,
+        customLabel: next.customLabel.slice(0, 40),
+        monogram: next.monogram.slice(0, 3),
+      };
+      setCustomizations((prev) => {
+        if (sanitized.mode === 'brand' && !sanitized.customLabel.trim()) {
+          const copy = {...prev};
+          delete copy[account];
+          return copy;
+        }
+        return {...prev, [account]: sanitized};
+      });
+    },
+    [],
+  );
+
+  const resetAccountCustomization = useCallback((account: MailAccountId) => {
+    setCustomizations((prev) => {
+      const copy = {...prev};
+      delete copy[account];
+      return copy;
+    });
+  }, []);
 
   const loadGmailInbox = useCallback(async () => {
     if (!gmailAccessToken) return;
@@ -267,45 +393,53 @@ export function MailWorkspace({
     }
   };
 
-  const renderAccountIcon = (id: MailAccountId) => {
-    switch (id) {
-      case 'gmail':
-        return <GmailLogoIcon className="h-4 w-4 shrink-0" />;
-      case 'outlookPersonal':
-        return <OutlookLogoIcon className="h-4 w-4 shrink-0" />;
-      case 'microsoft365':
-        return <Microsoft365LogoIcon className="h-4 w-4 shrink-0" />;
-      case 'icloud':
-        return <ICloudLogoIcon className="h-4 w-4 shrink-0" />;
-      case 'hostinger':
-        return <HostingerLogoIcon className="h-4 w-4 shrink-0" />;
-    }
-  };
+  const renderAccountIcon = (id: MailAccountId, sizeClass = 'h-[22px] w-[22px]') => (
+    <MailAccountBrandTile
+      account={id}
+      customization={customizations[id] ?? defaultMailCustomization(id)}
+      className={sizeClass}
+    />
+  );
 
-  const activeAccountMeta = MAIL_ACCOUNTS.find((a) => a.id === selectedAccount) ?? MAIL_ACCOUNTS[0];
+  const metaById = useMemo(
+    () => new Map(MAIL_ACCOUNTS.map((acc) => [acc.id, acc])),
+    [],
+  );
+
+  const orderedAccounts = useMemo(
+    () =>
+      accountOrder
+        .map((id) => metaById.get(id))
+        .filter((acc): acc is MailAccountMeta => Boolean(acc)),
+    [accountOrder, metaById],
+  );
+
+  const activeAccountMeta = metaById.get(selectedAccount) ?? MAIL_ACCOUNTS[0];
+  const activeAccountTitle =
+    customizations[activeAccountMeta.id]?.customLabel.trim() || activeAccountMeta.name;
   const activeAccountURL =
     selectedAccount === 'hostinger' ? hostingerURL : activeAccountMeta.defaultURL;
 
   return (
-    <div className="flex h-full min-h-[540px] bg-slate-950 text-slate-100">
+    <div className="flex h-full min-h-[540px] bg-[#16171a] text-[#f5f5f7]">
       {/* Left Rail: 5 Mail Accounts (expands 224px or collapses to 56px icon rail) */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-slate-800 bg-slate-900 transition-[width] duration-150 ${
+        className={`flex shrink-0 flex-col border-r border-white/[0.08] bg-[#1d1f23] transition-[width] duration-150 ${
           sidebarExpanded ? 'w-56' : 'w-14'
         }`}
       >
         <div
-          className={`flex items-center border-b border-slate-800 py-3 ${
+          className={`flex items-center border-b border-white/[0.08] py-3 ${
             sidebarExpanded ? 'justify-between px-4' : 'justify-center px-2'
           }`}
         >
           {sidebarExpanded && (
-            <h1 className="text-sm font-semibold text-slate-100">Correo</h1>
+            <h1 className="text-sm font-semibold text-[#f5f5f7]">Correo</h1>
           )}
           <button
             type="button"
             onClick={() => setSidebarExpanded((v) => !v)}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            className="rounded p-1 text-[#98989f] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
             title={sidebarExpanded ? 'Contraer barra a solo iconos' : 'Expandir barra de cuentas'}
             aria-label={sidebarExpanded ? 'Contraer barra' : 'Expandir barra'}
           >
@@ -313,26 +447,55 @@ export function MailWorkspace({
           </button>
         </div>
 
-        <div className={`flex-1 space-y-1.5 ${sidebarExpanded ? 'p-2' : 'flex flex-col items-center p-2'}`}>
-          {MAIL_ACCOUNTS.map((acc) => {
+        <div className={`flex-1 space-y-1.5 overflow-y-auto ${sidebarExpanded ? 'p-2' : 'flex flex-col items-center p-2'}`}>
+          {orderedAccounts.map((acc) => {
             const active = selectedAccount === acc.id;
+            const isDropTarget = dropTargetId === acc.id && draggingId !== acc.id;
+            const displayTitle = customizations[acc.id]?.customLabel.trim() || acc.name;
             const gmailUnread =
               acc.id === 'gmail' ? messages.filter((m) => m.isUnread).length : 0;
             return (
               <button
                 key={acc.id}
                 type="button"
+                draggable
+                onDragStart={() => setDraggingId(acc.id)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropTargetId(acc.id);
+                  if (draggingId && draggingId !== acc.id) {
+                    moveAccount(draggingId, acc.id);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (dropTargetId === acc.id) setDropTargetId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDraggingId(null);
+                  setDropTargetId(null);
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDropTargetId(null);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setCustomizerOpenAccount(acc.id);
+                }}
                 onClick={() => setSelectedAccount(acc.id)}
-                title={acc.name}
-                aria-label={acc.name}
+                title={`${displayTitle} · Arrastra para ordenar o clic derecho para personalizar`}
+                aria-label={displayTitle}
                 className={`relative flex items-center transition-colors ${
                   sidebarExpanded
-                    ? 'w-full justify-between gap-2.5 rounded-md px-2.5 py-2 text-left'
-                    : 'h-9 w-9 justify-center rounded-md'
+                    ? 'w-full justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left'
+                    : 'h-9 w-9 justify-center rounded-lg'
                 } ${
-                  active
-                    ? 'bg-slate-800 text-slate-100 ring-1 ring-slate-700'
-                    : 'text-slate-300 hover:bg-slate-800/50'
+                  isDropTarget
+                    ? 'bg-[#0A84FF]/15 ring-1 ring-[#0A84FF]'
+                    : active
+                      ? 'bg-white/[0.12] text-[#f5f5f7] ring-1 ring-white/[0.16]'
+                      : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
                 }`}
               >
                 {sidebarExpanded ? (
@@ -340,12 +503,12 @@ export function MailWorkspace({
                     <div className="flex min-w-0 items-center gap-2.5">
                       {renderAccountIcon(acc.id)}
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-slate-100">{acc.name}</p>
-                        <p className="truncate text-[10px] text-slate-400">{acc.subtitle}</p>
+                        <p className="truncate text-xs font-medium text-[#f5f5f7]">{displayTitle}</p>
+                        <p className="truncate text-[10px] text-[#98989f]">{acc.subtitle}</p>
                       </div>
                     </div>
                     {gmailUnread > 0 && (
-                      <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                      <span className="shrink-0 rounded-full bg-[#ff3b30] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                         {gmailUnread}
                       </span>
                     )}
@@ -354,7 +517,7 @@ export function MailWorkspace({
                   <>
                     {renderAccountIcon(acc.id)}
                     {gmailUnread > 0 && (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold text-white tabular-nums">
                         {gmailUnread}
                       </span>
                     )}
@@ -366,13 +529,13 @@ export function MailWorkspace({
         </div>
 
         {selectedAccount === 'gmail' && gmailAccessToken && (
-          <div className={`border-t border-slate-800 ${sidebarExpanded ? 'p-3' : 'flex justify-center p-2'}`}>
+          <div className={`border-t border-white/[0.08] ${sidebarExpanded ? 'p-3' : 'flex justify-center p-2'}`}>
             <button
               type="button"
               onClick={openNewCompose}
               title="Redactar correo"
               aria-label="Redactar correo"
-              className={`inline-flex items-center justify-center rounded-md bg-blue-600 text-xs font-medium text-white hover:bg-blue-500 ${
+              className={`inline-flex items-center justify-center rounded-lg bg-[#0A84FF] text-xs font-medium text-white hover:bg-[#2392ff] ${
                 sidebarExpanded ? 'w-full gap-1.5 px-3 py-2' : 'h-9 w-9'
               }`}
             >
@@ -381,6 +544,21 @@ export function MailWorkspace({
             </button>
           </div>
         )}
+
+        <div className={`border-t border-white/[0.08] ${sidebarExpanded ? 'px-3 py-2' : 'flex justify-center py-2'}`}>
+          <button
+            type="button"
+            onClick={() => setCustomizerOpenAccount(selectedAccount)}
+            title="Reordenar cuentas y personalizar iconos"
+            aria-label="Ordenar e iconos"
+            className={`inline-flex items-center rounded-md text-[11.5px] font-medium text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7] ${
+              sidebarExpanded ? 'w-full gap-2 px-2 py-1.5' : 'h-8 w-8 justify-center'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            {sidebarExpanded && <span>Ordenar e iconos</span>}
+          </button>
+        </div>
       </aside>
 
       {/* Main Mail Area */}
@@ -626,14 +804,14 @@ export function MailWorkspace({
           <div className="mx-auto w-full max-w-2xl rounded-lg border border-slate-800 bg-slate-900 p-6">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-slate-950">
-                  {renderAccountIcon(selectedAccount)}
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[0.10] bg-[#16171a]">
+                  {renderAccountIcon(selectedAccount, 'h-6 w-6')}
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-slate-100">
-                    {activeAccountMeta.name}
+                  <h2 className="text-base font-semibold text-[#f5f5f7]">
+                    {activeAccountTitle}
                   </h2>
-                  <p className="text-xs text-slate-400">{activeAccountURL}</p>
+                  <p className="text-xs text-[#98989f]">{activeAccountURL}</p>
                 </div>
               </div>
 
@@ -801,6 +979,23 @@ export function MailWorkspace({
             </div>
           </div>
         </div>
+      )}
+
+      {customizerOpenAccount && (
+        <MailAccountCustomizerModal
+          isOpen
+          initialAccount={customizerOpenAccount}
+          accounts={MAIL_ACCOUNTS}
+          accountOrder={accountOrder}
+          customizations={customizations}
+          isDefaultOrder={isDefaultOrder}
+          onClose={() => setCustomizerOpenAccount(null)}
+          onMoveAccount={moveAccount}
+          onStepAccount={stepAccount}
+          onResetOrder={() => setAccountOrder(DEFAULT_MAIL_ORDER)}
+          onUpdateCustomization={updateAccountCustomization}
+          onResetCustomization={resetAccountCustomization}
+        />
       )}
     </div>
   );

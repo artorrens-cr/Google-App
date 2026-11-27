@@ -1,7 +1,179 @@
 import {useId} from 'react';
+import {
+  Bolt,
+  Briefcase,
+  Building2,
+  Cloud,
+  Globe,
+  Inbox,
+  Lock,
+  Mail,
+  Send,
+  Star,
+  Tag,
+  User,
+} from 'lucide-react';
+import {MailAccountCustomization, MailAccountId, MailIconColorPreset} from '../types';
 
 interface IconProps {
   className?: string;
+}
+
+export const MAIL_COLOR_PRESETS: Array<{
+  id: MailIconColorPreset;
+  label: string;
+  top: string;
+  bottom: string;
+  fg: string;
+}> = [
+  {id: 'blue', label: 'Azul', top: '#3FBAFF', bottom: '#0A84FF', fg: '#FFFFFF'},
+  {id: 'indigo', label: 'Índigo', top: '#737AF1', bottom: '#4741C3', fg: '#FFFFFF'},
+  {id: 'purple', label: 'Púrpura', top: '#9E63FF', bottom: '#6D28D9', fg: '#FFFFFF'},
+  {id: 'pink', label: 'Rosa', top: '#FF456E', bottom: '#D11849', fg: '#FFFFFF'},
+  {id: 'red', label: 'Rojo', top: '#FF5449', bottom: '#D92D20', fg: '#FFFFFF'},
+  {id: 'orange', label: 'Naranja', top: '#FF9F0A', bottom: '#E05A0C', fg: '#FFFFFF'},
+  {id: 'emerald', label: 'Verde', top: '#3FDF79', bottom: '#13A64A', fg: '#FFFFFF'},
+  {id: 'teal', label: 'Turquesa', top: '#40D1C9', bottom: '#0E948C', fg: '#FFFFFF'},
+  {id: 'graphite', label: 'Grafito', top: '#474C56', bottom: '#272A30', fg: '#FFFFFF'},
+  {id: 'white', label: 'Blanco', top: '#FFFFFF', bottom: '#ECEFF4', fg: '#1D1F23'},
+];
+
+export const CURATED_MAIL_SYMBOLS: Array<{key: string; label: string}> = [
+  {key: 'envelope', label: 'Sobre'},
+  {key: 'inbox', label: 'Bandeja'},
+  {key: 'send', label: 'Envío'},
+  {key: 'briefcase', label: 'Trabajo'},
+  {key: 'building', label: 'Empresa'},
+  {key: 'user', label: 'Personal'},
+  {key: 'star', label: 'VIP'},
+  {key: 'globe', label: 'Web'},
+  {key: 'cloud', label: 'Nube'},
+  {key: 'lock', label: 'Privado'},
+  {key: 'bolt', label: 'Rápido'},
+  {key: 'tag', label: 'Etiqueta'},
+];
+
+export function defaultMailCustomization(account: MailAccountId): MailAccountCustomization {
+  const defaultPresetMap: Record<MailAccountId, MailIconColorPreset> = {
+    gmail: 'red',
+    outlookPersonal: 'blue',
+    microsoft365: 'indigo',
+    icloud: 'teal',
+    hostinger: 'purple',
+  };
+  const defaultMonogramMap: Record<MailAccountId, string> = {
+    gmail: 'GM',
+    outlookPersonal: 'OL',
+    microsoft365: 'M3',
+    icloud: 'IC',
+    hostinger: 'H',
+  };
+  return {
+    mode: 'brand',
+    symbolKey: 'envelope',
+    monogram: defaultMonogramMap[account],
+    colorPreset: defaultPresetMap[account],
+    customLabel: '',
+  };
+}
+
+function renderSymbolGlyph(key: string, color: string, iconClassName: string) {
+  const props = {className: iconClassName, style: {color}, strokeWidth: 2.2};
+  switch (key) {
+    case 'inbox':
+      return <Inbox {...props} />;
+    case 'send':
+      return <Send {...props} />;
+    case 'briefcase':
+      return <Briefcase {...props} />;
+    case 'building':
+      return <Building2 {...props} />;
+    case 'user':
+      return <User {...props} />;
+    case 'star':
+      return <Star {...props} />;
+    case 'globe':
+      return <Globe {...props} />;
+    case 'cloud':
+      return <Cloud {...props} />;
+    case 'lock':
+      return <Lock {...props} />;
+    case 'bolt':
+      return <Bolt {...props} />;
+    case 'tag':
+      return <Tag {...props} />;
+    case 'envelope':
+    default:
+      return <Mail {...props} />;
+  }
+}
+
+export function MailAccountBrandTile({
+  account,
+  customization,
+  className = 'h-[22px] w-[22px]',
+  large = false,
+}: {
+  account: MailAccountId;
+  customization?: MailAccountCustomization;
+  className?: string;
+  large?: boolean;
+}) {
+  const custom = customization ?? defaultMailCustomization(account);
+  const preset =
+    MAIL_COLOR_PRESETS.find((p) => p.id === custom.colorPreset) ?? MAIL_COLOR_PRESETS[0];
+
+  if (custom.mode === 'image' && custom.customImageDataUrl) {
+    return (
+      <img
+        src={custom.customImageDataUrl}
+        alt=""
+        className={`${className} shrink-0 rounded-[26.5%] border border-white/25 object-cover shadow-sm`}
+      />
+    );
+  }
+
+  if (custom.mode === 'symbol') {
+    return (
+      <span
+        className={`${className} relative inline-flex shrink-0 items-center justify-center rounded-[26.5%] border border-white/25 shadow-sm`}
+        style={{
+          background: `linear-gradient(180deg, ${preset.top} 0%, ${preset.bottom} 100%)`,
+        }}
+      >
+        {renderSymbolGlyph(custom.symbolKey, preset.fg, large ? 'h-[52%] w-[52%]' : 'h-[54%] w-[54%]')}
+      </span>
+    );
+  }
+
+  if (custom.mode === 'monogram') {
+    const txt = (custom.monogram || defaultMailCustomization(account).monogram).slice(0, 3);
+    return (
+      <span
+        className={`${className} relative inline-flex shrink-0 items-center justify-center rounded-[26.5%] border border-white/25 font-bold leading-none tracking-tight shadow-sm`}
+        style={{
+          background: `linear-gradient(180deg, ${preset.top} 0%, ${preset.bottom} 100%)`,
+          color: preset.fg,
+          fontSize: large ? (txt.length === 1 ? '24px' : '18px') : txt.length === 1 ? '11.5px' : '9px',
+        }}
+      >
+        {txt}
+      </span>
+    );
+  }
+
+  switch (account) {
+    case 'gmail':
+      return <GmailLogoIcon className={className} />;
+    case 'outlookPersonal':
+      return <OutlookLogoIcon className={className} />;
+    case 'microsoft365':
+      return <Microsoft365LogoIcon className={className} />;
+    case 'icloud':
+      return <ICloudLogoIcon className={className} />;
+    case 'hostinger':
+      return <HostingerLogoIcon className={className} />;
+  }
 }
 
 export function TasksAppIcon({className = 'h-5 w-5'}: IconProps) {

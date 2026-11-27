@@ -11,6 +11,29 @@ export type TabId =
 
 export type MailAccountId = 'gmail' | 'outlookPersonal' | 'microsoft365' | 'icloud' | 'hostinger';
 
+export type MailIconMode = 'brand' | 'symbol' | 'monogram' | 'image';
+
+export type MailIconColorPreset =
+  | 'blue'
+  | 'indigo'
+  | 'purple'
+  | 'pink'
+  | 'red'
+  | 'orange'
+  | 'emerald'
+  | 'teal'
+  | 'graphite'
+  | 'white';
+
+export interface MailAccountCustomization {
+  mode: MailIconMode;
+  symbolKey: string;
+  monogram: string;
+  colorPreset: MailIconColorPreset;
+  customImageDataUrl?: string;
+  customLabel: string;
+}
+
 export type TaskPriority = 'Baja' | 'Media' | 'Alta' | 'Urgente';
 export type TaskStatus = 'Pendiente' | 'En progreso' | 'Completada';
 

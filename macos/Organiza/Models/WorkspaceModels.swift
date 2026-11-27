@@ -145,6 +145,137 @@ enum MailAccount: String, CaseIterable, Identifiable, Codable {
         case .hostinger: return UUID(uuidString: "B0000001-0000-0000-0000-000000000005")!
         }
     }
+
+    static var defaultOrder: [MailAccount] {
+        [.gmail, .outlookPersonal, .microsoft365, .icloud, .hostinger]
+    }
+}
+
+enum MailIconMode: String, CaseIterable, Codable, Identifiable {
+    case brand
+    case symbol
+    case monogram
+    case image
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .brand: return "Original"
+        case .symbol: return "Símbolo"
+        case .monogram: return "Texto / Emoji"
+        case .image: return "Imagen"
+        }
+    }
+}
+
+enum MailIconColorPreset: String, CaseIterable, Codable, Identifiable {
+    case blue
+    case indigo
+    case purple
+    case pink
+    case red
+    case orange
+    case emerald
+    case teal
+    case graphite
+    case white
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .blue: return "Azul"
+        case .indigo: return "Índigo"
+        case .purple: return "Púrpura"
+        case .pink: return "Rosa"
+        case .red: return "Rojo"
+        case .orange: return "Naranja"
+        case .emerald: return "Verde"
+        case .teal: return "Turquesa"
+        case .graphite: return "Grafito"
+        case .white: return "Blanco"
+        }
+    }
+
+    var topColor: Color {
+        switch self {
+        case .blue: return Color(red: 0.247, green: 0.729, blue: 1.000)
+        case .indigo: return Color(red: 0.451, green: 0.478, blue: 0.945)
+        case .purple: return Color(red: 0.620, green: 0.388, blue: 1.000)
+        case .pink: return Color(red: 1.000, green: 0.271, blue: 0.431)
+        case .red: return Color(red: 1.000, green: 0.329, blue: 0.286)
+        case .orange: return Color(red: 1.000, green: 0.624, blue: 0.039)
+        case .emerald: return Color(red: 0.247, green: 0.875, blue: 0.475)
+        case .teal: return Color(red: 0.251, green: 0.820, blue: 0.788)
+        case .graphite: return Color(red: 0.278, green: 0.298, blue: 0.337)
+        case .white: return Color.white
+        }
+    }
+
+    var bottomColor: Color {
+        switch self {
+        case .blue: return Color(red: 0.039, green: 0.518, blue: 1.000)
+        case .indigo: return Color(red: 0.278, green: 0.255, blue: 0.765)
+        case .purple: return Color(red: 0.427, green: 0.157, blue: 0.851)
+        case .pink: return Color(red: 0.820, green: 0.094, blue: 0.286)
+        case .red: return Color(red: 0.851, green: 0.176, blue: 0.125)
+        case .orange: return Color(red: 0.878, green: 0.353, blue: 0.047)
+        case .emerald: return Color(red: 0.075, green: 0.651, blue: 0.290)
+        case .teal: return Color(red: 0.055, green: 0.580, blue: 0.549)
+        case .graphite: return Color(red: 0.153, green: 0.165, blue: 0.188)
+        case .white: return Color(red: 0.925, green: 0.937, blue: 0.957)
+        }
+    }
+
+    var foregroundColor: Color {
+        self == .white ? Color(red: 0.114, green: 0.122, blue: 0.137) : .white
+    }
+}
+
+struct MailAccountCustomization: Codable, Equatable {
+    var mode: MailIconMode = .brand
+    var symbolName: String = "envelope.fill"
+    var monogram: String = ""
+    var colorPreset: MailIconColorPreset = .blue
+    var customImageBase64: String? = nil
+    var customLabel: String = ""
+
+    static let curatedSymbols: [(symbol: String, label: String)] = [
+        ("envelope.fill", "Sobre"),
+        ("tray.full.fill", "Bandeja"),
+        ("paperplane.fill", "Envío"),
+        ("briefcase.fill", "Trabajo"),
+        ("building.2.fill", "Empresa"),
+        ("person.fill", "Personal"),
+        ("star.fill", "VIP"),
+        ("globe", "Web"),
+        ("icloud.fill", "Nube"),
+        ("lock.fill", "Privado"),
+        ("bolt.fill", "Rápido"),
+        ("tag.fill", "Etiqueta")
+    ]
+
+    static func defaultPreset(for account: MailAccount) -> MailIconColorPreset {
+        switch account {
+        case .gmail: return .red
+        case .outlookPersonal: return .blue
+        case .microsoft365: return .indigo
+        case .icloud: return .teal
+        case .hostinger: return .purple
+        }
+    }
+
+    static func defaultFor(_ account: MailAccount) -> MailAccountCustomization {
+        MailAccountCustomization(
+            mode: .brand,
+            symbolName: "envelope.fill",
+            monogram: String(account.title.prefix(2)).uppercased(),
+            colorPreset: defaultPreset(for: account),
+            customImageBase64: nil,
+            customLabel: ""
+        )
+    }
 }
 
 enum TaskPriority: String, CaseIterable, Codable, Identifiable {
