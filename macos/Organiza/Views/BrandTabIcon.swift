@@ -35,13 +35,7 @@ struct BrandTabIcon: View {
         case .whatsapp1, .whatsapp2, .whatsapp3:
             WhatsAppTileIcon(size: size)
         case .youtubeMusic:
-            GradientSymbolTileIcon(
-                size: size,
-                topColor: Color(red: 1.000, green: 0.271, blue: 0.431),
-                bottomColor: Color(red: 0.820, green: 0.094, blue: 0.286),
-                symbolName: "music.note",
-                symbolScale: 0.52
-            )
+            YouTubeMusicTileIcon(size: size, isPlaying: false)
         }
     }
 }
@@ -273,17 +267,7 @@ struct UtilityBarTileIcon: View {
                 symbolScale: 0.50
             )
         case .calculator:
-            GradientSymbolTileIcon(
-                size: size,
-                topColor: isActive
-                    ? Color(red: 1.000, green: 0.624, blue: 0.039)
-                    : Color(red: 0.290, green: 0.310, blue: 0.353),
-                bottomColor: isActive
-                    ? Color(red: 0.878, green: 0.353, blue: 0.047)
-                    : Color(red: 0.153, green: 0.165, blue: 0.192),
-                symbolName: "plus.forwardslash.minus",
-                symbolScale: 0.48
-            )
+            CalculatorTileIcon(size: size, isActive: isActive)
         case .cloudSync:
             GradientSymbolTileIcon(
                 size: size,
@@ -308,6 +292,149 @@ struct UtilityBarTileIcon: View {
                 symbolName: "gearshape.fill",
                 symbolScale: 0.52
             )
+        }
+    }
+}
+
+private struct CalculatorTileIcon: View {
+    let size: CGFloat
+    let isActive: Bool
+
+    var body: some View {
+        let pad = size * 0.175
+        let inner = size - pad * 2
+        let gap = max(1.2, size * 0.065)
+        let keySize = (inner - gap * 2) / 3
+        let screenHeight = max(3, size * 0.17)
+
+        MacTileSurface(
+            size: size,
+            topColor: isActive
+                ? Color(red: 0.325, green: 0.345, blue: 0.395)
+                : Color(red: 0.275, green: 0.294, blue: 0.337),
+            bottomColor: Color(red: 0.133, green: 0.141, blue: 0.169)
+        ) {
+            VStack(spacing: gap) {
+                RoundedRectangle(cornerRadius: max(1.2, size * 0.065), style: .continuous)
+                    .fill(Color(red: 0.090, green: 0.102, blue: 0.125))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: max(1.2, size * 0.065), style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+                    )
+                    .frame(width: inner, height: screenHeight)
+
+                HStack(spacing: gap) {
+                    VStack(spacing: gap) {
+                        HStack(spacing: gap) {
+                            RoundedRectangle(cornerRadius: max(1, keySize * 0.28), style: .continuous)
+                                .fill(Color(red: 0.72, green: 0.75, blue: 0.80))
+                                .frame(width: keySize, height: keySize)
+                            RoundedRectangle(cornerRadius: max(1, keySize * 0.28), style: .continuous)
+                                .fill(Color(red: 0.72, green: 0.75, blue: 0.80))
+                                .frame(width: keySize, height: keySize)
+                        }
+                        HStack(spacing: gap) {
+                            RoundedRectangle(cornerRadius: max(1, keySize * 0.28), style: .continuous)
+                                .fill(Color(red: 0.72, green: 0.75, blue: 0.80))
+                                .frame(width: keySize, height: keySize)
+                            RoundedRectangle(cornerRadius: max(1, keySize * 0.28), style: .continuous)
+                                .fill(Color(red: 0.72, green: 0.75, blue: 0.80))
+                                .frame(width: keySize, height: keySize)
+                        }
+                    }
+
+                    RoundedRectangle(cornerRadius: max(1.2, keySize * 0.30), style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 1.000, green: 0.651, blue: 0.118),
+                                    Color(red: 0.922, green: 0.420, blue: 0.039)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: keySize, height: keySize * 2 + gap)
+                }
+            }
+        }
+    }
+}
+
+struct YouTubeMusicTileIcon: View {
+    let size: CGFloat
+    var isPlaying: Bool = false
+
+    var body: some View {
+        MacTileSurface(
+            size: size,
+            topColor: Color(red: 1.000, green: 0.239, blue: 0.408),
+            bottomColor: Color(red: 0.835, green: 0.075, blue: 0.263)
+        ) {
+            if isPlaying {
+                HStack(alignment: .bottom, spacing: max(1.4, size * 0.075)) {
+                    Capsule(style: .continuous)
+                        .fill(.white)
+                        .frame(width: max(2, size * 0.11), height: size * 0.32)
+                    Capsule(style: .continuous)
+                        .fill(.white)
+                        .frame(width: max(2, size * 0.11), height: size * 0.50)
+                    Capsule(style: .continuous)
+                        .fill(.white)
+                        .frame(width: max(2, size * 0.11), height: size * 0.26)
+                }
+                .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
+            } else {
+                BeamedMusicNoteMark()
+                    .frame(width: size * 0.52, height: size * 0.54)
+                    .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
+            }
+        }
+    }
+}
+
+private struct BeamedMusicNoteMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                // Top tilted beam
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.28, y: h * 0.15))
+                    p.addLine(to: CGPoint(x: w * 0.94, y: h * 0.03))
+                    p.addLine(to: CGPoint(x: w * 0.94, y: h * 0.22))
+                    p.addLine(to: CGPoint(x: w * 0.28, y: h * 0.34))
+                    p.closeSubpath()
+                }
+                .fill(.white)
+
+                // Left stem
+                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
+                    .fill(.white)
+                    .frame(width: w * 0.13, height: h * 0.62)
+                    .position(x: w * 0.345, y: h * 0.52)
+
+                // Right stem
+                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
+                    .fill(.white)
+                    .frame(width: w * 0.13, height: h * 0.62)
+                    .position(x: w * 0.875, y: h * 0.40)
+
+                // Left note head
+                Ellipse()
+                    .fill(.white)
+                    .frame(width: w * 0.36, height: h * 0.26)
+                    .rotationEffect(.degrees(-18))
+                    .position(x: w * 0.23, y: h * 0.81)
+
+                // Right note head
+                Ellipse()
+                    .fill(.white)
+                    .frame(width: w * 0.36, height: h * 0.26)
+                    .rotationEffect(.degrees(-18))
+                    .position(x: w * 0.76, y: h * 0.69)
+            }
         }
     }
 }

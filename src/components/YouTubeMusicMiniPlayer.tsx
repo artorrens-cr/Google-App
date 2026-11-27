@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Music,
   Pause,
   Play,
   SkipBack,
@@ -11,6 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {YouTubeMusicAppIcon} from './BrandIcons';
 
 const YTM_STORAGE_KEY = 'organiza_ytm_url_v1';
 const DEFAULT_EMBED_URL = 'https://www.youtube.com/embed/jfKfPfyJRdk?enablejsapi=1';
@@ -194,8 +194,8 @@ export function YouTubeMusicMiniPlayer() {
     <div className="relative flex shrink-0 items-center">
       {/* Compact Always-Active Top Bar Player */}
       <div
-        className={`relative flex items-center gap-2.5 overflow-hidden rounded-lg border px-2.5 py-1 ${
-          expanded ? 'border-pink-500/60 bg-slate-950' : 'border-slate-800 bg-slate-950/90'
+        className={`relative flex items-center gap-2.5 overflow-hidden rounded-[9px] border px-2.5 py-1 ${
+          expanded ? 'border-pink-500/60 bg-[#16171a]' : 'border-white/[0.08] bg-[#16171a]/75'
         }`}
       >
         <button
@@ -204,23 +204,7 @@ export function YouTubeMusicMiniPlayer() {
           className="flex min-w-0 items-center gap-2 text-left"
           title="Abrir o minimizar YouTube Music"
         >
-          <span
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded border ${
-              isPlaying
-                ? 'border-pink-500/50 bg-pink-500/20 text-pink-400'
-                : 'border-slate-800 bg-slate-900 text-pink-400'
-            }`}
-          >
-            {isPlaying ? (
-              <span className="flex h-3 items-end gap-0.5" aria-hidden="true">
-                <span className="h-2 w-0.5 animate-[bounce_0.9s_ease-in-out_infinite] rounded-full bg-pink-400" />
-                <span className="h-3 w-0.5 animate-[bounce_0.7s_ease-in-out_infinite_0.15s] rounded-full bg-pink-400" />
-                <span className="h-1.5 w-0.5 animate-[bounce_0.8s_ease-in-out_infinite_0.3s] rounded-full bg-pink-400" />
-              </span>
-            ) : (
-              <Music className="h-3.5 w-3.5" />
-            )}
-          </span>
+          <YouTubeMusicAppIcon playing={isPlaying} className="h-[26px] w-[26px] shrink-0" />
 
           <div className="hidden min-w-0 max-w-[140px] xl:block">
             <p className="truncate text-[11px] font-medium leading-tight text-slate-100">
@@ -307,7 +291,7 @@ export function YouTubeMusicMiniPlayer() {
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <Music className="h-3.5 w-3.5 text-pink-400" />
+            <YouTubeMusicAppIcon playing={isPlaying} className="h-[18px] w-[18px] shrink-0" />
             <span className="text-xs font-semibold text-slate-100">YouTube Music</span>
           </div>
           <div className="flex items-center gap-1.5">

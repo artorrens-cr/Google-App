@@ -120,27 +120,19 @@ struct YouTubeMusicTopBarPlayer: View {
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                 default:
-                    fallbackArtwork(isPlaying: isPlaying)
+                    YouTubeMusicTileIcon(size: 26, isPlaying: isPlaying)
                 }
             }
             .frame(width: 26, height: 26)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .clipShape(RoundedRectangle(cornerRadius: 26 * 0.265, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26 * 0.265, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.28), radius: 1.5, x: 0, y: 1)
         } else {
-            fallbackArtwork(isPlaying: isPlaying)
+            YouTubeMusicTileIcon(size: 26, isPlaying: isPlaying)
         }
-    }
-
-    private func fallbackArtwork(isPlaying: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(OrganizaTheme.pinkAccent.opacity(isPlaying ? 0.24 : 0.14))
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(OrganizaTheme.pinkAccent.opacity(0.35), lineWidth: 1)
-            Image(systemName: isPlaying ? "waveform" : "music.note")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color(red: 0.957, green: 0.447, blue: 0.714))
-        }
-        .frame(width: 26, height: 26)
     }
 }
 
@@ -150,8 +142,7 @@ struct YouTubeMusicBrowserPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "music.note")
-                    .foregroundStyle(Color(red: 0.957, green: 0.447, blue: 0.714))
+                YouTubeMusicTileIcon(size: 18, isPlaying: store.musicState.isPlaying)
                 Text("YouTube Music")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(OrganizaTheme.textPrimary)

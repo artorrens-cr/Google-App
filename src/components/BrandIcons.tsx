@@ -580,12 +580,17 @@ export function CalculatorAppIcon({
 }: IconProps & {active?: boolean}) {
   const uid = useId();
   const bgId = `calc-bg-${uid}`;
+  const orangeId = `calc-orange-${uid}`;
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
       <defs>
         <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={active ? '#FF9F0A' : '#4A4F5A'} />
-          <stop offset="100%" stopColor={active ? '#E05A0C' : '#272A31'} />
+          <stop offset="0%" stopColor={active ? '#535865' : '#464B56'} />
+          <stop offset="100%" stopColor="#22242B" />
+        </linearGradient>
+        <linearGradient id={orangeId} x1="16" y1="10.2" x2="16" y2="18.6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFA61E" />
+          <stop offset="100%" stopColor="#EB6B0A" />
         </linearGradient>
       </defs>
       <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
@@ -599,12 +604,63 @@ export function CalculatorAppIcon({
         strokeOpacity="0.28"
         strokeWidth="0.7"
       />
-      <path
-        d="M8.5 6.8v3.4M6.8 8.5h3.4M15.4 7l-6.8 10M13.8 15.5h3.4"
-        stroke="#FFFFFF"
-        strokeWidth="1.8"
-        strokeLinecap="round"
+      <rect
+        x="5.4"
+        y="5.2"
+        width="13.2"
+        height="3.6"
+        rx="1.2"
+        fill="#171A20"
+        stroke="white"
+        strokeOpacity="0.14"
+        strokeWidth="0.5"
       />
+      <rect x="5.4" y="10.2" width="3.7" height="3.7" rx="1.05" fill="#B8BEC9" />
+      <rect x="10.15" y="10.2" width="3.7" height="3.7" rx="1.05" fill="#B8BEC9" />
+      <rect x="5.4" y="14.9" width="3.7" height="3.7" rx="1.05" fill="#B8BEC9" />
+      <rect x="10.15" y="14.9" width="3.7" height="3.7" rx="1.05" fill="#B8BEC9" />
+      <rect x="14.9" y="10.2" width="3.7" height="8.4" rx="1.2" fill={`url(#${orangeId})`} />
+    </svg>
+  );
+}
+
+export function YouTubeMusicAppIcon({
+  playing = false,
+  className = 'h-6 w-6',
+}: IconProps & {playing?: boolean}) {
+  const uid = useId();
+  const bgId = `ytm-bg-${uid}`;
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF3D68" />
+          <stop offset="100%" stopColor="#D51343" />
+        </linearGradient>
+      </defs>
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
+      <rect
+        x="1.85"
+        y="1.85"
+        width="20.3"
+        height="20.3"
+        rx="5.15"
+        stroke="white"
+        strokeOpacity="0.28"
+        strokeWidth="0.7"
+      />
+      {playing ? (
+        <>
+          <rect x="7.2" y="10.5" width="2.4" height="6.8" rx="1.2" fill="#FFFFFF" />
+          <rect x="10.8" y="6.8" width="2.4" height="10.5" rx="1.2" fill="#FFFFFF" />
+          <rect x="14.4" y="11.6" width="2.4" height="5.7" rx="1.2" fill="#FFFFFF" />
+        </>
+      ) : (
+        <path
+          d="M16.8 6.4 9.6 7.8v7.6a2.35 2.35 0 1 0 1.45 2.17V10.6l4.3-.84v4.4a2.35 2.35 0 1 0 1.45 2.17V6.4Z"
+          fill="#FFFFFF"
+        />
+      )}
     </svg>
   );
 }
