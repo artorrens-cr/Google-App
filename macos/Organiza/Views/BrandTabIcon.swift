@@ -32,12 +32,8 @@ struct BrandTabIcon: View {
             OdooTileIcon(size: size)
         case .teams:
             TeamsTileIcon(size: size)
-        case .whatsapp1:
-            WhatsAppTileIcon(size: size, badgeNumber: "1")
-        case .whatsapp2:
-            WhatsAppTileIcon(size: size, badgeNumber: "2")
-        case .whatsapp3:
-            WhatsAppTileIcon(size: size, badgeNumber: "3")
+        case .whatsapp1, .whatsapp2, .whatsapp3:
+            WhatsAppTileIcon(size: size)
         case .youtubeMusic:
             GradientSymbolTileIcon(
                 size: size,
@@ -229,43 +225,90 @@ private struct TeamsTileIcon: View {
 
 private struct WhatsAppTileIcon: View {
     let size: CGFloat
-    let badgeNumber: String
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            MacTileSurface(
-                size: size,
-                topColor: Color(red: 0.247, green: 0.875, blue: 0.475),
-                bottomColor: Color(red: 0.075, green: 0.651, blue: 0.290)
-            ) {
-                ZStack {
-                    Image(systemName: "bubble.left.fill")
-                        .font(.system(size: size * 0.56, weight: .medium))
-                        .foregroundStyle(.white)
-                    Image(systemName: "phone.fill")
-                        .font(.system(size: size * 0.25, weight: .bold))
-                        .foregroundStyle(Color(red: 0.094, green: 0.690, blue: 0.318))
-                        .offset(y: -size * 0.03)
-                }
-                .shadow(color: Color.black.opacity(0.16), radius: 0.8, y: 0.5)
+        MacTileSurface(
+            size: size,
+            topColor: Color(red: 0.247, green: 0.875, blue: 0.475),
+            bottomColor: Color(red: 0.075, green: 0.651, blue: 0.290)
+        ) {
+            ZStack {
+                Image(systemName: "bubble.left.fill")
+                    .font(.system(size: size * 0.56, weight: .medium))
+                    .foregroundStyle(.white)
+                Image(systemName: "phone.fill")
+                    .font(.system(size: size * 0.25, weight: .bold))
+                    .foregroundStyle(Color(red: 0.094, green: 0.690, blue: 0.318))
+                    .offset(y: -size * 0.03)
             }
-
-            Text(badgeNumber)
-                .font(.system(size: max(8, size * 0.30), weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .frame(width: max(11, size * 0.40), height: max(11, size * 0.40))
-                .background(
-                    Circle()
-                        .fill(Color(red: 0.10, green: 0.11, blue: 0.13))
-                )
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.28), lineWidth: 0.75)
-                )
-                .offset(x: size * 0.12, y: size * 0.10)
+            .shadow(color: Color.black.opacity(0.16), radius: 0.8, y: 0.5)
         }
-        .frame(width: size, height: size)
+    }
+}
+
+enum UtilityBarAction {
+    case dualMonitor
+    case calculator
+    case cloudSync
+    case settings
+}
+
+struct UtilityBarTileIcon: View {
+    let action: UtilityBarAction
+    let isActive: Bool
+    var size: CGFloat = 22
+
+    var body: some View {
+        switch action {
+        case .dualMonitor:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.247, green: 0.729, blue: 1.000)
+                    : Color(red: 0.310, green: 0.365, blue: 0.465),
+                bottomColor: isActive
+                    ? Color(red: 0.039, green: 0.518, blue: 1.000)
+                    : Color(red: 0.176, green: 0.212, blue: 0.278),
+                symbolName: "rectangle.split.2x1.fill",
+                symbolScale: 0.50
+            )
+        case .calculator:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 1.000, green: 0.624, blue: 0.039)
+                    : Color(red: 0.290, green: 0.310, blue: 0.353),
+                bottomColor: isActive
+                    ? Color(red: 0.878, green: 0.353, blue: 0.047)
+                    : Color(red: 0.153, green: 0.165, blue: 0.192),
+                symbolName: "plus.forwardslash.minus",
+                symbolScale: 0.48
+            )
+        case .cloudSync:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.220, green: 0.835, blue: 0.435)
+                    : Color(red: 0.290, green: 0.310, blue: 0.353),
+                bottomColor: isActive
+                    ? Color(red: 0.075, green: 0.608, blue: 0.259)
+                    : Color(red: 0.153, green: 0.165, blue: 0.192),
+                symbolName: isActive ? "icloud.and.arrow.down.fill" : "icloud.slash.fill",
+                symbolScale: 0.50
+            )
+        case .settings:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.247, green: 0.729, blue: 1.000)
+                    : Color(red: 0.443, green: 0.471, blue: 0.529),
+                bottomColor: isActive
+                    ? Color(red: 0.039, green: 0.518, blue: 1.000)
+                    : Color(red: 0.247, green: 0.267, blue: 0.314),
+                symbolName: "gearshape.fill",
+                symbolScale: 0.52
+            )
+        }
     }
 }
 

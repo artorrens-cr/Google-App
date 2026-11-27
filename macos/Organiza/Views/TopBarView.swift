@@ -74,20 +74,22 @@ struct TopBarView: View {
                 Spacer(minLength: 10)
 
                 // Right Zone: Native macOS Utility Toolbar Buttons
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ToolbarIconButton(
-                        systemName: "rectangle.split.2x1",
+                        actionType: .dualMonitor,
                         isActive: store.isSecondMonitorOpen,
-                        activeColor: OrganizaTheme.primaryBlue,
+                        showsActiveIndicator: true,
+                        indicatorColor: OrganizaTheme.primaryBlue,
                         helpText: store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores"
                     ) {
                         store.toggleDualMonitor(from: role, openWindow: openWindow)
                     }
 
                     ToolbarIconButton(
-                        systemName: "plus.forwardslash.minus",
+                        actionType: .calculator,
                         isActive: showingCalculator,
-                        activeColor: Color.orange,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color.orange,
                         helpText: "Calculadora"
                     ) {
                         showingCalculator.toggle()
@@ -97,9 +99,10 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
-                        systemName: store.isCloudConnected ? "icloud.and.arrow.down" : "icloud.slash",
+                        actionType: .cloudSync,
                         isActive: store.isCloudConnected,
-                        activeColor: Color(red: 0.188, green: 0.820, blue: 0.345),
+                        showsActiveIndicator: false,
+                        indicatorColor: Color(red: 0.188, green: 0.820, blue: 0.345),
                         helpText: store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase"
                     ) {
                         if store.isCloudConnected {
@@ -110,9 +113,10 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
-                        systemName: "gearshape",
+                        actionType: .settings,
                         isActive: showingSettingsSheet,
-                        activeColor: OrganizaTheme.primaryBlue,
+                        showsActiveIndicator: true,
+                        indicatorColor: OrganizaTheme.primaryBlue,
                         helpText: "Configuración"
                     ) {
                         showingSettingsSheet = true
@@ -233,35 +237,46 @@ private struct TopBarTabButton: View {
 }
 
 private struct ToolbarIconButton: View {
-    let systemName: String
+    let actionType: UtilityBarAction
     let isActive: Bool
-    let activeColor: Color
+    let showsActiveIndicator: Bool
+    let indicatorColor: Color
     let helpText: String
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
+        let highlighted = showsActiveIndicator && isActive
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(isActive ? activeColor : OrganizaTheme.textPrimary.opacity(0.88))
-                .frame(width: 30, height: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(
-                            isActive
-                                ? activeColor.opacity(0.16)
-                                : (isHovered ? Color.white.opacity(0.08) : Color.clear)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(isActive ? activeColor.opacity(0.45) : Color.clear, lineWidth: 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(spacing: 2) {
+                UtilityBarTileIcon(action: actionType, isActive: isActive, size: 22)
+            }
+            .frame(width: 34, height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        highlighted
+                            ? Color.white.opacity(0.13)
+                            : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(highlighted ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
+            )
+            .overlay(alignment: .bottom) {
+                if highlighted {
+                    Capsule()
+                        .fill(indicatorColor)
+                        .frame(width: 12, height: 2.5)
+                        .offset(y: 4)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.14), value: highlighted)
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .onHover { hovering in
             isHovered = hovering

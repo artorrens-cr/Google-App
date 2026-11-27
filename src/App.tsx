@@ -2,27 +2,27 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {onAuthStateChanged, signOut, User} from 'firebase/auth';
 import {
   Bell,
-  Calculator,
   Check,
   CheckCircle2,
   Circle,
-  Cloud,
-  Columns2,
   Copy,
   ExternalLink,
   LogOut,
   Pin,
   Plus,
   Search,
-  Settings,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  CalculatorAppIcon,
+  CloudSyncAppIcon,
+  DualMonitorAppIcon,
   MailAppIcon,
   MaintenanceAppIcon,
   NotesAppIcon,
   OdooLogoIcon,
+  SettingsAppIcon,
   TasksAppIcon,
   TeamsLogoIcon,
   WhatsAppAppIcon,
@@ -1135,21 +1135,21 @@ export default function App() {
             <TopIconButton
               active={activeTab === 'whatsapp1'}
               onClick={() => setActiveTab('whatsapp1')}
-              icon={<WhatsAppAppIcon badgeNumber="1" className="h-[22px] w-[22px]" />}
+              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp1Label}
               unreadCount={unreadCounts.whatsapp1 ?? 0}
             />
             <TopIconButton
               active={activeTab === 'whatsapp2'}
               onClick={() => setActiveTab('whatsapp2')}
-              icon={<WhatsAppAppIcon badgeNumber="2" className="h-[22px] w-[22px]" />}
+              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp2Label}
               unreadCount={unreadCounts.whatsapp2 ?? 0}
             />
             <TopIconButton
               active={activeTab === 'whatsapp3'}
               onClick={() => setActiveTab('whatsapp3')}
-              icon={<WhatsAppAppIcon badgeNumber="3" className="h-[22px] w-[22px]" />}
+              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp3Label}
               unreadCount={unreadCounts.whatsapp3 ?? 0}
             />
@@ -1162,80 +1162,55 @@ export default function App() {
         </div>
 
         {/* Right Zone: Utilities + Sync + Settings */}
-        <div className="flex shrink-0 items-center gap-2">
-          {user ? (
-            <button
-              type="button"
-              onClick={handleCopyMacCode}
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/40 px-2.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-950/70"
-              title={`Conectado (${user.email}) · Clic para copiar código para Mac`}
-            >
-              {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span className="hidden lg:inline">
-                {copiedCode ? 'Copiado' : 'Código para Mac'}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleSignIn}
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-blue-600 px-2.5 text-[11px] font-medium text-white hover:bg-blue-500 disabled:opacity-50"
-              title="Conectar Google para sincronizar entre tus Macs"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">
-                {authBusy ? 'Conectando...' : 'Conectar Google'}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
+        <div className="flex shrink-0 items-center gap-1">
+          <TopUtilityButton
+            active={dualMonitorMode}
+            indicatorColor="#0A84FF"
             onClick={() => setDualMonitorMode((v) => !v)}
-            className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
-              dualMonitorMode
-                ? 'border-blue-600/80 bg-blue-600/20 text-blue-400'
-                : 'border-slate-800 bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
-            title="Extender a 2 monitores (Vista dividida)"
-            aria-label="Extender a 2 monitores"
-          >
-            <Columns2 className="h-4 w-4" />
-          </button>
+            icon={<DualMonitorAppIcon active={dualMonitorMode} className="h-[22px] w-[22px]" />}
+            label={dualMonitorMode ? 'Cerrar vista dividida' : 'Extender a 2 monitores (Vista dividida)'}
+          />
 
-          <button
-            type="button"
+          <TopUtilityButton
+            active={calculatorOpen}
+            indicatorColor="#FF9F0A"
             onClick={() => setCalculatorOpen((v) => !v)}
-            className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
-              calculatorOpen
-                ? 'border-amber-500/80 bg-amber-500/20 text-amber-400'
-                : 'border-slate-800 bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
-            title="Calculadora"
-            aria-label="Calculadora"
-          >
-            <Calculator className="h-4 w-4" />
-          </button>
+            icon={<CalculatorAppIcon active={calculatorOpen} className="h-[22px] w-[22px]" />}
+            label="Calculadora"
+          />
 
-          <button
-            type="button"
-            onClick={openSettingsModal}
-            className={`flex h-8 w-8 items-center justify-center rounded-md border ${
+          <TopUtilityButton
+            active={false}
+            disabled={authBusy}
+            onClick={() => {
+              if (user) {
+                void handleCopyMacCode();
+              } else {
+                void handleSignIn();
+              }
+            }}
+            icon={<CloudSyncAppIcon connected={!!user} className="h-[22px] w-[22px]" />}
+            label={
               user
-                ? 'border-emerald-800/80 bg-emerald-950/40 text-emerald-400 hover:bg-emerald-950/70'
-                : 'border-slate-800 bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
-            title={user ? `Sincronizado (${user.email})` : 'Configuración y Firebase'}
-            aria-label="Configuración"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
+                ? `Conectado (${user.email}) · Clic para copiar código para Mac`
+                : authBusy
+                  ? 'Conectando Google...'
+                  : 'Conectar Google para sincronizar entre tus Macs'
+            }
+          />
+
+          <TopUtilityButton
+            active={settingsOpen}
+            indicatorColor="#0A84FF"
+            onClick={openSettingsModal}
+            icon={<SettingsAppIcon active={settingsOpen} className="h-[22px] w-[22px]" />}
+            label={user ? `Configuración · Sincronizado (${user.email})` : 'Configuración y Firebase'}
+          />
 
           <button
             type="button"
             onClick={() => setCodemagicOpen(true)}
-            className="hidden h-8 items-center whitespace-nowrap rounded-md border border-slate-800 bg-slate-800/70 px-2.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white xl:inline-flex"
+            className="ml-1 hidden h-[30px] items-center whitespace-nowrap rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 text-[11px] font-medium text-[#f5f5f7]/80 transition-colors hover:bg-white/[0.1] hover:text-white xl:inline-flex"
             title="Instrucciones para compilar .dmg en Codemagic"
           >
             .dmg
@@ -1313,21 +1288,21 @@ export default function App() {
                   <TopIconButton
                     active={secondaryTab === 'whatsapp1'}
                     onClick={() => setSecondaryTab('whatsapp1')}
-                    icon={<WhatsAppAppIcon badgeNumber="1" className="h-[19px] w-[19px]" />}
+                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp1Label}
                     unreadCount={unreadCounts.whatsapp1 ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'whatsapp2'}
                     onClick={() => setSecondaryTab('whatsapp2')}
-                    icon={<WhatsAppAppIcon badgeNumber="2" className="h-[19px] w-[19px]" />}
+                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp2Label}
                     unreadCount={unreadCounts.whatsapp2 ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'whatsapp3'}
                     onClick={() => setSecondaryTab('whatsapp3')}
-                    icon={<WhatsAppAppIcon badgeNumber="3" className="h-[19px] w-[19px]" />}
+                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp3Label}
                     unreadCount={unreadCounts.whatsapp3 ?? 0}
                   />
@@ -1826,6 +1801,50 @@ function TopIconButton({
         <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff3b30] px-1 text-[9.5px] font-bold text-white tabular-nums shadow-xs">
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
+      )}
+    </button>
+  );
+}
+
+interface TopUtilityButtonProps {
+  active: boolean;
+  indicatorColor?: string;
+  disabled?: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+}
+
+function TopUtilityButton({
+  active,
+  indicatorColor = '#0A84FF',
+  disabled = false,
+  onClick,
+  icon,
+  label,
+}: TopUtilityButtonProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] transition-all disabled:opacity-50 ${
+        active
+          ? 'bg-white/[0.13] ring-1 ring-white/[0.16] shadow-inner'
+          : 'hover:bg-white/[0.06]'
+      }`}
+    >
+      <span className={`transition-transform duration-150 ${active ? 'scale-[1.03]' : 'opacity-95 hover:opacity-100'}`}>
+        {icon}
+      </span>
+      {active && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[2px] left-1/2 h-[2px] w-3.5 -translate-x-1/2 rounded-full"
+          style={{backgroundColor: indicatorColor}}
+        />
       )}
     </button>
   );
