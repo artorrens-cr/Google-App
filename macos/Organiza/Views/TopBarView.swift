@@ -1,155 +1,129 @@
 import SwiftUI
+import AppKit
+
+private final class NativeWindowDragNSView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+}
+
+private struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        NativeWindowDragNSView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
 
 struct TopBarView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.openWindow) private var openWindow
     let role: WindowRole
+    let isFullScreen: Bool
     @Binding var showingSettingsSheet: Bool
     @State private var showingCalculator = false
 
     private let managementTabs: [SidebarTab] = [.tasks, .notes, .maintenance]
-    private let integrationTabs: [SidebarTab] = [.mail, .browser, .odoo, .teams]
+    private let integrationTabs: [SidebarTab] = [.mail, .odoo, .teams]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Left Zone: Brand + Divider + Menu Icons
-            HStack(spacing: 10) {
-                HStack(spacing: 7) {
-                    Image("OrganizaMark")
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 22, height: 22)
+        ZStack {
+            WindowDragArea()
 
-                    Text("Organiza")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(OrganizaTheme.textPrimary)
-                }
+            HStack(spacing: 12) {
+                // Left Zone: Brand + Divider + Native App Icon Tabs
+                HStack(spacing: 12) {
+                    HStack(spacing: 7) {
+                        Image("OrganizaMark")
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 20, height: 20)
 
-                Rectangle()
-                    .fill(OrganizaTheme.borderStrong.opacity(0.65))
-                    .frame(width: 1, height: 20)
-                    .padding(.horizontal, 2)
-
-                HStack(spacing: 4) {
-                    iconGroup(managementTabs)
+                        Text("Organiza")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                    }
 
                     Rectangle()
-                        .fill(OrganizaTheme.border)
+                        .fill(OrganizaTheme.borderStrong.opacity(0.65))
                         .frame(width: 1, height: 18)
-                        .padding(.horizontal, 4)
 
-                    iconGroup(integrationTabs)
+                    HStack(spacing: 4) {
+                        iconGroup(managementTabs)
 
-                    Rectangle()
-                        .fill(OrganizaTheme.border)
-                        .frame(width: 1, height: 18)
-                        .padding(.horizontal, 4)
+                        Rectangle()
+                            .fill(OrganizaTheme.border)
+                            .frame(width: 1, height: 18)
+                            .padding(.horizontal, 4)
 
-                    iconGroup(whatsappTabs)
-                }
-            }
+                        iconGroup(integrationTabs)
 
-            Spacer(minLength: 8)
+                        Rectangle()
+                            .fill(OrganizaTheme.border)
+                            .frame(width: 1, height: 18)
+                            .padding(.horizontal, 4)
 
-            // Center Zone: Compact Always-Active YouTube Music Mini Player
-            YouTubeMusicTopBarPlayer(role: role)
-
-            Spacer(minLength: 8)
-
-            // Right Zone: Utility Buttons
-            HStack(spacing: 8) {
-                Button {
-                    store.toggleDualMonitor(from: role, openWindow: openWindow)
-                } label: {
-                    Image(systemName: "rectangle.split.2x1")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(store.isSecondMonitorOpen ? Color.blue : OrganizaTheme.textPrimary)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(store.isSecondMonitorOpen ? OrganizaTheme.primaryBlue.opacity(0.20) : OrganizaTheme.elevatedBg.opacity(0.75))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(store.isSecondMonitorOpen ? OrganizaTheme.primaryBlue.opacity(0.8) : OrganizaTheme.border, lineWidth: 1)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .buttonStyle(.plain)
-                .help(store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores")
-
-                Button {
-                    showingCalculator.toggle()
-                } label: {
-                    Image(systemName: "plus.forwardslash.minus")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(showingCalculator ? Color.orange : OrganizaTheme.textPrimary)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(showingCalculator ? Color.orange.opacity(0.18) : OrganizaTheme.elevatedBg.opacity(0.75))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(showingCalculator ? Color.orange.opacity(0.7) : OrganizaTheme.border, lineWidth: 1)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .buttonStyle(.plain)
-                .help("Calculadora")
-                .popover(isPresented: $showingCalculator, arrowEdge: .bottom) {
-                    CalculatorPopoverView()
+                        iconGroup(whatsappTabs)
+                    }
                 }
 
-                Button {
-                    if store.isCloudConnected {
-                        Task { await store.syncFromCloud() }
-                    } else {
+                Spacer(minLength: 10)
+
+                // Center Zone: Compact Apple-Music-Style YouTube Music Mini Player
+                YouTubeMusicTopBarPlayer(role: role)
+
+                Spacer(minLength: 10)
+
+                // Right Zone: Native macOS Utility Toolbar Buttons
+                HStack(spacing: 6) {
+                    ToolbarIconButton(
+                        systemName: "rectangle.split.2x1",
+                        isActive: store.isSecondMonitorOpen,
+                        activeColor: OrganizaTheme.primaryBlue,
+                        helpText: store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores"
+                    ) {
+                        store.toggleDualMonitor(from: role, openWindow: openWindow)
+                    }
+
+                    ToolbarIconButton(
+                        systemName: "plus.forwardslash.minus",
+                        isActive: showingCalculator,
+                        activeColor: Color.orange,
+                        helpText: "Calculadora"
+                    ) {
+                        showingCalculator.toggle()
+                    }
+                    .popover(isPresented: $showingCalculator, arrowEdge: .bottom) {
+                        CalculatorPopoverView()
+                    }
+
+                    ToolbarIconButton(
+                        systemName: store.isCloudConnected ? "icloud.and.arrow.down" : "icloud.slash",
+                        isActive: store.isCloudConnected,
+                        activeColor: Color(red: 0.188, green: 0.820, blue: 0.345),
+                        helpText: store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase"
+                    ) {
+                        if store.isCloudConnected {
+                            Task { await store.syncFromCloud() }
+                        } else {
+                            showingSettingsSheet = true
+                        }
+                    }
+
+                    ToolbarIconButton(
+                        systemName: "gearshape",
+                        isActive: showingSettingsSheet,
+                        activeColor: OrganizaTheme.primaryBlue,
+                        helpText: "Configuración"
+                    ) {
                         showingSettingsSheet = true
                     }
-                } label: {
-                    Image(systemName: store.isCloudConnected ? "icloud.and.arrow.down" : "icloud.slash")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(store.isCloudConnected ? Color.green : OrganizaTheme.textSecondary)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(store.isCloudConnected ? Color.green.opacity(0.12) : OrganizaTheme.elevatedBg.opacity(0.75))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(store.isCloudConnected ? Color.green.opacity(0.4) : OrganizaTheme.border, lineWidth: 1)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
-                .buttonStyle(.plain)
-                .help(store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase")
-
-                Button {
-                    showingSettingsSheet = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(OrganizaTheme.textPrimary)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(OrganizaTheme.elevatedBg.opacity(0.75))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(OrganizaTheme.border, lineWidth: 1)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .buttonStyle(.plain)
-                .help("Configuración")
             }
+            .padding(.leading, isFullScreen ? 18 : 78)
+            .padding(.trailing, 16)
         }
-        .padding(.horizontal, 18)
-        .frame(height: 54)
-        .background(OrganizaTheme.surfaceBg)
+        .frame(height: 52)
+        .background(.bar)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(OrganizaTheme.border)
@@ -163,52 +137,135 @@ struct TopBarView: View {
         ForEach(tabs) { tab in
             let isSelected = activeTab == tab
             let unread = store.unreadCount(for: tab)
-            Button {
-                store.selectTab(tab, for: role)
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    BrandTabIcon(tab: tab, isSelected: isSelected, size: 17)
-                        .frame(width: 34, height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
-                        )
+            TopBarTabButton(
+                tab: tab,
+                isSelected: isSelected,
+                unreadCount: unread,
+                label: store.label(for: tab),
+                onSelect: {
+                    store.selectTab(tab, for: role)
+                },
+                controller: tab.isWebTab ? store.controller(for: tab) : nil,
+                reloadURL: store.urlString(for: tab)
+            )
+        }
+    }
+}
 
-                    if unread > 0 {
-                        Text(unread > 99 ? "99+" : "\(unread)")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.red))
-                            .offset(x: 4, y: -4)
-                            .allowsHitTesting(false)
+private struct TopBarTabButton: View {
+    let tab: SidebarTab
+    let isSelected: Bool
+    let unreadCount: Int
+    let label: String
+    let onSelect: () -> Void
+    let controller: IsolatedWebController?
+    let reloadURL: String
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 2) {
+                    BrandTabIcon(tab: tab, isSelected: isSelected, size: 22)
+                }
+                .frame(width: 34, height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            isSelected
+                                ? Color.white.opacity(0.13)
+                                : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(isSelected ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
+                )
+                .overlay(alignment: .bottom) {
+                    if isSelected {
+                        Capsule()
+                            .fill(OrganizaTheme.primaryBlue)
+                            .frame(width: 12, height: 2.5)
+                            .offset(y: 4)
                     }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+
+                if unreadCount > 0 {
+                    Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
+                        .overlay(Capsule().stroke(Color(red: 0.11, green: 0.12, blue: 0.14), lineWidth: 1))
+                        .offset(x: 4, y: -3)
+                        .allowsHitTesting(false)
+                }
             }
-            .buttonStyle(.plain)
-            .help(store.label(for: tab))
-            .contextMenu {
-                if tab.isWebTab, let controller = store.controller(for: tab) {
-                    Button("Recargar \(store.label(for: tab))") {
-                        controller.reload()
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(label)
+        .contextMenu {
+            if let controller {
+                Button("Recargar \(label)") {
+                    controller.reload()
+                }
+                if controller.canGoBack {
+                    Button("Atrás") {
+                        controller.goBack()
                     }
-                    if controller.canGoBack {
-                        Button("Atrás") {
-                            controller.goBack()
-                        }
-                    }
-                    Divider()
-                    Button("Reiniciar sesión") {
-                        controller.clearSession(reloadURL: store.urlString(for: tab))
-                    }
+                }
+                Divider()
+                Button("Reiniciar sesión") {
+                    controller.clearSession(reloadURL: reloadURL)
                 }
             }
         }
+    }
+}
+
+private struct ToolbarIconButton: View {
+    let systemName: String
+    let isActive: Bool
+    let activeColor: Color
+    let helpText: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(isActive ? activeColor : OrganizaTheme.textPrimary.opacity(0.88))
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            isActive
+                                ? activeColor.opacity(0.16)
+                                : (isHovered ? Color.white.opacity(0.08) : Color.clear)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(isActive ? activeColor.opacity(0.45) : Color.clear, lineWidth: 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(helpText)
     }
 }

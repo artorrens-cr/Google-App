@@ -36,14 +36,16 @@ struct CalculatorPopoverView: View {
             HStack {
                 Spacer()
                 Text(display)
-                    .font(.system(size: 28, weight: .medium, design: .monospaced))
+                    .font(.system(size: 30, weight: .light, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(OrganizaTheme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 8).fill(OrganizaTheme.canvasBg))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(OrganizaTheme.border, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(OrganizaTheme.canvasBg))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(OrganizaTheme.border, lineWidth: 1))
 
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 8) {
@@ -52,15 +54,15 @@ struct CalculatorPopoverView: View {
                             handleKey(key)
                         } label: {
                             Text(key)
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 38)
+                                .frame(height: 36)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 8)
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                                         .fill(buttonColor(for: key))
                                 )
                                 .foregroundStyle(.white)
-                                .contentShape(RoundedRectangle(cornerRadius: 8))
+                                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -74,12 +76,14 @@ struct CalculatorPopoverView: View {
 
     private func buttonColor(for key: String) -> Color {
         if ["÷", "×", "-", "+", "="].contains(key) {
-            return pendingOp == key ? Color.orange : OrganizaTheme.primaryBlue
+            return pendingOp == key
+                ? Color(red: 1.000, green: 0.725, blue: 0.250)
+                : Color(red: 1.000, green: 0.624, blue: 0.039)
         }
         if ["AC", "±", "%", "⌫"].contains(key) {
-            return OrganizaTheme.elevatedBg
+            return Color.white.opacity(0.16)
         }
-        return OrganizaTheme.elevatedBg.opacity(0.65)
+        return Color.white.opacity(0.09)
     }
 
     private func handleKey(_ key: String) {

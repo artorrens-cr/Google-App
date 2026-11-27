@@ -72,15 +72,14 @@ struct TasksView: View {
                     .padding(.vertical, 7)
                     .frame(width: 210)
                     .background(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
-                    // Custom Segmented Filter (no system red accent!)
                     HStack(spacing: 2) {
                         filterButton(title: "Todas", status: nil)
                         ForEach(TaskStatus.allCases) { status in
@@ -89,11 +88,11 @@ struct TasksView: View {
                     }
                     .padding(3)
                     .background(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
@@ -109,11 +108,11 @@ struct TasksView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(
-                            RoundedRectangle(cornerRadius: 7)
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -136,11 +135,11 @@ struct TasksView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 7)
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(OrganizaTheme.primaryBlue)
                                 )
                                 .foregroundStyle(.white)
-                                .contentShape(RoundedRectangle(cornerRadius: 7))
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 8)
@@ -148,11 +147,11 @@ struct TasksView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
                 } else {
@@ -167,11 +166,11 @@ struct TasksView: View {
                         }
                     }
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
                 }

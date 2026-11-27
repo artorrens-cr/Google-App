@@ -2,15 +2,16 @@ import Foundation
 import SwiftUI
 
 enum OrganizaTheme {
-    static let canvasBg = Color(red: 0.008, green: 0.024, blue: 0.090)      // #020617 (slate-950)
-    static let surfaceBg = Color(red: 0.059, green: 0.090, blue: 0.165)     // #0F172A (slate-900)
-    static let elevatedBg = Color(red: 0.118, green: 0.161, blue: 0.231)    // #1E293B (slate-800)
-    static let border = Color(red: 0.118, green: 0.161, blue: 0.231)        // #1E293B (slate-800)
-    static let borderStrong = Color(red: 0.278, green: 0.333, blue: 0.412)  // #475569 (slate-600)
-    static let primaryBlue = Color(red: 0.145, green: 0.388, blue: 0.922)   // #2563EB (blue-600)
-    static let pinkAccent = Color(red: 0.859, green: 0.153, blue: 0.467)    // #DB2777 (pink-600)
-    static let textPrimary = Color(red: 0.945, green: 0.961, blue: 0.976)   // #F1F5F9 (slate-100)
-    static let textSecondary = Color(red: 0.580, green: 0.639, blue: 0.722) // #94A3B8 (slate-400)
+    // Authentic macOS Dark Mode neutral graphite/charcoal palette
+    static let canvasBg = Color(red: 0.086, green: 0.090, blue: 0.102)      // #16171A (macOS window canvas)
+    static let surfaceBg = Color(red: 0.114, green: 0.122, blue: 0.137)     // #1D1F23 (sidebar / panel surface)
+    static let elevatedBg = Color(red: 0.165, green: 0.176, blue: 0.200)    // #2A2D33 (hover / active control)
+    static let border = Color.white.opacity(0.08)                            // macOS hairline separator
+    static let borderStrong = Color.white.opacity(0.16)                      // macOS active control stroke
+    static let primaryBlue = Color(red: 0.039, green: 0.518, blue: 1.000)   // #0A84FF (macOS systemBlue)
+    static let pinkAccent = Color(red: 1.000, green: 0.216, blue: 0.373)    // #FF375F (Apple Music / macOS pink)
+    static let textPrimary = Color(red: 0.961, green: 0.961, blue: 0.969)   // #F5F5F7 (macOS label)
+    static let textSecondary = Color(red: 0.596, green: 0.596, blue: 0.624) // #98989F (macOS secondaryLabel)
 }
 
 enum WindowRole: Equatable {
@@ -23,7 +24,6 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case notes
     case maintenance
     case mail
-    case browser
     case odoo
     case teams
     case whatsapp1
@@ -34,7 +34,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     static var mainBarTabs: [SidebarTab] {
-        [.tasks, .notes, .maintenance, .mail, .browser, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
+        [.tasks, .notes, .maintenance, .mail, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
     }
 
     var defaultTitle: String {
@@ -43,7 +43,6 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .notes: return "Notas"
         case .maintenance: return "Mantenimiento"
         case .mail: return "Correo"
-        case .browser: return "Navegador"
         case .odoo: return "Odoo"
         case .teams: return "Teams"
         case .whatsapp1: return "WhatsApp 1"
@@ -57,12 +56,11 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .tasks: return "checklist"
         case .notes: return "note.text"
-        case .maintenance: return "wrench.and.screwdriver"
-        case .mail: return "envelope"
-        case .browser: return "globe"
-        case .odoo: return "building.2"
-        case .teams: return "video"
-        case .whatsapp1, .whatsapp2, .whatsapp3: return "message"
+        case .maintenance: return "wrench.and.screwdriver.fill"
+        case .mail: return "envelope.fill"
+        case .odoo: return "building.2.fill"
+        case .teams: return "video.fill"
+        case .whatsapp1, .whatsapp2, .whatsapp3: return "message.fill"
         case .youtubeMusic: return "music.note"
         }
     }
@@ -80,13 +78,13 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic:
             return true
-        case .tasks, .notes, .maintenance, .mail, .browser:
+        case .tasks, .notes, .maintenance, .mail:
             return false
         }
     }
 
     var usesHostedWebViews: Bool {
-        isWebTab || self == .mail || self == .browser
+        isWebTab || self == .mail
     }
 
     var supportsUnreadBadge: Bool {

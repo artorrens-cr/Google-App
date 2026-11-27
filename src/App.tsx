@@ -10,22 +10,23 @@ import {
   Columns2,
   Copy,
   ExternalLink,
-  FileText,
-  Globe,
-  ListTodo,
   LogOut,
-  Mail,
-  MessageSquare,
   Pin,
   Plus,
   Search,
   Settings,
   Trash2,
-  Wrench,
   X,
 } from 'lucide-react';
-import {OdooLogoIcon, TeamsLogoIcon} from './components/BrandIcons';
-import {BrowserWorkspace} from './components/BrowserWorkspace';
+import {
+  MailAppIcon,
+  MaintenanceAppIcon,
+  NotesAppIcon,
+  OdooLogoIcon,
+  TasksAppIcon,
+  TeamsLogoIcon,
+  WhatsAppAppIcon,
+} from './components/BrandIcons';
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
 import {MailWorkspace} from './components/MailWorkspace';
@@ -1048,10 +1049,6 @@ export default function App() {
       );
     }
 
-    if (tabToRender === 'browser') {
-      return <BrowserWorkspace />;
-    }
-
     return (
       <WebIntegrationPanel
         tab={tabToRender}
@@ -1068,24 +1065,24 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
-      {/* Single-Row Unified Dark Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-5">
-        {/* Left Zone: Brand + Divider + Icon-Only Menu */}
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-[#16171a] text-[#f5f5f7]">
+      {/* Single-Row Unified Native macOS Dark Top Bar */}
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1d1f23]/95 px-4 backdrop-blur-md">
+        {/* Left Zone: Brand + Divider + Squircle App Icons */}
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex items-center gap-2 shrink-0">
             <img
               src="/organiza-icon.png"
               alt="Organiza"
               referrerPolicy="no-referrer"
-              className="h-6 w-6 shrink-0 rounded-md"
+              className="h-6 w-6 shrink-0 rounded-[6px] shadow-sm"
             />
-            <span className="text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+            <span className="text-[14px] font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
               Organiza
             </span>
           </div>
 
-          <span className="h-5 w-px shrink-0 bg-slate-700" aria-hidden="true" />
+          <span className="h-5 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
           <nav
             aria-label="Menú principal"
@@ -1094,71 +1091,65 @@ export default function App() {
             <TopIconButton
               active={activeTab === 'tasks'}
               onClick={() => setActiveTab('tasks')}
-              icon={<ListTodo className="h-4 w-4 text-sky-400" />}
+              icon={<TasksAppIcon className="h-[22px] w-[22px]" />}
               label="Tareas"
             />
             <TopIconButton
               active={activeTab === 'notes'}
               onClick={() => setActiveTab('notes')}
-              icon={<FileText className="h-4 w-4 text-amber-400" />}
+              icon={<NotesAppIcon className="h-[22px] w-[22px]" />}
               label="Notas"
             />
             <TopIconButton
               active={activeTab === 'maintenance'}
               onClick={() => setActiveTab('maintenance')}
-              icon={<Wrench className="h-4 w-4 text-orange-400" />}
+              icon={<MaintenanceAppIcon className="h-[22px] w-[22px]" />}
               label="Mantenimiento"
             />
 
-            <span className="mx-1 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
+            <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
             <TopIconButton
               active={activeTab === 'mail'}
               onClick={() => setActiveTab('mail')}
-              icon={<Mail className="h-4 w-4 text-sky-400" />}
+              icon={<MailAppIcon className="h-[22px] w-[22px]" />}
               label="Correo (5 cuentas)"
               unreadCount={unreadCounts.mail ?? 0}
             />
             <TopIconButton
-              active={activeTab === 'browser'}
-              onClick={() => setActiveTab('browser')}
-              icon={<Globe className="h-4 w-4 text-blue-400" />}
-              label="Navegador"
-            />
-            <TopIconButton
               active={activeTab === 'odoo'}
               onClick={() => setActiveTab('odoo')}
-              icon={<OdooLogoIcon className="h-[18px] w-[18px]" />}
+              icon={<OdooLogoIcon className="h-[22px] w-[22px]" />}
               label="Odoo"
             />
             <TopIconButton
               active={activeTab === 'teams'}
               onClick={() => setActiveTab('teams')}
-              icon={<TeamsLogoIcon className="h-[18px] w-[18px]" />}
+              icon={<TeamsLogoIcon className="h-[22px] w-[22px]" />}
               label="Teams"
               unreadCount={unreadCounts.teams ?? 0}
             />
 
-            <span className="mx-1 h-5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
+            <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
             <TopIconButton
               active={activeTab === 'whatsapp1'}
               onClick={() => setActiveTab('whatsapp1')}
-              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              icon={<WhatsAppAppIcon badgeNumber="1" className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp1Label}
               unreadCount={unreadCounts.whatsapp1 ?? 0}
             />
             <TopIconButton
               active={activeTab === 'whatsapp2'}
               onClick={() => setActiveTab('whatsapp2')}
-              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              icon={<WhatsAppAppIcon badgeNumber="2" className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp2Label}
               unreadCount={unreadCounts.whatsapp2 ?? 0}
             />
             <TopIconButton
               active={activeTab === 'whatsapp3'}
               onClick={() => setActiveTab('whatsapp3')}
-              icon={<MessageSquare className="h-4 w-4 text-emerald-400" />}
+              icon={<WhatsAppAppIcon badgeNumber="3" className="h-[22px] w-[22px]" />}
               label={workspace.settings.whatsapp3Label}
               unreadCount={unreadCounts.whatsapp3 ?? 0}
             />
@@ -1259,24 +1250,24 @@ export default function App() {
             dualMonitorMode ? 'grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-slate-800' : 'grid-cols-1'
           }`}
         >
-          <main className="flex min-h-0 flex-col overflow-y-auto bg-slate-950">
+          <main className="flex min-h-0 flex-col overflow-y-auto bg-[#16171a]">
             {renderTabContent(activeTab)}
           </main>
 
           {dualMonitorMode && (
             <section
               aria-label="Segunda vista"
-              className="flex min-h-0 flex-col overflow-hidden bg-slate-950"
+              className="flex min-h-0 flex-col overflow-hidden bg-[#16171a]"
             >
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-4 py-2">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#1d1f23]/95 px-4 py-2 backdrop-blur-md">
                 <div className="flex items-center gap-1.5 shrink-0">
                   <img
                     src="/organiza-icon.png"
                     alt="Organiza"
                     referrerPolicy="no-referrer"
-                    className="h-4 w-4 shrink-0 rounded"
+                    className="h-4 w-4 shrink-0 rounded-[4px]"
                   />
-                  <span className="text-xs font-semibold tracking-tight text-slate-200 whitespace-nowrap">
+                  <span className="text-xs font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
                     Organiza
                   </span>
                 </div>
@@ -1284,65 +1275,59 @@ export default function App() {
                   <TopIconButton
                     active={secondaryTab === 'tasks'}
                     onClick={() => setSecondaryTab('tasks')}
-                    icon={<ListTodo className="h-3.5 w-3.5 text-sky-400" />}
+                    icon={<TasksAppIcon className="h-[19px] w-[19px]" />}
                     label="Tareas"
                   />
                   <TopIconButton
                     active={secondaryTab === 'notes'}
                     onClick={() => setSecondaryTab('notes')}
-                    icon={<FileText className="h-3.5 w-3.5 text-amber-400" />}
+                    icon={<NotesAppIcon className="h-[19px] w-[19px]" />}
                     label="Notas"
                   />
                   <TopIconButton
                     active={secondaryTab === 'maintenance'}
                     onClick={() => setSecondaryTab('maintenance')}
-                    icon={<Wrench className="h-3.5 w-3.5 text-orange-400" />}
+                    icon={<MaintenanceAppIcon className="h-[19px] w-[19px]" />}
                     label="Mantenimiento"
                   />
                   <TopIconButton
                     active={secondaryTab === 'mail'}
                     onClick={() => setSecondaryTab('mail')}
-                    icon={<Mail className="h-3.5 w-3.5 text-sky-400" />}
+                    icon={<MailAppIcon className="h-[19px] w-[19px]" />}
                     label="Correo"
                     unreadCount={unreadCounts.mail ?? 0}
                   />
                   <TopIconButton
-                    active={secondaryTab === 'browser'}
-                    onClick={() => setSecondaryTab('browser')}
-                    icon={<Globe className="h-3.5 w-3.5 text-blue-400" />}
-                    label="Navegador"
-                  />
-                  <TopIconButton
                     active={secondaryTab === 'odoo'}
                     onClick={() => setSecondaryTab('odoo')}
-                    icon={<OdooLogoIcon className="h-4 w-4" />}
+                    icon={<OdooLogoIcon className="h-[19px] w-[19px]" />}
                     label="Odoo"
                   />
                   <TopIconButton
                     active={secondaryTab === 'teams'}
                     onClick={() => setSecondaryTab('teams')}
-                    icon={<TeamsLogoIcon className="h-4 w-4" />}
+                    icon={<TeamsLogoIcon className="h-[19px] w-[19px]" />}
                     label="Teams"
                     unreadCount={unreadCounts.teams ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'whatsapp1'}
                     onClick={() => setSecondaryTab('whatsapp1')}
-                    icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
+                    icon={<WhatsAppAppIcon badgeNumber="1" className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp1Label}
                     unreadCount={unreadCounts.whatsapp1 ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'whatsapp2'}
                     onClick={() => setSecondaryTab('whatsapp2')}
-                    icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
+                    icon={<WhatsAppAppIcon badgeNumber="2" className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp2Label}
                     unreadCount={unreadCounts.whatsapp2 ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'whatsapp3'}
                     onClick={() => setSecondaryTab('whatsapp3')}
-                    icon={<MessageSquare className="h-3.5 w-3.5 text-emerald-400" />}
+                    icon={<WhatsAppAppIcon badgeNumber="3" className="h-[19px] w-[19px]" />}
                     label={workspace.settings.whatsapp3Label}
                     unreadCount={unreadCounts.whatsapp3 ?? 0}
                   />
@@ -1822,15 +1807,23 @@ function TopIconButton({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors ${
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] transition-all ${
         active
-          ? 'bg-slate-800 ring-1 ring-slate-600'
-          : 'bg-slate-900 text-slate-400 hover:bg-slate-800/70'
+          ? 'bg-white/[0.12] shadow-inner'
+          : 'hover:bg-white/[0.06]'
       }`}
     >
-      {icon}
+      <span className={`transition-transform duration-150 ${active ? 'scale-[1.03]' : 'opacity-90 hover:opacity-100'}`}>
+        {icon}
+      </span>
+      {active && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[2px] left-1/2 h-[2px] w-3.5 -translate-x-1/2 rounded-full bg-[#0A84FF]"
+        />
+      )}
       {unreadCount > 0 && (
-        <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+        <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff3b30] px-1 text-[9.5px] font-bold text-white tabular-nums shadow-xs">
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
       )}
@@ -1900,7 +1893,7 @@ function WebIntegrationPanel({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
           >
-            Abrir en navegador
+            Abrir en navegador externo
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>

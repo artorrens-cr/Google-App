@@ -8,7 +8,6 @@ struct SettingsSheet: View {
     @State private var odooURL = ""
     @State private var teamsURL = ""
     @State private var hostingerMailURL = ""
-    @State private var browserHomeURL = ""
     @State private var whatsapp1Label = ""
     @State private var whatsapp2Label = ""
     @State private var whatsapp3Label = ""
@@ -16,15 +15,27 @@ struct SettingsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Configuración")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(OrganizaTheme.textPrimary)
+            HStack {
+                Text("Configuración")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.8))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     // Firebase Sync Card
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Sincronización Firebase (2 Macs + Web)")
+                        Label("Sincronización Firebase (2 Macs + Web)", systemImage: "icloud")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textPrimary)
 
@@ -33,7 +44,7 @@ struct SettingsSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Conectado con Google")
                                         .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color(red: 0.204, green: 0.827, blue: 0.600))
+                                        .foregroundStyle(Color(red: 0.188, green: 0.820, blue: 0.345))
                                     Text(store.cloudUserEmail)
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(OrganizaTheme.textSecondary)
@@ -50,7 +61,7 @@ struct SettingsSheet: View {
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("1. En la app web de Organiza haz clic en Conectar Google (abajo a la derecha) y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
+                                Text("1. En la app web de Organiza haz clic en Conectar Google y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(OrganizaTheme.textSecondary)
 
@@ -88,21 +99,21 @@ struct SettingsSheet: View {
                         if let error = store.syncError {
                             Text(error)
                                 .font(.system(size: 11.5))
-                                .foregroundStyle(Color(red: 0.973, green: 0.443, blue: 0.443))
+                                .foregroundStyle(Color(red: 1.0, green: 0.271, blue: 0.227))
                         }
                     }
                     .padding(14)
                     .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(OrganizaTheme.canvasBg)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(OrganizaTheme.canvasBg.opacity(0.65))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
                     // Platforms
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         Text("Plataformas")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textPrimary)
@@ -130,15 +141,16 @@ struct SettingsSheet: View {
                             TextField("https://mail.hostinger.com", text: $hostingerMailURL)
                                 .textFieldStyle(.roundedBorder)
                         }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Página de inicio del Navegador")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(OrganizaTheme.textSecondary)
-                            TextField("organiza://start o https://www.google.com", text: $browserHomeURL)
-                                .textFieldStyle(.roundedBorder)
-                        }
                     }
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(OrganizaTheme.canvasBg.opacity(0.65))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
 
                     // WhatsApp labels
                     VStack(alignment: .leading, spacing: 10) {
@@ -155,6 +167,15 @@ struct SettingsSheet: View {
                                 .textFieldStyle(.roundedBorder)
                         }
                     }
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(OrganizaTheme.canvasBg.opacity(0.65))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
                 }
             }
 
@@ -164,6 +185,7 @@ struct SettingsSheet: View {
                     dismiss()
                 }
                 .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
 
                 Button("Guardar") {
                     let updated = WorkspaceSettings(
@@ -175,22 +197,21 @@ struct SettingsSheet: View {
                     )
                     store.updateSettings(updated)
                     store.updateHostingerMailURL(hostingerMailURL)
-                    store.browserManager.updateHomeURL(browserHomeURL)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(OrganizaTheme.primaryBlue)
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 540, height: 570)
+        .padding(22)
+        .frame(width: 540, height: 550)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             store.syncError = nil
             odooURL = store.settings.odooURL
             teamsURL = store.settings.teamsURL
             hostingerMailURL = store.hostingerMailURL
-            browserHomeURL = store.browserManager.homeURL
             whatsapp1Label = store.settings.whatsapp1Label
             whatsapp2Label = store.settings.whatsapp2Label
             whatsapp3Label = store.settings.whatsapp3Label

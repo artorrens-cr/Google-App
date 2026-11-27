@@ -3,7 +3,6 @@ export type TabId =
   | 'notes'
   | 'maintenance'
   | 'mail'
-  | 'browser'
   | 'odoo'
   | 'teams'
   | 'whatsapp1'

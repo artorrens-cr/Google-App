@@ -3,157 +3,416 @@ import SwiftUI
 struct BrandTabIcon: View {
     let tab: SidebarTab
     let isSelected: Bool
-    var size: CGFloat = 16
+    var size: CGFloat = 24
 
     var body: some View {
         switch tab {
+        case .tasks:
+            RemindersTileIcon(size: size)
+        case .notes:
+            AppleNotesTileIcon(size: size)
+        case .maintenance:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: Color(red: 1.000, green: 0.624, blue: 0.039),
+                bottomColor: Color(red: 0.878, green: 0.353, blue: 0.047),
+                symbolName: "wrench.and.screwdriver.fill",
+                symbolScale: 0.50
+            )
+        case .mail:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: Color(red: 0.353, green: 0.784, blue: 0.980),
+                bottomColor: Color(red: 0.000, green: 0.478, blue: 1.000),
+                symbolName: "envelope.fill",
+                symbolScale: 0.52
+            )
         case .odoo:
-            OdooMarkView(size: size)
+            OdooTileIcon(size: size)
         case .teams:
-            TeamsMarkView(size: size)
-        default:
-            Image(systemName: tab.systemImage)
-                .font(.system(size: size * 0.84, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(defaultColor(for: tab))
+            TeamsTileIcon(size: size)
+        case .whatsapp1:
+            WhatsAppTileIcon(size: size, badgeNumber: "1")
+        case .whatsapp2:
+            WhatsAppTileIcon(size: size, badgeNumber: "2")
+        case .whatsapp3:
+            WhatsAppTileIcon(size: size, badgeNumber: "3")
+        case .youtubeMusic:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: Color(red: 1.000, green: 0.271, blue: 0.431),
+                bottomColor: Color(red: 0.820, green: 0.094, blue: 0.286),
+                symbolName: "music.note",
+                symbolScale: 0.52
+            )
         }
     }
+}
 
-    private func defaultColor(for tab: SidebarTab) -> Color {
-        switch tab {
-        case .whatsapp1, .whatsapp2, .whatsapp3:
-            return Color(red: 0.204, green: 0.827, blue: 0.600)
-        case .maintenance:
-            return Color(red: 0.984, green: 0.573, blue: 0.235)
-        case .tasks, .mail:
-            return Color(red: 0.220, green: 0.741, blue: 0.973)
-        case .browser:
-            return Color(red: 0.376, green: 0.647, blue: 0.980)
-        case .notes:
-            return Color(red: 0.984, green: 0.749, blue: 0.141)
-        case .youtubeMusic:
-            return Color(red: 0.957, green: 0.447, blue: 0.714)
-        case .odoo:
-            return Color(red: 0.643, green: 0.400, blue: 0.596)
-        case .teams:
-            return Color(red: 0.314, green: 0.349, blue: 0.788)
+private struct MacTileSurface<Content: View>: View {
+    let size: CGFloat
+    let topColor: Color
+    let bottomColor: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let radius = size * 0.265
+        ZStack {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [topColor, bottomColor],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            content()
+
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.32), Color.white.opacity(0.05)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
         }
+        .frame(width: size, height: size)
+        .shadow(color: Color.black.opacity(0.30), radius: 1.8, x: 0, y: 1)
+    }
+}
+
+private struct GradientSymbolTileIcon: View {
+    let size: CGFloat
+    let topColor: Color
+    let bottomColor: Color
+    let symbolName: String
+    let symbolScale: CGFloat
+
+    var body: some View {
+        MacTileSurface(size: size, topColor: topColor, bottomColor: bottomColor) {
+            Image(systemName: symbolName)
+                .font(.system(size: size * symbolScale, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
+        }
+    }
+}
+
+private struct RemindersTileIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        MacTileSurface(
+            size: size,
+            topColor: Color(red: 0.247, green: 0.729, blue: 1.000),
+            bottomColor: Color(red: 0.039, green: 0.518, blue: 1.000)
+        ) {
+            VStack(spacing: size * 0.11) {
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: size * 0.09) {
+                        Circle()
+                            .fill(.white)
+                            .frame(width: size * 0.115, height: size * 0.115)
+                        Capsule()
+                            .fill(.white.opacity(0.95))
+                            .frame(width: size * 0.36, height: size * 0.085)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct AppleNotesTileIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        let radius = size * 0.265
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.992, green: 0.988, blue: 0.973), Color(red: 0.914, green: 0.902, blue: 0.875)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [Color(red: 1.000, green: 0.824, blue: 0.247), Color(red: 0.961, green: 0.651, blue: 0.043)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: size * 0.30)
+
+                Rectangle()
+                    .fill(Color.black.opacity(0.10))
+                    .frame(height: 0.75)
+
+                VStack(spacing: size * 0.13) {
+                    Rectangle().fill(Color(red: 0.78, green: 0.76, blue: 0.72)).frame(height: 0.9)
+                    Rectangle().fill(Color(red: 0.78, green: 0.76, blue: 0.72)).frame(height: 0.9)
+                    Rectangle().fill(Color(red: 0.78, green: 0.76, blue: 0.72)).frame(height: 0.9)
+                }
+                .padding(.horizontal, size * 0.14)
+                .padding(.top, size * 0.14)
+
+                Spacer(minLength: 0)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.75)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: Color.black.opacity(0.30), radius: 1.8, x: 0, y: 1)
+    }
+}
+
+private struct OdooTileIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        MacTileSurface(
+            size: size,
+            topColor: Color(red: 0.690, green: 0.388, blue: 0.635),
+            bottomColor: Color(red: 0.443, green: 0.255, blue: 0.412)
+        ) {
+            Circle()
+                .stroke(.white, lineWidth: size * 0.14)
+                .frame(width: size * 0.46, height: size * 0.46)
+                .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
+        }
+    }
+}
+
+private struct TeamsTileIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        MacTileSurface(
+            size: size,
+            topColor: Color(red: 0.451, green: 0.478, blue: 0.945),
+            bottomColor: Color(red: 0.278, green: 0.255, blue: 0.765)
+        ) {
+            ZStack {
+                // Subtle back person silhouette
+                VStack(spacing: size * 0.02) {
+                    Circle()
+                        .fill(Color.white.opacity(0.60))
+                        .frame(width: size * 0.17, height: size * 0.17)
+                    RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
+                        .fill(Color.white.opacity(0.55))
+                        .frame(width: size * 0.24, height: size * 0.24)
+                }
+                .offset(x: size * 0.16, y: size * 0.02)
+
+                // Front rounded T badge
+                RoundedRectangle(cornerRadius: size * 0.09, style: .continuous)
+                    .fill(.white)
+                    .frame(width: size * 0.42, height: size * 0.42)
+                    .overlay(
+                        Text("T")
+                            .font(.system(size: size * 0.28, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color(red: 0.314, green: 0.310, blue: 0.788))
+                    )
+                    .offset(x: -size * 0.10, y: size * 0.02)
+            }
+        }
+    }
+}
+
+private struct WhatsAppTileIcon: View {
+    let size: CGFloat
+    let badgeNumber: String
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            MacTileSurface(
+                size: size,
+                topColor: Color(red: 0.247, green: 0.875, blue: 0.475),
+                bottomColor: Color(red: 0.075, green: 0.651, blue: 0.290)
+            ) {
+                ZStack {
+                    Image(systemName: "bubble.left.fill")
+                        .font(.system(size: size * 0.56, weight: .medium))
+                        .foregroundStyle(.white)
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: size * 0.25, weight: .bold))
+                        .foregroundStyle(Color(red: 0.094, green: 0.690, blue: 0.318))
+                        .offset(y: -size * 0.03)
+                }
+                .shadow(color: Color.black.opacity(0.16), radius: 0.8, y: 0.5)
+            }
+
+            Text(badgeNumber)
+                .font(.system(size: max(8, size * 0.30), weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .frame(width: max(11, size * 0.40), height: max(11, size * 0.40))
+                .background(
+                    Circle()
+                        .fill(Color(red: 0.10, green: 0.11, blue: 0.13))
+                )
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.28), lineWidth: 0.75)
+                )
+                .offset(x: size * 0.12, y: size * 0.10)
+        }
+        .frame(width: size, height: size)
     }
 }
 
 struct MailAccountBrandIcon: View {
     let account: MailAccount
-    var size: CGFloat = 18
+    var size: CGFloat = 20
 
     var body: some View {
         switch account {
         case .gmail:
-            ZStack {
-                RoundedRectangle(cornerRadius: size * 0.22)
-                    .fill(Color(red: 0.918, green: 0.263, blue: 0.208).opacity(0.16))
-                Text("M")
-                    .font(.system(size: size * 0.54, weight: .bold))
-                    .foregroundStyle(Color(red: 0.918, green: 0.263, blue: 0.208))
+            MacTileSurface(
+                size: size,
+                topColor: Color.white,
+                bottomColor: Color(red: 0.937, green: 0.945, blue: 0.961)
+            ) {
+                GmailVectorMark()
+                    .frame(width: size * 0.64, height: size * 0.50)
             }
-            .frame(width: size, height: size)
         case .outlookPersonal:
-            ZStack {
-                RoundedRectangle(cornerRadius: size * 0.22)
-                    .fill(Color(red: 0.000, green: 0.471, blue: 0.831))
-                Text("O")
-                    .font(.system(size: size * 0.54, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: size, height: size)
-        case .microsoft365:
-            VStack(spacing: size * 0.08) {
-                HStack(spacing: size * 0.08) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.949, green: 0.314, blue: 0.133))
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.498, green: 0.729, blue: 0.000))
-                }
-                HStack(spacing: size * 0.08) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.000, green: 0.643, blue: 0.937))
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 1.000, green: 0.725, blue: 0.000))
-                }
-            }
-            .frame(width: size * 0.82, height: size * 0.82)
-            .frame(width: size, height: size)
-        case .icloud:
-            Image(systemName: "icloud.fill")
-                .font(.system(size: size * 0.76))
-                .foregroundStyle(Color(red: 0.220, green: 0.741, blue: 0.973))
-                .frame(width: size, height: size)
-        case .hostinger:
-            ZStack {
-                RoundedRectangle(cornerRadius: size * 0.22)
-                    .fill(Color(red: 0.404, green: 0.239, blue: 0.902))
-                Text("H")
-                    .font(.system(size: size * 0.54, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: size, height: size)
-        }
-    }
-}
-
-private struct OdooMarkView: View {
-    let size: CGFloat
-
-    var body: some View {
-        let ringSize = size * 0.76
-        let strokeWidth = size * 0.23
-        Circle()
-            .stroke(Color(red: 0.643, green: 0.400, blue: 0.596), lineWidth: strokeWidth)
-            .frame(width: ringSize, height: ringSize)
-            .frame(width: size, height: size)
-    }
-}
-
-private struct TeamsMarkView: View {
-    let size: CGFloat
-
-    private let lightPurple = Color(red: 0.482, green: 0.514, blue: 0.922)
-    private let midPurple = Color(red: 0.314, green: 0.349, blue: 0.788)
-    private let badgePurple = Color(red: 0.294, green: 0.325, blue: 0.737)
-
-    var body: some View {
-        ZStack {
-            // Back-right smaller person
-            VStack(spacing: size * 0.04) {
-                Circle()
-                    .fill(lightPurple)
-                    .frame(width: size * 0.20, height: size * 0.20)
-                RoundedRectangle(cornerRadius: size * 0.10)
-                    .fill(lightPurple)
-                    .frame(width: size * 0.26, height: size * 0.34)
-            }
-            .offset(x: size * 0.28, y: size * 0.04)
-
-            // Center-right larger person
-            VStack(spacing: size * 0.04) {
-                Circle()
-                    .fill(midPurple)
-                    .frame(width: size * 0.25, height: size * 0.25)
-                RoundedRectangle(cornerRadius: size * 0.14)
-                    .fill(midPurple)
-                    .frame(width: size * 0.36, height: size * 0.42)
-            }
-            .offset(x: size * 0.08, y: 0)
-
-            // Front-left Teams "T" square badge
-            RoundedRectangle(cornerRadius: size * 0.12)
-                .fill(badgePurple)
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.12)
-                        .stroke(Color.black.opacity(0.25), lineWidth: 0.6)
-                )
-                .overlay(
-                    Text("T")
-                        .font(.system(size: size * 0.36, weight: .bold, design: .default))
+            MacTileSurface(
+                size: size,
+                topColor: Color(red: 0.157, green: 0.659, blue: 0.918),
+                bottomColor: Color(red: 0.000, green: 0.471, blue: 0.831)
+            ) {
+                ZStack {
+                    Image(systemName: "envelope.fill")
+                        .font(.system(size: size * 0.46, weight: .semibold))
                         .foregroundStyle(.white)
-                )
-                .frame(width: size * 0.52, height: size * 0.52)
-                .offset(x: -size * 0.18, y: size * 0.03)
+                        .offset(x: size * 0.08)
+                    RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
+                        .fill(Color(red: 0.000, green: 0.365, blue: 0.690))
+                        .overlay(
+                            Circle()
+                                .stroke(.white, lineWidth: max(1.2, size * 0.075))
+                                .frame(width: size * 0.22, height: size * 0.22)
+                        )
+                        .frame(width: size * 0.38, height: size * 0.38)
+                        .offset(x: -size * 0.14, y: size * 0.05)
+                }
+            }
+        case .microsoft365:
+            MacTileSurface(
+                size: size,
+                topColor: Color(red: 0.20, green: 0.22, blue: 0.26),
+                bottomColor: Color(red: 0.13, green: 0.14, blue: 0.18)
+            ) {
+                VStack(spacing: size * 0.07) {
+                    HStack(spacing: size * 0.07) {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(red: 0.949, green: 0.314, blue: 0.133))
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(red: 0.498, green: 0.729, blue: 0.000))
+                    }
+                    HStack(spacing: size * 0.07) {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(red: 0.000, green: 0.643, blue: 0.937))
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(red: 1.000, green: 0.725, blue: 0.000))
+                    }
+                }
+                .frame(width: size * 0.56, height: size * 0.56)
+            }
+        case .icloud:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: Color(red: 0.353, green: 0.784, blue: 0.980),
+                bottomColor: Color(red: 0.000, green: 0.478, blue: 1.000),
+                symbolName: "icloud.fill",
+                symbolScale: 0.52
+            )
+        case .hostinger:
+            MacTileSurface(
+                size: size,
+                topColor: Color(red: 0.486, green: 0.227, blue: 0.929),
+                bottomColor: Color(red: 0.357, green: 0.129, blue: 0.714)
+            ) {
+                HostingerVectorMark()
+                    .frame(width: size * 0.48, height: size * 0.54)
+            }
         }
-        .frame(width: size, height: size)
+    }
+}
+
+private struct GmailVectorMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: h * 0.22))
+                    p.addLine(to: CGPoint(x: 0, y: h))
+                    p.addLine(to: CGPoint(x: w * 0.24, y: h))
+                    p.addLine(to: CGPoint(x: w * 0.24, y: h * 0.44))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 0.259, green: 0.522, blue: 0.957))
+
+                Path { p in
+                    p.move(to: CGPoint(x: w, y: h * 0.22))
+                    p.addLine(to: CGPoint(x: w, y: h))
+                    p.addLine(to: CGPoint(x: w * 0.76, y: h))
+                    p.addLine(to: CGPoint(x: w * 0.76, y: h * 0.44))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 0.204, green: 0.659, blue: 0.325))
+
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.76, y: h * 0.44))
+                    p.addLine(to: CGPoint(x: w * 0.76, y: h * 0.08))
+                    p.addLine(to: CGPoint(x: w * 0.94, y: 0))
+                    p.addQuadCurve(to: CGPoint(x: w, y: h * 0.22), control: CGPoint(x: w, y: h * 0.04))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 0.984, green: 0.737, blue: 0.020))
+
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.24, y: h * 0.44))
+                    p.addLine(to: CGPoint(x: w * 0.24, y: h * 0.08))
+                    p.addLine(to: CGPoint(x: w * 0.06, y: 0))
+                    p.addQuadCurve(to: CGPoint(x: 0, y: h * 0.22), control: CGPoint(x: 0, y: h * 0.04))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 0.773, green: 0.133, blue: 0.122))
+
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.24, y: h * 0.08))
+                    p.addLine(to: CGPoint(x: w * 0.50, y: h * 0.34))
+                    p.addLine(to: CGPoint(x: w * 0.76, y: h * 0.08))
+                    p.addLine(to: CGPoint(x: w * 0.76, y: h * 0.44))
+                    p.addLine(to: CGPoint(x: w * 0.50, y: h * 0.70))
+                    p.addLine(to: CGPoint(x: w * 0.24, y: h * 0.44))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 0.918, green: 0.263, blue: 0.208))
+            }
+        }
+    }
+}
+
+private struct HostingerVectorMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let barW = w * 0.28
+            Path { p in
+                p.addRect(CGRect(x: 0, y: 0, width: barW, height: h))
+                p.addRect(CGRect(x: w - barW, y: 0, width: barW, height: h))
+                p.addRect(CGRect(x: 0, y: h * 0.39, width: w, height: h * 0.22))
+            }
+            .fill(.white)
+        }
     }
 }

@@ -58,7 +58,7 @@ struct NotesView: View {
 
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(OrganizaTheme.textSecondary)
                     TextField("Buscar notas...", text: $searchText)
                         .textFieldStyle(.plain)
@@ -68,12 +68,12 @@ struct NotesView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(OrganizaTheme.canvasBg)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(OrganizaTheme.canvasBg.opacity(0.75))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(OrganizaTheme.borderStrong.opacity(0.45), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(OrganizaTheme.border, lineWidth: 1)
                 )
                 .padding(12)
 
@@ -90,7 +90,7 @@ struct NotesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(spacing: 3) {
                             ForEach(filteredNotes) { note in
                                 let isSelected = selectedNoteId == note.id
                                 Button {
@@ -101,10 +101,10 @@ struct NotesView: View {
                                             if note.isPinned {
                                                 Image(systemName: "pin.fill")
                                                     .font(.system(size: 10))
-                                                    .foregroundStyle(Color(red: 0.984, green: 0.749, blue: 0.141))
+                                                    .foregroundStyle(Color(red: 1.0, green: 0.624, blue: 0.039))
                                             }
                                             Text(note.title.isEmpty ? "Sin título" : note.title)
-                                                .font(.system(size: 13, weight: .medium))
+                                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                                                 .foregroundStyle(OrganizaTheme.textPrimary)
                                                 .lineLimit(1)
                                         }
@@ -114,18 +114,18 @@ struct NotesView: View {
                                             .lineLimit(2)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
-                                    .background(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
-                                    .contentShape(Rectangle())
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(isSelected ? Color.white.opacity(0.11) : Color.clear)
+                                    )
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-
-                                Rectangle()
-                                    .fill(OrganizaTheme.border)
-                                    .frame(height: 1)
                             }
                         }
+                        .padding(8)
                     }
                 }
             }

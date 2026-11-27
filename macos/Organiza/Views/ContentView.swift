@@ -3,11 +3,17 @@ import AppKit
 
 private struct WindowAccessor: NSViewRepresentable {
     let onResolve: (NSWindow) -> Void
+    let onFullScreenChange: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onFullScreenChange: onFullScreenChange)
+    }
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         DispatchQueue.main.async {
             if let window = view.window {
+                configureWindow(window, coordinator: context.coordinator)
                 onResolve(window)
             }
         }
@@ -17,8 +23,63 @@ private struct WindowAccessor: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         DispatchQueue.main.async {
             if let window = nsView.window {
+                configureWindow(window, coordinator: context.coordinator)
                 onResolve(window)
             }
+        }
+    }
+
+    private func configureWindow(_ window: NSWindow, coordinator: Coordinator) {
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.styleMask.insert(.fullSizeContentView)
+        window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
+        window.isMovableByWindowBackground = false
+        coordinator.attach(to: window)
+    }
+
+    final class Coordinator {
+        private weak var observedWindow: NSWindow?
+        private var observers: [NSObjectProtocol] = []
+        let onFullScreenChange: (Bool) -> Void
+
+        init(onFullScreenChange: @escaping (Bool) -> Void) {
+            self.onFullScreenChange = onFullScreenChange
+        }
+
+        deinit {
+            for observer in observers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+
+        func attach(to window: NSWindow) {
+            guard observedWindow !== window else { return }
+            for observer in observers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            observers.removeAll()
+            observedWindow = window
+            let initialFullScreen = window.styleMask.contains(.fullScreen)
+            DispatchQueue.main.async { [onFullScreenChange] in
+                onFullScreenChange(initialFullScreen)
+            }
+
+            let enterObs = NotificationCenter.default.addObserver(
+                forName: NSWindow.didEnterFullScreenNotification,
+                object: window,
+                queue: .main
+            ) { [onFullScreenChange] _ in
+                onFullScreenChange(true)
+            }
+            let exitObs = NotificationCenter.default.addObserver(
+                forName: NSWindow.didExitFullScreenNotification,
+                object: window,
+                queue: .main
+            ) { [onFullScreenChange] _ in
+                onFullScreenChange(false)
+            }
+            observers = [enterObs, exitObs]
         }
     }
 }
@@ -27,6 +88,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: WorkspaceStore
     let role: WindowRole
     @State private var showingSettingsSheet = false
+    @State private var isFullScreen = false
 
     private let webTabs: [SidebarTab] = [.odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
 
@@ -44,7 +106,11 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBarView(role: role, showingSettingsSheet: $showingSettingsSheet)
+            TopBarView(
+                role: role,
+                isFullScreen: isFullScreen,
+                showingSettingsSheet: $showingSettingsSheet
+            )
 
             ZStack(alignment: .top) {
                 ZStack {
@@ -73,24 +139,6 @@ struct ContentView: View {
                                 }
                             } else {
                                 MailWorkspaceView()
-                            }
-                        case .browser:
-                            if store.isSecondMonitorOpen && otherTab == .browser && role == .secondary {
-                                ContentUnavailableView(
-                                    "Abierto en la otra ventana",
-                                    systemImage: "rectangle.split.2x1",
-                                    description: Text("El Navegador se está mostrando en la otra ventana.")
-                                )
-                                .overlay(alignment: .bottom) {
-                                    Button("Traer a esta ventana") {
-                                        store.selectTab(.browser, for: role)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(OrganizaTheme.primaryBlue)
-                                    .padding(.bottom, 40)
-                                }
-                            } else {
-                                BrowserWorkspaceView(browserManager: store.browserManager)
                             }
                         default:
                             EmptyView()
@@ -143,7 +191,6 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(OrganizaTheme.canvasBg)
 
-                // Dropdown YouTube Music panel anchored beneath the active window's top bar
                 if isYouTubeDropdownVisibleHere {
                     YouTubeMusicBrowserPanel()
                         .frame(width: 430, height: 520)
@@ -153,11 +200,17 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(OrganizaTheme.canvasBg)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(OrganizaTheme.canvasBg)
         .background(
-            WindowAccessor { window in
-                store.registerWindow(window, role: role)
-            }
+            WindowAccessor(
+                onResolve: { window in
+                    store.registerWindow(window, role: role)
+                },
+                onFullScreenChange: { full in
+                    isFullScreen = full
+                }
+            )
         )
         .sheet(isPresented: $showingSettingsSheet) {
             SettingsSheet()

@@ -27,7 +27,6 @@ final class WorkspaceStore: ObservableObject {
 
     let firebaseSync = FirebaseSyncService()
     let notificationManager = NotificationManager()
-    let browserManager = BrowserManager()
 
     // Deterministic UUIDs per web slot so WKWebsiteDataStore persists sessions independently across launches
     let webSessionUUIDs: [SidebarTab: UUID] = [
@@ -109,7 +108,7 @@ final class WorkspaceStore: ObservableObject {
         case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
-        case .tasks, .notes, .maintenance, .mail, .browser: return ""
+        case .tasks, .notes, .maintenance, .mail: return ""
         }
     }
 
@@ -169,19 +168,15 @@ final class WorkspaceStore: ObservableObject {
                     self?.musicState = state
                 }
             }
-            controller.onOpenExternalURL = { [weak self] url in
-                self?.openURLInInternalBrowser(url)
+            controller.onOpenExternalURL = { url in
+                NSWorkspace.shared.open(url)
             }
-            controller.onOpenFileInBrowser = { [weak self] fileURL in
-                self?.openURLInInternalBrowser(fileURL)
-            }
-            controller.onDownloadRecorded = { [weak self] item in
+            controller.onDownloadRecorded = { [weak self] filename in
                 guard let self else { return }
-                self.browserManager.downloads.insert(item, at: 0)
                 self.notificationManager.sendNativeNotification(
                     tab: tab,
                     title: "Descarga completada",
-                    body: item.filename
+                    body: filename
                 )
             }
             webControllers[tab] = controller
@@ -205,25 +200,21 @@ final class WorkspaceStore: ObservableObject {
                 let finalTitle = title.isEmpty ? account.title : "\(account.title) · \(title)"
                 self.notificationManager.sendNativeNotification(tab: .mail, title: finalTitle, body: body)
             }
-            controller.onOpenExternalURL = { [weak self] url in
-                self?.openURLInInternalBrowser(url)
+            controller.onOpenExternalURL = { url in
+                NSWorkspace.shared.open(url)
             }
-            controller.onOpenFileInBrowser = { [weak self] fileURL in
-                self?.openURLInInternalBrowser(fileURL)
-            }
-            controller.onDownloadRecorded = { [weak self] item in
+            controller.onDownloadRecorded = { [weak self] filename in
                 guard let self else { return }
-                self.browserManager.downloads.insert(item, at: 0)
                 self.notificationManager.sendNativeNotification(
                     tab: .mail,
                     title: "Descarga completada",
-                    body: item.filename
+                    body: filename
                 )
             }
             mailControllers[account] = controller
         }
 
-        // Stagger background communication tabs gently so WebKit doesn't choke on 11 simultaneous SPA launches
+        // Stagger background communication tabs gently so WebKit doesn't choke on simultaneous SPA launches
         let backgroundPreloadTabs: [SidebarTab] = [.whatsapp1, .teams, .whatsapp2, .whatsapp3]
         Task { @MainActor [weak self] in
             for (idx, tab) in backgroundPreloadTabs.enumerated() {
@@ -232,17 +223,6 @@ final class WorkspaceStore: ObservableObject {
                 guard let self else { return }
                 self.webControllers[tab]?.ensureLoaded()
             }
-        }
-    }
-
-    func openURLInInternalBrowser(_ url: URL) {
-        browserManager.openNewTab(urlString: url.absoluteString, switchTo: true)
-        if isSecondMonitorOpen && secondaryWindow?.isKeyWindow == true {
-            selectSecondaryTab(.browser)
-        } else if !isPrimaryOpen && isSecondaryOpen {
-            selectSecondaryTab(.browser)
-        } else {
-            selectMainTab(.browser)
         }
     }
 
@@ -388,8 +368,6 @@ final class WorkspaceStore: ObservableObject {
     private func ensureTabLoaded(_ tab: SidebarTab) {
         if tab == .mail {
             mailControllers[selectedMailAccount]?.ensureLoaded()
-        } else if tab == .browser {
-            browserManager.activeTab?.ensureLoaded()
         } else {
             webControllers[tab]?.ensureLoaded()
         }

@@ -12,7 +12,29 @@ struct OrganizaApp: App {
                 .frame(minWidth: 1080, minHeight: 680)
         }
         .defaultSize(width: 1360, height: 860)
-        .windowStyle(.titleBar)
+        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandMenu("Espacios") {
+                ForEach(Array(SidebarTab.mainBarTabs.enumerated()), id: \.element.id) { index, tab in
+                    if index < 9, let key = "\(index + 1)".first {
+                        Button(store.label(for: tab)) {
+                            store.selectMainTab(tab)
+                        }
+                        .keyboardShortcut(KeyEquivalent(key), modifiers: .command)
+                    }
+                }
+                Divider()
+                Button("Recargar pestaña actual") {
+                    let active = store.selectedTab
+                    if active == .mail {
+                        store.mailController(for: store.selectedMailAccount)?.reload()
+                    } else if active.isWebTab {
+                        store.controller(for: active)?.reload()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+            }
+        }
 
         WindowGroup("Organiza", id: "secondary") {
             SecondaryWindowView()
@@ -21,6 +43,6 @@ struct OrganizaApp: App {
                 .frame(minWidth: 1080, minHeight: 680)
         }
         .defaultSize(width: 1360, height: 860)
-        .windowStyle(.titleBar)
+        .windowStyle(.hiddenTitleBar)
     }
 }

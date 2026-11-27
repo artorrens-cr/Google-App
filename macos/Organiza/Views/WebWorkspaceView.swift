@@ -42,8 +42,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onMusicStateChange: ((YouTubeMusicState) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
-    var onDownloadRecorded: ((BrowserDownloadItem) -> Void)?
-    var onOpenFileInBrowser: ((URL) -> Void)?
+    var onDownloadRecorded: ((String) -> Void)?
 
     private(set) var initialURLString: String
     private(set) var hasStartedInitialLoad = false
@@ -530,14 +529,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     private func recordCompletedDownload(url: URL) {
-        let item = BrowserDownloadItem(
-            filename: url.lastPathComponent,
-            destinationURL: url,
-            fractionCompleted: 1.0,
-            isCompleted: true,
-            errorMessage: nil
-        )
-        onDownloadRecorded?(item)
+        onDownloadRecorded?(url.lastPathComponent)
         showDownloadToast(
             WebDownloadToast(
                 filename: url.lastPathComponent,
@@ -919,7 +911,7 @@ struct WebPopupSheetView: View {
                         onOpenInBrowser(url)
                         onClose()
                     } label: {
-                        Text("Abrir en Navegador")
+                        Text("Abrir en navegador externo")
                             .font(.system(size: 11.5, weight: .medium))
                     }
                     .buttonStyle(.bordered)
@@ -1047,7 +1039,7 @@ struct WebWorkspaceContainer: View {
                             if let url = URL(string: controller.currentURLString),
                                let scheme = url.scheme?.lowercased(),
                                scheme == "http" || scheme == "https" {
-                                Button("Abrir en Navegador") {
+                                Button("Abrir en navegador externo") {
                                     controller.onOpenExternalURL?(url)
                                 }
                                 .buttonStyle(.bordered)
@@ -1084,12 +1076,7 @@ struct WebWorkspaceContainer: View {
                             NSWorkspace.shared.open(toast.destinationURL)
                         }
                         .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-
-                        Button("Ver aquí") {
-                            controller.onOpenFileInBrowser?(toast.destinationURL)
-                        }
-                        .buttonStyle(.bordered)
+                        .tint(OrganizaTheme.primaryBlue)
                         .controlSize(.small)
 
                         Button("Finder") {
@@ -1113,15 +1100,12 @@ struct WebWorkspaceContainer: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(OrganizaTheme.surfaceBg.opacity(0.96))
-                        .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
-                )
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(OrganizaTheme.borderStrong, lineWidth: 1)
                 )
+                .shadow(color: Color.black.opacity(0.45), radius: 16, y: 6)
                 .padding(16)
             }
         }

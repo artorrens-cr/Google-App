@@ -101,12 +101,12 @@ struct YouTubeMusicTopBarPlayer: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(OrganizaTheme.canvasBg.opacity(0.8))
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(OrganizaTheme.canvasBg.opacity(0.65))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(isDropdownOpenHere ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(isDropdownOpenHere ? OrganizaTheme.pinkAccent.opacity(0.6) : OrganizaTheme.border, lineWidth: 1)
         )
     }
 
@@ -199,12 +199,12 @@ struct YouTubeMusicBrowserPanel: View {
                     }
             }
         }
-        .background(OrganizaTheme.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(OrganizaTheme.borderStrong.opacity(0.5), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(OrganizaTheme.borderStrong, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.55), radius: 24, x: 0, y: 10)
+        .shadow(color: .black.opacity(0.45), radius: 24, x: 0, y: 10)
     }
 }

@@ -49,11 +49,11 @@ struct MaintenanceView: View {
                     }
                     .padding(3)
                     .background(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
@@ -69,11 +69,11 @@ struct MaintenanceView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(
-                            RoundedRectangle(cornerRadius: 7)
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(OrganizaTheme.primaryBlue)
                         )
                         .foregroundStyle(.white)
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -95,11 +95,11 @@ struct MaintenanceView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 7)
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(OrganizaTheme.primaryBlue)
                                 )
                                 .foregroundStyle(.white)
-                                .contentShape(RoundedRectangle(cornerRadius: 7))
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 8)
@@ -107,11 +107,11 @@ struct MaintenanceView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
                 } else {
@@ -222,11 +222,11 @@ struct MaintenanceView: View {
                         }
                     }
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(OrganizaTheme.surfaceBg)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
                 }

@@ -50,7 +50,7 @@ struct MailWorkspaceView: View {
                             } label: {
                                 if sidebarExpanded {
                                     HStack(spacing: 10) {
-                                        MailAccountBrandIcon(account: account, size: 20)
+                                        MailAccountBrandIcon(account: account, size: 22)
 
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(account.title)
@@ -68,50 +68,52 @@ struct MailWorkspaceView: View {
 
                                         if unread > 0 {
                                             Text(unread > 99 ? "99+" : "\(unread)")
-                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                                .monospacedDigit()
                                                 .foregroundStyle(.white)
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 1.5)
-                                                .background(Capsule().fill(Color.red))
+                                                .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
                                                 .allowsHitTesting(false)
                                         }
                                     }
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 7)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 7)
-                                            .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(isSelected ? Color.white.opacity(0.12) : Color.clear)
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 7)
-                                            .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
                                     )
-                                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     ZStack(alignment: .topTrailing) {
-                                        MailAccountBrandIcon(account: account, size: 20)
-                                            .frame(width: 38, height: 34)
+                                        MailAccountBrandIcon(account: account, size: 22)
+                                            .frame(width: 38, height: 36)
                                             .background(
-                                                RoundedRectangle(cornerRadius: 7)
-                                                    .fill(isSelected ? OrganizaTheme.elevatedBg : Color.clear)
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .fill(isSelected ? Color.white.opacity(0.12) : Color.clear)
                                             )
                                             .overlay(
-                                                RoundedRectangle(cornerRadius: 7)
-                                                    .stroke(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .strokeBorder(isSelected ? OrganizaTheme.borderStrong : Color.clear, lineWidth: 1)
                                             )
 
                                         if unread > 0 {
                                             Text(unread > 99 ? "99+" : "\(unread)")
-                                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                                .monospacedDigit()
                                                 .foregroundStyle(.white)
                                                 .padding(.horizontal, 4)
                                                 .padding(.vertical, 1)
-                                                .background(Capsule().fill(Color.red))
+                                                .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
                                                 .offset(x: 4, y: -4)
                                                 .allowsHitTesting(false)
                                         }
                                     }
-                                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
                             }
                             .buttonStyle(.plain)
@@ -175,7 +177,7 @@ struct MailWorkspaceView: View {
                     }
                 }
             }
-            .frame(width: sidebarExpanded ? 212 : 54)
+            .frame(width: sidebarExpanded ? 216 : 56)
             .background(OrganizaTheme.surfaceBg)
             .overlay(alignment: .trailing) {
                 Rectangle()
