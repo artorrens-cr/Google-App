@@ -233,33 +233,35 @@ export function SafariBrowserPreview() {
 
         {/* Center: Compact inline tabs + active URL bar OR Separate centered URL bar */}
         {tabLayout === 'compact' && tabs.length > 1 ? (
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
-            {tabs.map((tab) => {
-              if (tab.id === activeTab.id) {
-                return <div key={tab.id} className="contents">{renderSmartAddressForm(true)}</div>;
-              }
-              return (
-                <div
-                  key={tab.id}
-                  onClick={() => setActiveTabId(tab.id)}
-                  className="group flex h-7 min-w-[105px] max-w-[170px] flex-1 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[11.5px] text-[#98989f] hover:bg-white/[0.07]"
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCloseTab(tab.id);
-                    }}
-                    aria-label="Cerrar pestaña"
-                    className="hidden h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-white/[0.14] hover:text-white group-hover:flex"
+          <div className="flex min-w-0 flex-1 items-center overflow-x-auto px-1">
+            <div className="mx-auto flex items-center gap-1">
+              {tabs.map((tab) => {
+                if (tab.id === activeTab.id) {
+                  return <div key={tab.id} className="contents">{renderSmartAddressForm(true)}</div>;
+                }
+                return (
+                  <div
+                    key={tab.id}
+                    onClick={() => setActiveTabId(tab.id)}
+                    className="group flex h-7 w-[140px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[11.5px] text-[#98989f] hover:bg-white/[0.07]"
                   >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                  <Globe className="h-3 w-3 shrink-0 text-[#98989f] group-hover:hidden" />
-                  <span className="truncate">{tab.title}</span>
-                </div>
-              );
-            })}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleCloseTab(tab.id);
+                      }}
+                      aria-label="Cerrar pestaña"
+                      className="hidden h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-white/[0.14] hover:text-white group-hover:flex"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                    <Globe className="h-3 w-3 shrink-0 text-[#98989f] group-hover:hidden" />
+                    <span className="truncate">{tab.title}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 justify-center">{renderSmartAddressForm(false)}</div>
@@ -403,60 +405,64 @@ export function SafariBrowserPreview() {
 
       {/* Optional Favorites Bar */}
       {showFavoritesBar && bookmarks.length > 0 && (
-        <div className="flex h-[26px] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.08] bg-[#1b1d21] px-3">
-          {bookmarks.map((bm) => (
-            <button
-              key={bm.id}
-              type="button"
-              onClick={() => navigateTab(bm.url)}
-              className="flex shrink-0 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.09]"
-            >
-              <span
-                className="flex h-3 w-3 items-center justify-center rounded-[3px] text-[8px] font-bold text-white"
-                style={{backgroundColor: bm.color}}
+        <div className="flex h-[26px] shrink-0 items-center overflow-x-auto border-b border-white/[0.08] bg-[#1b1d21] px-3">
+          <div className="mx-auto flex items-center gap-1.5">
+            {bookmarks.map((bm) => (
+              <button
+                key={bm.id}
+                type="button"
+                onClick={() => navigateTab(bm.url)}
+                className="flex shrink-0 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.09]"
               >
-                {bm.title.slice(0, 1).toUpperCase()}
-              </span>
-              <span>{bm.title}</span>
-            </button>
-          ))}
+                <span
+                  className="flex h-3 w-3 items-center justify-center rounded-[3px] text-[8px] font-bold text-white"
+                  style={{backgroundColor: bm.color}}
+                >
+                  {bm.title.slice(0, 1).toUpperCase()}
+                </span>
+                <span>{bm.title}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Conditional Tab Strip (shown in Separate mode) */}
       {showSeparateStrip && (
-        <div className="flex h-[30px] shrink-0 items-center gap-1 border-b border-white/[0.08] bg-[#181a1e] px-2 overflow-x-auto">
-          {tabs.map((tab) => {
-            const selected = tab.id === activeTab.id;
-            return (
-              <div
-                key={tab.id}
-                onClick={() => setActiveTabId(tab.id)}
-                className={`group flex h-6 min-w-[140px] max-w-[210px] flex-1 cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-[11.5px] ${
-                  selected
-                    ? 'border border-white/[0.12] bg-[#2a2d33] text-[#f5f5f7]'
-                    : 'text-[#98989f] hover:bg-white/[0.05]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCloseTab(tab.id);
-                  }}
-                  className="opacity-0 group-hover:opacity-100 hover:text-white"
-                  aria-label="Cerrar pestaña"
+        <div className="flex h-[30px] shrink-0 items-center overflow-x-auto border-b border-white/[0.08] bg-[#181a1e] px-2">
+          <div className="mx-auto flex items-center gap-1">
+            {tabs.map((tab) => {
+              const selected = tab.id === activeTab.id;
+              return (
+                <div
+                  key={tab.id}
+                  onClick={() => setActiveTabId(tab.id)}
+                  className={`group flex h-6 w-[170px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-[11.5px] ${
+                    selected
+                      ? 'border border-white/[0.12] bg-[#2a2d33] text-[#f5f5f7]'
+                      : 'text-[#98989f] hover:bg-white/[0.05]'
+                  }`}
                 >
-                  <X className="h-3 w-3" />
-                </button>
-                <span className="flex items-center gap-1.5 truncate">
-                  <Globe className="h-3 w-3 shrink-0 text-[#98989f]" />
-                  <span className="truncate">{tab.title}</span>
-                </span>
-                <span className="w-3" />
-              </div>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCloseTab(tab.id);
+                    }}
+                    className="opacity-0 group-hover:opacity-100 hover:text-white"
+                    aria-label="Cerrar pestaña"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Globe className="h-3 w-3 shrink-0 text-[#98989f]" />
+                    <span className="truncate">{tab.title}</span>
+                  </span>
+                  <span className="w-3" />
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -155,44 +155,48 @@ private struct SafariToolbarView: View {
 
             // Center: Compact inline tabs + active URL bar OR Separate centered URL bar
             if browser.tabLayout == .compact && browser.tabs.count > 1 {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(browser.tabs) { tab in
-                                if tab.id == browser.activeTabID {
-                                    SafariSmartAddressBar(
-                                        browser: browser,
-                                        tab: tab,
-                                        isCompactMode: true,
-                                        canClose: true,
-                                        onClose: { browser.closeTab(tab.id) }
-                                    )
-                                    .frame(minWidth: 270, idealWidth: 420, maxWidth: 500)
-                                    .id(tab.id)
-                                } else {
-                                    SafariCompactInactiveTab(
-                                        tab: tab,
-                                        onSelect: { browser.selectTab(tab.id) },
-                                        onClose: { browser.closeTab(tab.id) }
-                                    )
-                                    .id(tab.id)
+                GeometryReader { geo in
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                ForEach(browser.tabs) { tab in
+                                    if tab.id == browser.activeTabID {
+                                        SafariSmartAddressBar(
+                                            browser: browser,
+                                            tab: tab,
+                                            isCompactMode: true,
+                                            canClose: true,
+                                            onClose: { browser.closeTab(tab.id) }
+                                        )
+                                        .frame(minWidth: 260, idealWidth: 380, maxWidth: 460)
+                                        .id(tab.id)
+                                    } else {
+                                        SafariCompactInactiveTab(
+                                            tab: tab,
+                                            onSelect: { browser.selectTab(tab.id) },
+                                            onClose: { browser.closeTab(tab.id) }
+                                        )
+                                        .id(tab.id)
+                                    }
                                 }
                             }
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: geo.size.width, alignment: .center)
                         }
-                        .padding(.horizontal, 2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .onChange(of: browser.activeTabID) { _, id in
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            proxy.scrollTo(id, anchor: .center)
+                        .onChange(of: browser.activeTabID) { _, id in
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                proxy.scrollTo(id, anchor: .center)
+                            }
                         }
-                    }
-                    .onChange(of: browser.tabs.count) { _, _ in
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            proxy.scrollTo(browser.activeTabID, anchor: .center)
+                        .onChange(of: browser.tabs.count) { _, _ in
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                proxy.scrollTo(browser.activeTabID, anchor: .center)
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
             } else {
                 Spacer(minLength: 8)
 
@@ -674,19 +678,23 @@ private struct SafariTabStripView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 1) {
-                    ForEach(browser.tabs) { tab in
-                        SafariTabStripItem(
-                            tab: tab,
-                            isSelected: tab.id == browser.activeTabID,
-                            onSelect: { browser.selectTab(tab.id) },
-                            onClose: { browser.closeTab(tab.id) }
-                        )
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        ForEach(browser.tabs) { tab in
+                            SafariTabStripItem(
+                                tab: tab,
+                                isSelected: tab.id == browser.activeTabID,
+                                onSelect: { browser.selectTab(tab.id) },
+                                onClose: { browser.closeTab(tab.id) }
+                            )
+                        }
                     }
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: geo.size.width, alignment: .center)
                 }
-                .padding(.horizontal, 6)
             }
+            .frame(height: 30)
 
             Button {
                 browser.createTab(initialURL: "", select: true)
@@ -792,46 +800,49 @@ private struct SafariFavoritesBarView: View {
     @ObservedObject var browser: SafariBrowserStore
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(browser.bookmarks) { bm in
-                    Button {
-                        browser.navigateActiveTab(to: bm.urlString)
-                    } label: {
-                        HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(bm.tintColor)
-                                .frame(width: 13, height: 13)
-                                .overlay(
-                                    Text(bm.monogram)
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundStyle(.white)
-                                )
-                            Text(bm.title)
-                                .font(.system(size: 11))
-                                .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.88))
-                                .lineLimit(1)
+        GeometryReader { geo in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(browser.bookmarks) { bm in
+                        Button {
+                            browser.navigateActiveTab(to: bm.urlString)
+                        } label: {
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(bm.tintColor)
+                                    .frame(width: 13, height: 13)
+                                    .overlay(
+                                        Text(bm.monogram)
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundStyle(.white)
+                                    )
+                                Text(bm.title)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.88))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(Color.white.opacity(0.04))
+                            )
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(Color.white.opacity(0.04))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Abrir en nueva pestaña") {
-                            browser.createTab(initialURL: bm.urlString, select: true)
-                        }
-                        Divider()
-                        Button("Eliminar marcador", role: .destructive) {
-                            browser.removeBookmark(bm.id)
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Abrir en nueva pestaña") {
+                                browser.createTab(initialURL: bm.urlString, select: true)
+                            }
+                            Divider()
+                            Button("Eliminar marcador", role: .destructive) {
+                                browser.removeBookmark(bm.id)
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, 12)
+                .frame(minWidth: geo.size.width, alignment: .center)
             }
-            .padding(.horizontal, 12)
         }
         .frame(height: 26)
         .background(OrganizaTheme.surfaceBg.opacity(0.92))
