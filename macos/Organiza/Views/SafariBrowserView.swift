@@ -4,6 +4,7 @@ import AppKit
 
 struct SafariBrowserView: View {
     @ObservedObject var browser: SafariBrowserStore
+    var refreshNonce: Int = 0
     @State private var showingDownloadsPopover = false
     @State private var showingSettingsPopover = false
     @State private var showingPasswordsSheet = false
@@ -47,7 +48,8 @@ struct SafariBrowserView: View {
                                         SafariTabWebLayer(
                                             tab: tab,
                                             isActive: tab.id == browser.activeTabID,
-                                            isOverviewOpen: browser.showTabOverview
+                                            isOverviewOpen: browser.showTabOverview,
+                                            refreshNonce: refreshNonce
                                         )
                                     }
 
@@ -1232,12 +1234,14 @@ private struct SafariTabWebLayer: View {
     @ObservedObject var tab: SafariTabState
     let isActive: Bool
     let isOverviewOpen: Bool
+    var refreshNonce: Int = 0
 
     var body: some View {
         let shouldShowWeb = isActive && !tab.isStartPage && !isOverviewOpen
         IsolatedWKWebViewRepresentable(
             webView: tab.controller.webView,
-            isVisible: shouldShowWeb
+            isVisible: shouldShowWeb,
+            refreshNonce: refreshNonce
         )
         .opacity(shouldShowWeb ? 1 : 0)
         .allowsHitTesting(shouldShowWeb)

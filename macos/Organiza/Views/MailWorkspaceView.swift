@@ -299,6 +299,7 @@ struct MailWorkspaceView: View {
                             sessionUUID: account.sessionUUID,
                             isConfigurableURL: account == .hostinger,
                             isActive: isSelected,
+                            refreshNonce: store.webHostRefreshNonce,
                             onUpdateConfiguredURL: { newURL in
                                 if account == .hostinger {
                                     store.updateHostingerMailURL(newURL)

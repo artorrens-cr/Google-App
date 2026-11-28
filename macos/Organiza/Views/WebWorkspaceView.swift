@@ -1022,18 +1022,72 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 }
 
+final class WebViewHostContainerView: NSView {
+    weak var hostedWebView: WKWebView?
+    var shouldShowWebView: Bool = true
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func attach(_ webView: WKWebView, isVisible: Bool) {
+        hostedWebView = webView
+        shouldShowWebView = isVisible
+
+        if webView.superview !== self {
+            webView.removeFromSuperview()
+            webView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(webView)
+            NSLayoutConstraint.activate([
+                webView.leadingAnchor.constraint(equalTo: leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: trailingAnchor),
+                webView.topAnchor.constraint(equalTo: topAnchor),
+                webView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            ])
+        }
+
+        if webView.isHidden == isVisible {
+            webView.isHidden = !isVisible
+        }
+
+        if isVisible && window != nil {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, let webView = hostedWebView {
+            attach(webView, isVisible: shouldShowWebView)
+        }
+    }
+}
+
 struct IsolatedWKWebViewRepresentable: NSViewRepresentable {
     let webView: WKWebView
     var isVisible: Bool = true
+    var refreshNonce: Int = 0
 
-    func makeNSView(context: Context) -> WKWebView {
-        webView.isHidden = !isVisible
-        return webView
+    func makeNSView(context: Context) -> WebViewHostContainerView {
+        let container = WebViewHostContainerView()
+        container.attach(webView, isVisible: isVisible)
+        return container
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {
-        if nsView.isHidden == isVisible {
-            nsView.isHidden = !isVisible
+    func updateNSView(_ nsView: WebViewHostContainerView, context: Context) {
+        _ = refreshNonce
+        nsView.attach(webView, isVisible: isVisible)
+    }
+
+    static func dismantleNSView(_ nsView: WebViewHostContainerView, coordinator: ()) {
+        if let webView = nsView.hostedWebView, webView.superview === nsView {
+            webView.removeFromSuperview()
         }
     }
 }
@@ -1118,6 +1172,7 @@ struct WebWorkspaceContainer: View {
     let sessionUUID: UUID
     let isConfigurableURL: Bool
     let isActive: Bool
+    let refreshNonce: Int
     let onUpdateConfiguredURL: (String) -> Void
 
     init(
@@ -1127,6 +1182,7 @@ struct WebWorkspaceContainer: View {
         sessionUUID: UUID,
         isConfigurableURL: Bool,
         isActive: Bool = true,
+        refreshNonce: Int = 0,
         onUpdateConfiguredURL: @escaping (String) -> Void
     ) {
         self.controller = controller
@@ -1135,13 +1191,18 @@ struct WebWorkspaceContainer: View {
         self.sessionUUID = sessionUUID
         self.isConfigurableURL = isConfigurableURL
         self.isActive = isActive
+        self.refreshNonce = refreshNonce
         self.onUpdateConfiguredURL = onUpdateConfiguredURL
     }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             ZStack(alignment: .top) {
-                IsolatedWKWebViewRepresentable(webView: controller.webView, isVisible: isActive)
+                IsolatedWKWebViewRepresentable(
+                    webView: controller.webView,
+                    isVisible: isActive,
+                    refreshNonce: refreshNonce
+                )
                     .onAppear {
                         if isActive {
                             controller.ensureLoaded()

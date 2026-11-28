@@ -184,10 +184,14 @@ struct YouTubeMusicBrowserPanel: View {
                 .frame(height: 1)
 
             if let controller = store.controller(for: .youtubeMusic) {
-                IsolatedWKWebViewRepresentable(webView: controller.webView, isVisible: true)
-                    .onAppear {
-                        controller.ensureLoaded()
-                    }
+                IsolatedWKWebViewRepresentable(
+                    webView: controller.webView,
+                    isVisible: true,
+                    refreshNonce: store.webHostRefreshNonce
+                )
+                .onAppear {
+                    controller.ensureLoaded()
+                }
             }
         }
         .background(.regularMaterial)

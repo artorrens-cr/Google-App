@@ -8,6 +8,7 @@ final class WorkspaceStore: ObservableObject {
     @Published var selectedTab: SidebarTab = .tasks
     @Published var secondaryTab: SidebarTab = .teams
     @Published var isSecondMonitorOpen = false
+    @Published var webHostRefreshNonce: Int = 0
     @Published var showYouTubeMusicBrowser = false
     @Published var youtubeMusicDropdownRole: WindowRole? = nil
     @Published var musicState = YouTubeMusicState()
@@ -59,6 +60,7 @@ final class WorkspaceStore: ObservableObject {
     private var pendingPositionRole: WindowRole?
     private weak var pendingSourceWindow: NSWindow?
     private var windowCloseObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
+    private var closingWindowIDs: Set<ObjectIdentifier> = []
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -406,6 +408,9 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func registerWindow(_ window: NSWindow, role: WindowRole) {
+        let key = ObjectIdentifier(window)
+        guard !closingWindowIDs.contains(key) else { return }
+
         switch role {
         case .primary:
             primaryWindow = window
@@ -416,7 +421,6 @@ final class WorkspaceStore: ObservableObject {
         }
         isSecondMonitorOpen = isPrimaryOpen && isSecondaryOpen
 
-        let key = ObjectIdentifier(window)
         if windowCloseObservers[key] == nil {
             windowCloseObservers[key] = NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification,
@@ -425,7 +429,11 @@ final class WorkspaceStore: ObservableObject {
             ) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
+                    self.closingWindowIDs.insert(key)
                     self.windowCloseObservers.removeValue(forKey: key)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        self?.closingWindowIDs.remove(key)
+                    }
                     switch role {
                     case .primary:
                         self.primaryWindow = nil
@@ -439,6 +447,7 @@ final class WorkspaceStore: ObservableObject {
                         self.showYouTubeMusicBrowser = false
                         self.youtubeMusicDropdownRole = nil
                     }
+                    self.scheduleWebHostRefresh()
                 }
             }
         }
@@ -448,6 +457,7 @@ final class WorkspaceStore: ObservableObject {
             let sourceWin = pendingSourceWindow
             pendingSourceWindow = nil
             positionWindow(window, oppositeTo: sourceWin)
+            scheduleWebHostRefresh()
         }
     }
 
@@ -457,10 +467,15 @@ final class WorkspaceStore: ObservableObject {
         if isSecondMonitorOpen {
             // Close the OTHER window, keeping the window where the user clicked open
             let windowToClose = (otherRole == .primary) ? primaryWindow : secondaryWindow
+            if let windowToClose {
+                closingWindowIDs.insert(ObjectIdentifier(windowToClose))
+            }
             windowToClose?.close()
+            scheduleWebHostRefresh()
             return
         }
 
+        closingWindowIDs.removeAll()
         let sourceWindow = (role == .primary ? primaryWindow : secondaryWindow) ?? NSApp.keyWindow
 
         // Ensure the newly opened window does not collide on the same hosted WebView tab
@@ -484,8 +499,12 @@ final class WorkspaceStore: ObservableObject {
             let previous = selectedTab
             selectedTab = tab
             secondaryTab = (previous != tab) ? previous : (tab == .teams ? .whatsapp1 : .teams)
+            scheduleWebHostRefresh()
         } else {
             selectedTab = tab
+            if isSecondMonitorOpen {
+                scheduleWebHostRefresh()
+            }
         }
         ensureTabLoaded(tab)
     }
@@ -494,11 +513,22 @@ final class WorkspaceStore: ObservableObject {
         if isSecondMonitorOpen && tab.usesHostedWebViews && selectedTab == tab {
             let previous = secondaryTab
             secondaryTab = tab
-            selectedTab = (previous != tab) ? previous : .tasks
+            selectedTab = (previous != tab) ? previous : (tab == .tasks ? .notes : .tasks)
+            scheduleWebHostRefresh()
         } else {
             secondaryTab = tab
+            if isSecondMonitorOpen {
+                scheduleWebHostRefresh()
+            }
         }
         ensureTabLoaded(tab)
+    }
+
+    private func scheduleWebHostRefresh() {
+        webHostRefreshNonce &+= 1
+        DispatchQueue.main.async { [weak self] in
+            self?.webHostRefreshNonce &+= 1
+        }
     }
 
     private func ensureTabLoaded(_ tab: SidebarTab) {

@@ -6,7 +6,7 @@ private struct WindowAccessor: NSViewRepresentable {
     let onFullScreenChange: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onFullScreenChange: onFullScreenChange)
+        Coordinator(onResolve: onResolve, onFullScreenChange: onFullScreenChange)
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -14,7 +14,6 @@ private struct WindowAccessor: NSViewRepresentable {
         DispatchQueue.main.async {
             if let window = view.window {
                 configureWindow(window, coordinator: context.coordinator)
-                onResolve(window)
             }
         }
         return view
@@ -24,7 +23,6 @@ private struct WindowAccessor: NSViewRepresentable {
         DispatchQueue.main.async {
             if let window = nsView.window {
                 configureWindow(window, coordinator: context.coordinator)
-                onResolve(window)
             }
         }
     }
@@ -41,9 +39,11 @@ private struct WindowAccessor: NSViewRepresentable {
     final class Coordinator {
         private weak var observedWindow: NSWindow?
         private var observers: [NSObjectProtocol] = []
+        let onResolve: (NSWindow) -> Void
         let onFullScreenChange: (Bool) -> Void
 
-        init(onFullScreenChange: @escaping (Bool) -> Void) {
+        init(onResolve: @escaping (NSWindow) -> Void, onFullScreenChange: @escaping (Bool) -> Void) {
+            self.onResolve = onResolve
             self.onFullScreenChange = onFullScreenChange
         }
 
@@ -61,7 +61,8 @@ private struct WindowAccessor: NSViewRepresentable {
             observers.removeAll()
             observedWindow = window
             let initialFullScreen = window.styleMask.contains(.fullScreen)
-            DispatchQueue.main.async { [onFullScreenChange] in
+            DispatchQueue.main.async { [onResolve, onFullScreenChange] in
+                onResolve(window)
                 onFullScreenChange(initialFullScreen)
             }
 
@@ -123,7 +124,7 @@ struct ContentView: View {
                         case .maintenance:
                             MaintenanceView()
                         case .mail:
-                            if store.isSecondMonitorOpen && otherTab == .mail && role == .secondary {
+                            if store.isSecondMonitorOpen && otherTab == .mail {
                                 ContentUnavailableView(
                                     "Abierto en la otra ventana",
                                     systemImage: "rectangle.split.2x1",
@@ -161,11 +162,14 @@ struct ContentView: View {
                             .tint(OrganizaTheme.primaryBlue)
                             .padding(.bottom, 40)
                         }
-                    } else if !(store.isSecondMonitorOpen && otherTab == .browser) {
-                        SafariBrowserView(browser: store.safariBrowser)
-                            .opacity(currentTab == .browser ? 1 : 0)
-                            .allowsHitTesting(currentTab == .browser)
-                            .zIndex(currentTab == .browser ? 1 : 0)
+                    } else if !(store.isSecondMonitorOpen && otherTab == .browser) && (role == .primary || currentTab == .browser) {
+                        SafariBrowserView(
+                            browser: store.safariBrowser,
+                            refreshNonce: store.webHostRefreshNonce
+                        )
+                        .opacity(currentTab == .browser ? 1 : 0)
+                        .allowsHitTesting(currentTab == .browser)
+                        .zIndex(currentTab == .browser ? 1 : 0)
                     }
 
                     ForEach(webTabs) { tab in
@@ -184,6 +188,7 @@ struct ContentView: View {
                                 .padding(.bottom, 40)
                             }
                         } else if !(store.isSecondMonitorOpen && otherTab == tab),
+                                  (role == .primary || currentTab == tab),
                                   let controller = store.controller(for: tab),
                                   let sessionId = store.webSessionUUIDs[tab] {
                             WebWorkspaceContainer(
@@ -193,6 +198,7 @@ struct ContentView: View {
                                 sessionUUID: sessionId,
                                 isConfigurableURL: (tab == .odoo || tab == .teams),
                                 isActive: currentTab == tab,
+                                refreshNonce: store.webHostRefreshNonce,
                                 onUpdateConfiguredURL: { newURL in
                                     var updated = store.settings
                                     if tab == .odoo {
