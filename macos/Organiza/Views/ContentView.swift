@@ -144,8 +144,29 @@ struct ContentView: View {
                             EmptyView()
                         }
                     }
-                    .opacity(currentTab.isWebTab ? 0 : 1)
-                    .allowsHitTesting(!currentTab.isWebTab)
+                    .opacity((currentTab.isWebTab || currentTab == .browser) ? 0 : 1)
+                    .allowsHitTesting(!currentTab.isWebTab && currentTab != .browser)
+
+                    if store.isSecondMonitorOpen && otherTab == .browser && currentTab == .browser {
+                        ContentUnavailableView(
+                            "Abierto en la otra ventana",
+                            systemImage: "rectangle.split.2x1",
+                            description: Text("El Navegador se está mostrando en la otra ventana.")
+                        )
+                        .overlay(alignment: .bottom) {
+                            Button("Traer a esta ventana") {
+                                store.selectTab(.browser, for: role)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(OrganizaTheme.primaryBlue)
+                            .padding(.bottom, 40)
+                        }
+                    } else if !(store.isSecondMonitorOpen && otherTab == .browser) {
+                        SafariBrowserView(browser: store.safariBrowser)
+                            .opacity(currentTab == .browser ? 1 : 0)
+                            .allowsHitTesting(currentTab == .browser)
+                            .zIndex(currentTab == .browser ? 1 : 0)
+                    }
 
                     ForEach(webTabs) { tab in
                         if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {

@@ -2,6 +2,7 @@ export type TabId =
   | 'tasks'
   | 'notes'
   | 'maintenance'
+  | 'browser'
   | 'mail'
   | 'odoo'
   | 'teams'

@@ -32,6 +32,7 @@ final class WorkspaceStore: ObservableObject {
 
     let firebaseSync = FirebaseSyncService()
     let notificationManager = NotificationManager()
+    let safariBrowser = SafariBrowserStore()
 
     // Deterministic UUIDs per web slot so WKWebsiteDataStore persists sessions independently across launches
     let webSessionUUIDs: [SidebarTab: UUID] = [
@@ -114,7 +115,7 @@ final class WorkspaceStore: ObservableObject {
         case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
-        case .tasks, .notes, .maintenance, .mail: return ""
+        case .tasks, .notes, .maintenance, .browser, .mail: return ""
         }
     }
 
@@ -336,6 +337,16 @@ final class WorkspaceStore: ObservableObject {
             mailControllers[account] = controller
         }
 
+        safariBrowser.onDownloadRecorded = { [weak self] filename in
+            guard let self else { return }
+            self.notificationManager.sendNativeNotification(
+                tab: .browser,
+                subtitle: "Navegador",
+                title: "Descarga completada",
+                body: filename
+            )
+        }
+
         // Stagger background communication tabs gently so WebKit doesn't choke on simultaneous SPA launches
         let backgroundPreloadTabs: [SidebarTab] = [.whatsapp1, .teams, .whatsapp2, .whatsapp3]
         Task { @MainActor [weak self] in
@@ -493,6 +504,8 @@ final class WorkspaceStore: ObservableObject {
     private func ensureTabLoaded(_ tab: SidebarTab) {
         if tab == .mail {
             mailControllers[selectedMailAccount]?.ensureLoaded()
+        } else if tab == .browser {
+            return
         } else {
             webControllers[tab]?.ensureLoaded()
         }

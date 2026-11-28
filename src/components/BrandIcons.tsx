@@ -280,6 +280,43 @@ export function MaintenanceAppIcon({className = 'h-5 w-5'}: IconProps) {
   );
 }
 
+export function SafariAppIcon({className = 'h-5 w-5'}: IconProps) {
+  const uid = useId();
+  const bgId = `safari-bg-${uid}`;
+  const dialId = `safari-dial-${uid}`;
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#E7EBF1" />
+        </linearGradient>
+        <linearGradient id={dialId} x1="12" y1="4.2" x2="12" y2="19.8" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2AB0FF" />
+          <stop offset="100%" stopColor="#006BF5" />
+        </linearGradient>
+      </defs>
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
+      <rect
+        x="1.85"
+        y="1.85"
+        width="20.3"
+        height="20.3"
+        rx="5.15"
+        stroke="black"
+        strokeOpacity="0.08"
+        strokeWidth="0.7"
+      />
+      <circle cx="12" cy="12" r="7.8" fill={`url(#${dialId})`} />
+      <circle cx="12" cy="12" r="7.4" stroke="white" strokeOpacity="0.22" strokeWidth="0.6" />
+      <g transform="rotate(45 12 12)">
+        <polygon points="12,5.6 13.7,12 10.3,12" fill="#FF4038" />
+        <polygon points="12,18.4 13.7,12 10.3,12" fill="#FFFFFF" />
+      </g>
+    </svg>
+  );
+}
+
 export function MailAppIcon({className = 'h-5 w-5'}: IconProps) {
   const uid = useId();
   const bgId = `mail-bg-${uid}`;

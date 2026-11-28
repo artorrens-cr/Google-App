@@ -22,6 +22,7 @@ import {
   MaintenanceAppIcon,
   NotesAppIcon,
   OdooLogoIcon,
+  SafariAppIcon,
   SettingsAppIcon,
   TasksAppIcon,
   TeamsLogoIcon,
@@ -30,6 +31,7 @@ import {
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
 import {MailWorkspace} from './components/MailWorkspace';
+import {SafariBrowserPreview} from './components/SafariBrowserPreview';
 import {YouTubeMusicMiniPlayer} from './components/YouTubeMusicMiniPlayer';
 import {
   auth,
@@ -1035,6 +1037,10 @@ export default function App() {
       );
     }
 
+    if (tabToRender === 'browser') {
+      return <SafariBrowserPreview />;
+    }
+
     if (tabToRender === 'mail') {
       return (
         <MailWorkspace
@@ -1110,6 +1116,12 @@ export default function App() {
 
             <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
+            <TopIconButton
+              active={activeTab === 'browser'}
+              onClick={() => setActiveTab('browser')}
+              icon={<SafariAppIcon className="h-[22px] w-[22px]" />}
+              label="Navegador"
+            />
             <TopIconButton
               active={activeTab === 'mail'}
               onClick={() => setActiveTab('mail')}
@@ -1265,6 +1277,12 @@ export default function App() {
                     onClick={() => setSecondaryTab('maintenance')}
                     icon={<MaintenanceAppIcon className="h-[19px] w-[19px]" />}
                     label="Mantenimiento"
+                  />
+                  <TopIconButton
+                    active={secondaryTab === 'browser'}
+                    onClick={() => setSecondaryTab('browser')}
+                    icon={<SafariAppIcon className="h-[19px] w-[19px]" />}
+                    label="Navegador"
                   />
                   <TopIconButton
                     active={secondaryTab === 'mail'}

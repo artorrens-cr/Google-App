@@ -19,6 +19,7 @@ workflows:
             -scheme Organiza \
             -configuration Release \
             -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="${CM_BUILD_NUMBER:-2}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -26,7 +27,7 @@ workflows:
       - name: Package .app and .dmg
         script: |
           mkdir -p artifacts
-          cp -R build/Build/Products/Release/Organiza.app artifacts/Organiza.app
+          ditto build/Build/Products/Release/Organiza.app artifacts/Organiza.app
           if [ ! -f artifacts/Organiza.app/Contents/Resources/AppIcon.icns ]; then
             mkdir -p /tmp/AppIcon.iconset
             cp macos/Organiza/Assets.xcassets/AppIcon.appiconset/*.png /tmp/AppIcon.iconset/

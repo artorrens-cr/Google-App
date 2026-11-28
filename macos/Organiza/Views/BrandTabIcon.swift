@@ -20,6 +20,8 @@ struct BrandTabIcon: View {
                 symbolName: "wrench.and.screwdriver.fill",
                 symbolScale: 0.50
             )
+        case .browser:
+            SafariTileIcon(size: size)
         case .mail:
             GradientSymbolTileIcon(
                 size: size,
@@ -212,6 +214,78 @@ private struct TeamsTileIcon: View {
                             .foregroundStyle(Color(red: 0.314, green: 0.310, blue: 0.788))
                     )
                     .offset(x: -size * 0.10, y: size * 0.02)
+            }
+        }
+    }
+}
+
+private struct SafariTileIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        MacTileSurface(
+            size: size,
+            topColor: Color.white,
+            bottomColor: Color(red: 0.906, green: 0.922, blue: 0.945)
+        ) {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.165, green: 0.690, blue: 1.000),
+                                Color(red: 0.000, green: 0.420, blue: 0.960)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: size * 0.78, height: size * 0.78)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)
+                    )
+
+                // Compass tick marks
+                ForEach(0..<12, id: \.self) { index in
+                    Rectangle()
+                        .fill(Color.white.opacity(index % 3 == 0 ? 0.85 : 0.45))
+                        .frame(width: max(0.6, size * 0.03), height: index % 3 == 0 ? size * 0.09 : size * 0.055)
+                        .offset(y: -size * 0.31)
+                        .rotationEffect(.degrees(Double(index) * 30))
+                }
+
+                // Classic 45-degree red/white Safari needle
+                SafariCompassNeedle()
+                    .frame(width: size * 0.18, height: size * 0.54)
+                    .rotationEffect(.degrees(45))
+                    .shadow(color: Color.black.opacity(0.25), radius: 1, y: 0.5)
+            }
+        }
+    }
+}
+
+private struct SafariCompassNeedle: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.5, y: 0))
+                    p.addLine(to: CGPoint(x: w, y: h * 0.5))
+                    p.addLine(to: CGPoint(x: 0, y: h * 0.5))
+                    p.closeSubpath()
+                }
+                .fill(Color(red: 1.000, green: 0.251, blue: 0.220))
+
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.5, y: h))
+                    p.addLine(to: CGPoint(x: w, y: h * 0.5))
+                    p.addLine(to: CGPoint(x: 0, y: h * 0.5))
+                    p.closeSubpath()
+                }
+                .fill(.white)
             }
         }
     }
