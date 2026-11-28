@@ -1,8 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
+  Folder,
   Globe,
   Lock,
   Plus,
@@ -20,6 +22,8 @@ interface BookmarkItem {
   title: string;
   url: string;
   color: string;
+  isFolder?: boolean;
+  children?: BookmarkItem[];
 }
 
 type TabLayoutMode = 'compact' | 'separate';
@@ -87,6 +91,206 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'");
+}
+
+function countLeafBookmarks(items: BookmarkItem[]): number {
+  return items.reduce((acc, item) => {
+    if (item.isFolder) return acc + countLeafBookmarks(item.children ?? []);
+    return acc + 1;
+  }, 0);
+}
+
+function collectAllLeafUrls(items: BookmarkItem[]): string[] {
+  const urls: string[] = [];
+  for (const item of items) {
+    if (item.isFolder) {
+      urls.push(...collectAllLeafUrls(item.children ?? []));
+    } else if (item.url) {
+      urls.push(normalizeUrlKey(item.url));
+    }
+  }
+  return urls;
+}
+
+function parseBookmarksHtmlHierarchy(html: string): BookmarkItem[] {
+  const palette = ['#0A84FF', '#5856D6', '#30D158', '#FF9F0A', '#FF453A', '#30B0C7', '#AF52DE'];
+  const tokenRegex = /<dl\b[^>]*>|<\/dl\b[^>]*>|<h3\b[^>]*>([\s\S]*?)<\/h3>|<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const rootItems: BookmarkItem[] = [];
+  const stack: Array<{title: string; items: BookmarkItem[]}> = [];
+  let pendingFolderTitle: string | null = null;
+  let counter = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = tokenRegex.exec(html)) !== null) {
+    const token = match[0];
+    const lower = token.toLowerCase();
+
+    if (lower.startsWith('<dl')) {
+      stack.push({title: pendingFolderTitle ?? '', items: []});
+      pendingFolderTitle = null;
+    } else if (lower.startsWith('</dl')) {
+      pendingFolderTitle = null;
+      const popped = stack.pop();
+      if (!popped) continue;
+      if (!popped.title) {
+        if (stack.length > 0) {
+          stack[stack.length - 1].items.push(...popped.items);
+        } else {
+          rootItems.push(...popped.items);
+        }
+      } else if (popped.items.length > 0) {
+        const folderNode: BookmarkItem = {
+          id: `folder-${Date.now()}-${counter++}`,
+          title: popped.title,
+          url: '',
+          color: palette[counter % palette.length],
+          isFolder: true,
+          children: popped.items,
+        };
+        if (stack.length > 0) {
+          stack[stack.length - 1].items.push(folderNode);
+        } else {
+          rootItems.push(folderNode);
+        }
+      }
+    } else if (lower.startsWith('<h3')) {
+      const cleaned = decodeHtmlEntities((match[1] || '').replace(/<[^>]+>/g, '')).trim();
+      pendingFolderTitle = (cleaned || 'Carpeta').slice(0, 80);
+    } else if (lower.startsWith('<a')) {
+      pendingFolderTitle = null;
+      const href = decodeHtmlEntities(match[2] || '').trim();
+      if (!/^https?:\/\//i.test(href)) continue;
+      const rawTitle = decodeHtmlEntities((match[3] || '').replace(/<[^>]+>/g, '')).trim();
+      const bm: BookmarkItem = {
+        id: `bm-${Date.now()}-${counter++}`,
+        title: (rawTitle || getHost(href)).slice(0, 80),
+        url: href,
+        color: palette[counter % palette.length],
+      };
+      if (stack.length > 0) {
+        stack[stack.length - 1].items.push(bm);
+      } else {
+        rootItems.push(bm);
+      }
+    }
+  }
+
+  while (stack.length > 0) {
+    const popped = stack.pop()!;
+    if (!popped.title) {
+      rootItems.push(...popped.items);
+    } else if (popped.items.length > 0) {
+      rootItems.push({
+        id: `folder-${Date.now()}-${counter++}`,
+        title: popped.title,
+        url: '',
+        color: palette[counter % palette.length],
+        isFolder: true,
+        children: popped.items,
+      });
+    }
+  }
+
+  const rootFavoritesNames = new Set([
+    'favoritos',
+    'favorites',
+    'favorites bar',
+    'barra de favoritos',
+    'bookmarks bar',
+    'barra de marcadores',
+  ]);
+  const unwrapped: BookmarkItem[] = [];
+  for (const item of rootItems) {
+    if (item.isFolder && rootFavoritesNames.has(item.title.trim().toLowerCase())) {
+      unwrapped.push(...(item.children ?? []));
+    } else {
+      unwrapped.push(item);
+    }
+  }
+  if (
+    unwrapped.length === 1 &&
+    unwrapped[0].isFolder &&
+    ['marcadores', 'bookmarks'].includes(unwrapped[0].title.trim().toLowerCase())
+  ) {
+    return unwrapped[0].children ?? [];
+  }
+  return unwrapped;
+}
+
+function mergeBookmarkTrees(
+  incoming: BookmarkItem[],
+  destination: BookmarkItem[],
+  seenUrls: Set<string>,
+): {next: BookmarkItem[]; added: number} {
+  const result = destination.map((item) =>
+    item.isFolder ? {...item, children: [...(item.children ?? [])]} : item,
+  );
+  let added = 0;
+
+  for (const item of incoming) {
+    if (item.isFolder) {
+      const titleKey = item.title.trim().toLowerCase();
+      const existingIdx = result.findIndex(
+        (d) => d.isFolder && d.title.trim().toLowerCase() === titleKey,
+      );
+      if (existingIdx >= 0) {
+        const merged = mergeBookmarkTrees(
+          item.children ?? [],
+          result[existingIdx].children ?? [],
+          seenUrls,
+        );
+        result[existingIdx] = {...result[existingIdx], children: merged.next};
+        added += merged.added;
+      } else {
+        const merged = mergeBookmarkTrees(item.children ?? [], [], seenUrls);
+        if (merged.next.length > 0) {
+          result.push({...item, children: merged.next});
+          added += merged.added;
+        }
+      }
+    } else {
+      const key = normalizeUrlKey(item.url);
+      if (key && !seenUrls.has(key)) {
+        seenUrls.add(key);
+        result.push(item);
+        added += 1;
+      }
+    }
+  }
+  return {next: result, added};
+}
+
+function removeBookmarkFromTree(items: BookmarkItem[], id: string): BookmarkItem[] {
+  return items
+    .filter((item) => item.id !== id)
+    .map((item) =>
+      item.isFolder ? {...item, children: removeBookmarkFromTree(item.children ?? [], id)} : item,
+    );
+}
+
+function findFolderBreadcrumbs(
+  items: BookmarkItem[],
+  targetId: string,
+  trail: BookmarkItem[] = [],
+): BookmarkItem[] {
+  for (const item of items) {
+    if (!item.isFolder) continue;
+    const nextTrail = [...trail, item];
+    if (item.id === targetId) return nextTrail;
+    const nested = findFolderBreadcrumbs(item.children ?? [], targetId, nextTrail);
+    if (nested.length > 0) return nested;
+  }
+  return [];
+}
+
 export function SafariBrowserPreview() {
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
     try {
@@ -112,10 +316,14 @@ export function SafariBrowserPreview() {
   const [searchEngine, setSearchEngine] = useState<SearchEngineId>('google');
   const [showingSettings, setShowingSettings] = useState(false);
   const [bookmarkFeedback, setBookmarkFeedback] = useState<string | null>(null);
+  const [openBarFolderId, setOpenBarFolderId] = useState<string | null>(null);
+  const [currentStartFolderId, setCurrentStartFolderId] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [newFavTitle, setNewFavTitle] = useState('');
   const [newFavUrl, setNewFavUrl] = useState('');
   const [addingFav, setAddingFav] = useState(false);
+
+  const totalBookmarksCount = countLeafBookmarks(bookmarks);
 
   useEffect(() => {
     try {
@@ -133,7 +341,7 @@ export function SafariBrowserPreview() {
   };
 
   const handleExportBookmarks = () => {
-    if (bookmarks.length === 0) {
+    if (totalBookmarksCount === 0) {
       showTempFeedback('No hay favoritos para exportar');
       return;
     }
@@ -146,12 +354,21 @@ export function SafariBrowserPreview() {
       '<DL><p>',
       `    <DT><H3 ADD_DATE="${ts}" LAST_MODIFIED="${ts}">Favoritos</H3>`,
       '    <DL><p>',
-      ...bookmarks.map(
-        (bm) => `        <DT><A HREF="${escapeHtml(bm.url)}" ADD_DATE="${ts}">${escapeHtml(bm.title)}</A>`,
-      ),
-      '    </DL><p>',
-      '</DL><p>',
     ];
+    const appendNodes = (items: BookmarkItem[], indent: string) => {
+      for (const bm of items) {
+        if (bm.isFolder) {
+          lines.push(`${indent}<DT><H3 ADD_DATE="${ts}" LAST_MODIFIED="${ts}">${escapeHtml(bm.title)}</H3>`);
+          lines.push(`${indent}<DL><p>`);
+          appendNodes(bm.children ?? [], indent + '    ');
+          lines.push(`${indent}</DL><p>`);
+        } else {
+          lines.push(`${indent}<DT><A HREF="${escapeHtml(bm.url)}" ADD_DATE="${ts}">${escapeHtml(bm.title)}</A>`);
+        }
+      }
+    };
+    appendNodes(bookmarks, '        ');
+    lines.push('    </DL><p>', '</DL><p>');
     const blob = new Blob([lines.join('\n')], {type: 'text/html;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -161,7 +378,7 @@ export function SafariBrowserPreview() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    showTempFeedback(`${bookmarks.length} favoritos exportados`);
+    showTempFeedback(`${totalBookmarksCount} favoritos exportados`);
   };
 
   const handleImportBookmarksFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -171,61 +388,79 @@ export function SafariBrowserPreview() {
     try {
       const text = await file.text();
       const palette = ['#0A84FF', '#5856D6', '#30D158', '#FF9F0A', '#FF453A', '#30B0C7', '#AF52DE'];
-      const imported: BookmarkItem[] = [];
+      let imported: BookmarkItem[] = [];
 
       if (file.name.toLowerCase().endsWith('.json')) {
-        const parsed = JSON.parse(text) as Array<{title?: string; name?: string; url?: string; urlString?: string}>;
+        const parsed = JSON.parse(text) as Array<{
+          title?: string;
+          name?: string;
+          url?: string;
+          urlString?: string;
+          isFolder?: boolean;
+          children?: unknown[];
+        }>;
         if (Array.isArray(parsed)) {
-          parsed.forEach((entry, idx) => {
-            const rawUrl = (entry.url || entry.urlString || '').trim();
-            if (/^https?:\/\//i.test(rawUrl)) {
+          const mapJson = (arr: typeof parsed): BookmarkItem[] =>
+            arr.flatMap((entry, idx): BookmarkItem[] => {
+              if (entry.isFolder || Array.isArray(entry.children)) {
+                const kids = mapJson((entry.children as typeof parsed) ?? []);
+                if (kids.length === 0) return [];
+                return [
+                  {
+                    id: `folder-${Date.now()}-${idx}`,
+                    title: (entry.title || entry.name || 'Carpeta').trim().slice(0, 80),
+                    url: '',
+                    color: palette[idx % palette.length],
+                    isFolder: true,
+                    children: kids,
+                  },
+                ];
+              }
+              const rawUrl = (entry.url || entry.urlString || '').trim();
+              if (!/^https?:\/\//i.test(rawUrl)) return [];
               const title = (entry.title || entry.name || getHost(rawUrl)).trim().slice(0, 80);
-              imported.push({
-                id: `bm-${Date.now()}-${idx}`,
-                title,
-                url: rawUrl,
-                color: palette[idx % palette.length],
-              });
-            }
-          });
+              return [
+                {
+                  id: `bm-${Date.now()}-${idx}`,
+                  title,
+                  url: rawUrl,
+                  color: palette[idx % palette.length],
+                },
+              ];
+            });
+          imported = mapJson(parsed);
         }
       } else {
-        const doc = new DOMParser().parseFromString(text, 'text/html');
-        const anchors = Array.from(doc.querySelectorAll('a[href]'));
-        anchors.forEach((a, idx) => {
-          const href = (a.getAttribute('href') || '').trim();
-          if (/^https?:\/\//i.test(href)) {
-            const title = (a.textContent || getHost(href)).trim().slice(0, 80);
-            imported.push({
-              id: `bm-${Date.now()}-${idx}`,
-              title,
-              url: href,
-              color: palette[idx % palette.length],
-            });
-          }
-        });
+        imported = parseBookmarksHtmlHierarchy(text);
       }
 
-      if (imported.length === 0) {
+      if (countLeafBookmarks(imported) === 0) {
         showTempFeedback('No se encontraron favoritos válidos');
         return;
       }
 
-      const existing = new Set(bookmarks.map((b) => normalizeUrlKey(b.url)));
-      const uniqueNew = imported.filter((item) => {
-        const key = normalizeUrlKey(item.url);
-        if (!key || existing.has(key)) return false;
-        existing.add(key);
-        return true;
-      });
+      const incomingFolderUrls = new Set(
+        imported
+          .filter((item) => item.isFolder)
+          .flatMap((item) => collectAllLeafUrls(item.children ?? [])),
+      );
+      const cleanedExisting = bookmarks.filter(
+        (item) => item.isFolder || !incomingFolderUrls.has(normalizeUrlKey(item.url)),
+      );
+      const existingSet = new Set(collectAllLeafUrls(cleanedExisting));
+      const merged = mergeBookmarkTrees(imported, cleanedExisting, existingSet);
 
-      if (uniqueNew.length === 0) {
+      if (merged.added === 0 && cleanedExisting.length === bookmarks.length) {
         showTempFeedback('Todos esos favoritos ya existían');
         return;
       }
 
-      setBookmarks((prev) => [...prev, ...uniqueNew]);
-      showTempFeedback(`${uniqueNew.length} favoritos importados`);
+      setBookmarks(merged.next);
+      showTempFeedback(
+        merged.added > 0
+          ? `${merged.added} favoritos importados con sus carpetas`
+          : 'Favoritos organizados en sus carpetas',
+      );
     } catch {
       showTempFeedback('No se pudo leer el archivo');
     }
@@ -544,7 +779,7 @@ export function SafariBrowserPreview() {
                 <div className="space-y-2 border-t border-white/[0.08] pt-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-medium text-[#98989f]">Favoritos</span>
-                    <span className="font-mono text-[10px] text-[#98989f]">{bookmarks.length}</span>
+                    <span className="font-mono text-[10px] text-[#98989f]">{totalBookmarksCount}</span>
                   </div>
                   <input
                     ref={importInputRef}
@@ -565,7 +800,7 @@ export function SafariBrowserPreview() {
                     <button
                       type="button"
                       onClick={handleExportBookmarks}
-                      disabled={bookmarks.length === 0}
+                      disabled={totalBookmarksCount === 0}
                       className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-[#f5f5f7] hover:bg-white/[0.08] disabled:opacity-40"
                     >
                       <Download className="h-3 w-3" />
@@ -593,24 +828,75 @@ export function SafariBrowserPreview() {
 
       {/* Optional Favorites Bar */}
       {showFavoritesBar && bookmarks.length > 0 && (
-        <div className="flex h-[26px] shrink-0 items-center overflow-x-auto border-b border-white/[0.08] bg-[#1b1d21] px-3">
-          <div className="mx-auto flex items-center gap-1.5">
-            {bookmarks.map((bm) => (
-              <button
-                key={bm.id}
-                type="button"
-                onClick={() => navigateTab(bm.url)}
-                className="flex shrink-0 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.09]"
-              >
-                <span
-                  className="flex h-3 w-3 items-center justify-center rounded-[3px] text-[8px] font-bold text-white"
-                  style={{backgroundColor: bm.color}}
+        <div className="relative flex h-[26px] shrink-0 items-center border-b border-white/[0.08] bg-[#1b1d21] px-3">
+          <div className="mx-auto flex items-center gap-1.5 overflow-x-auto">
+            {bookmarks.map((bm) =>
+              bm.isFolder ? (
+                <div key={bm.id} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setOpenBarFolderId((curr) => (curr === bm.id ? null : bm.id))}
+                    className="flex items-center gap-1.5 rounded bg-white/[0.05] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.1]"
+                  >
+                    <Folder className="h-3 w-3 shrink-0" style={{color: bm.color}} />
+                    <span>{bm.title}</span>
+                    <ChevronDown className="h-2.5 w-2.5 text-[#98989f]" />
+                  </button>
+                  {openBarFolderId === bm.id && (
+                    <div className="absolute top-6 left-0 z-30 min-w-[180px] rounded-lg border border-white/[0.14] bg-[#202227] p-1 shadow-xl">
+                      {(bm.children ?? []).map((child) =>
+                        child.isFolder ? (
+                          <button
+                            key={child.id}
+                            type="button"
+                            onClick={() => {
+                              setOpenBarFolderId(null);
+                              setCurrentStartFolderId(child.id);
+                              navigateTab('');
+                            }}
+                            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] text-[#f5f5f7] hover:bg-white/[0.08]"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <Folder className="h-3 w-3 shrink-0" style={{color: child.color}} />
+                              <span className="truncate">{child.title}</span>
+                            </span>
+                            <ChevronRight className="h-3 w-3 text-[#98989f]" />
+                          </button>
+                        ) : (
+                          <button
+                            key={child.id}
+                            type="button"
+                            onClick={() => {
+                              setOpenBarFolderId(null);
+                              navigateTab(child.url);
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-[#f5f5f7] hover:bg-white/[0.08]"
+                          >
+                            <Globe className="h-3 w-3 shrink-0 text-[#98989f]" />
+                            <span className="truncate">{child.title}</span>
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  key={bm.id}
+                  type="button"
+                  onClick={() => navigateTab(bm.url)}
+                  className="flex shrink-0 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.09]"
                 >
-                  {bm.title.slice(0, 1).toUpperCase()}
-                </span>
-                <span>{bm.title}</span>
-              </button>
-            ))}
+                  <span
+                    className="flex h-3 w-3 items-center justify-center rounded-[3px] text-[8px] font-bold text-white"
+                    style={{backgroundColor: bm.color}}
+                  >
+                    {bm.title.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>{bm.title}</span>
+                </button>
+              ),
+            )}
           </div>
         </div>
       )}
@@ -688,71 +974,152 @@ export function SafariBrowserPreview() {
             </div>
           ) : (
             <div>
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-bold tracking-tight text-[#f5f5f7]">Favoritos</h2>
-                <button
-                  type="button"
-                  onClick={() => setAddingFav((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#98989f] hover:text-white"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Añadir favorito
-                </button>
-              </div>
+              {(() => {
+                const breadcrumbs = currentStartFolderId
+                  ? findFolderBreadcrumbs(bookmarks, currentStartFolderId)
+                  : [];
+                const activeFolder =
+                  breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1] : null;
+                const visibleBookmarks = activeFolder?.children ?? bookmarks;
 
-              {addingFav && (
-                <form
-                  onSubmit={handleAddBookmark}
-                  className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1d1f23] p-3"
-                >
-                  <input
-                    type="text"
-                    value={newFavTitle}
-                    onChange={(e) => setNewFavTitle(e.target.value)}
-                    placeholder="Nombre"
-                    className="w-40 rounded-md border border-white/[0.1] bg-[#16171a] px-2.5 py-1.5 text-xs text-[#f5f5f7] focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    value={newFavUrl}
-                    onChange={(e) => setNewFavUrl(e.target.value)}
-                    placeholder="https://ejemplo.com"
-                    className="min-w-[200px] flex-1 rounded-md border border-white/[0.1] bg-[#16171a] px-2.5 py-1.5 text-xs text-[#f5f5f7] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-md bg-[#0A84FF] px-3 py-1.5 text-xs font-medium text-white"
-                  >
-                    Guardar
-                  </button>
-                </form>
-              )}
+                return (
+                  <>
+                    <div className="mb-4 flex items-center justify-between">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCurrentStartFolderId(null)}
+                          className={`text-lg font-bold tracking-tight ${
+                            activeFolder
+                              ? 'text-[#98989f] hover:text-white'
+                              : 'text-[#f5f5f7]'
+                          }`}
+                        >
+                          Favoritos
+                        </button>
+                        {breadcrumbs.map((crumb) => (
+                          <span key={crumb.id} className="flex items-center gap-1.5">
+                            <ChevronRight className="h-4 w-4 text-[#98989f]" />
+                            <button
+                              type="button"
+                              onClick={() => setCurrentStartFolderId(crumb.id)}
+                              className={`text-lg font-bold tracking-tight ${
+                                crumb.id === activeFolder?.id
+                                  ? 'text-[#f5f5f7]'
+                                  : 'text-[#98989f] hover:text-white'
+                              }`}
+                            >
+                              {crumb.title}
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAddingFav((v) => !v)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#98989f] hover:text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Añadir favorito
+                      </button>
+                    </div>
 
-              <div className="grid grid-cols-4 gap-5 sm:grid-cols-6">
-                {bookmarks.map((bm) => (
-                  <div key={bm.id} className="group relative flex flex-col items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => navigateTab(bm.url)}
-                      className="flex h-16 w-16 items-center justify-center rounded-[15px] border border-white/20 text-2xl font-bold text-white shadow-md transition-transform hover:scale-[1.03]"
-                      style={{backgroundColor: bm.color}}
-                    >
-                      {bm.title.slice(0, 1).toUpperCase()}
-                    </button>
-                    <span className="max-w-full truncate text-xs font-medium text-[#f5f5f7]/90">
-                      {bm.title}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setBookmarks((prev) => prev.filter((item) => item.id !== bm.id))}
-                      title="Quitar favorito"
-                      className="absolute -top-1.5 right-1 hidden rounded-full bg-[#1d1f23] p-1 text-[#98989f] shadow group-hover:flex hover:text-red-400"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                    {addingFav && (
+                      <form
+                        onSubmit={handleAddBookmark}
+                        className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1d1f23] p-3"
+                      >
+                        <input
+                          type="text"
+                          value={newFavTitle}
+                          onChange={(e) => setNewFavTitle(e.target.value)}
+                          placeholder="Nombre"
+                          className="w-40 rounded-md border border-white/[0.1] bg-[#16171a] px-2.5 py-1.5 text-xs text-[#f5f5f7] focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={newFavUrl}
+                          onChange={(e) => setNewFavUrl(e.target.value)}
+                          placeholder="https://ejemplo.com"
+                          className="min-w-[200px] flex-1 rounded-md border border-white/[0.1] bg-[#16171a] px-2.5 py-1.5 text-xs text-[#f5f5f7] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-md bg-[#0A84FF] px-3 py-1.5 text-xs font-medium text-white"
+                        >
+                          Guardar
+                        </button>
+                      </form>
+                    )}
+
+                    <div className="grid grid-cols-4 gap-5 sm:grid-cols-6">
+                      {visibleBookmarks.map((bm) =>
+                        bm.isFolder ? (
+                          <div key={bm.id} className="group relative flex flex-col items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setCurrentStartFolderId(bm.id)}
+                              className="grid h-16 w-16 grid-cols-2 place-items-center gap-1 rounded-[15px] border border-white/20 bg-white/[0.07] p-2 shadow-md transition-transform hover:scale-[1.03]"
+                            >
+                              {(bm.children ?? []).slice(0, 4).map((child) => (
+                                <span
+                                  key={child.id}
+                                  className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[9px] font-bold text-white"
+                                  style={{backgroundColor: child.color}}
+                                >
+                                  {child.isFolder ? (
+                                    <Folder className="h-2.5 w-2.5" />
+                                  ) : (
+                                    child.title.slice(0, 1).toUpperCase()
+                                  )}
+                                </span>
+                              ))}
+                            </button>
+                            <span className="max-w-full truncate text-xs font-medium text-[#f5f5f7]/90">
+                              {bm.title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (currentStartFolderId === bm.id) setCurrentStartFolderId(null);
+                                setBookmarks((prev) => removeBookmarkFromTree(prev, bm.id));
+                              }}
+                              title="Eliminar carpeta"
+                              className="absolute -top-1.5 right-1 hidden rounded-full bg-[#1d1f23] p-1 text-[#98989f] shadow group-hover:flex hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div key={bm.id} className="group relative flex flex-col items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => navigateTab(bm.url)}
+                              className="flex h-16 w-16 items-center justify-center rounded-[15px] border border-white/20 text-2xl font-bold text-white shadow-md transition-transform hover:scale-[1.03]"
+                              style={{backgroundColor: bm.color}}
+                            >
+                              {bm.title.slice(0, 1).toUpperCase()}
+                            </button>
+                            <span className="max-w-full truncate text-xs font-medium text-[#f5f5f7]/90">
+                              {bm.title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBookmarks((prev) => removeBookmarkFromTree(prev, bm.id))
+                              }
+                              title="Quitar favorito"
+                              className="absolute -top-1.5 right-1 hidden rounded-full bg-[#1d1f23] p-1 text-[#98989f] shadow group-hover:flex hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
 
               <div className="mt-10 rounded-lg border border-white/[0.08] bg-[#1d1f23]/70 p-4 text-xs text-[#98989f]">
                 <div className="flex items-center gap-2 font-medium text-[#f5f5f7]">

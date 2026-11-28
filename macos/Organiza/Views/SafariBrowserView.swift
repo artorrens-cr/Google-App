@@ -103,8 +103,10 @@ struct SafariBrowserView: View {
         }
         .background(OrganizaTheme.canvasBg)
         .sheet(isPresented: $showingAddFavoriteSheet) {
-            AddFavoriteSheet { title, url in
-                browser.addFavorite(title: title, urlString: url)
+            AddFavoriteSheet(
+                folderOptions: browser.allFolderOptions
+            ) { title, url, folderID in
+                browser.addFavorite(title: title, urlString: url, parentFolderID: folderID)
             }
         }
         .sheet(isPresented: $showingPasswordsSheet) {
@@ -849,38 +851,81 @@ private struct SafariFavoritesBarView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
                     ForEach(browser.bookmarks) { bm in
-                        Button {
-                            browser.navigateActiveTab(to: bm.urlString)
-                        } label: {
-                            HStack(spacing: 5) {
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(bm.tintColor)
-                                    .frame(width: 13, height: 13)
-                                    .overlay(
-                                        Text(bm.monogram)
-                                            .font(.system(size: 8, weight: .bold))
-                                            .foregroundStyle(.white)
-                                    )
-                                Text(bm.title)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.88))
-                                    .lineLimit(1)
+                        if bm.isFolder {
+                            Menu {
+                                SafariFolderMenuItems(items: bm.children, browser: browser)
+                                if !bm.allLeafBookmarks.isEmpty {
+                                    Divider()
+                                    Button("Abrir todos en pestañas (\(bm.totalLeafCount))") {
+                                        browser.openAllBookmarks(in: bm)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "folder.fill")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(bm.tintColor)
+                                    Text(bm.title)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.88))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 8, weight: .semibold))
+                                        .foregroundStyle(OrganizaTheme.textSecondary)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(Color.white.opacity(0.05))
+                                )
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color.white.opacity(0.04))
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Abrir en nueva pestaña") {
-                                browser.createTab(initialURL: bm.urlString, select: true)
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .contextMenu {
+                                Button("Abrir todos en pestañas") {
+                                    browser.openAllBookmarks(in: bm)
+                                }
+                                Divider()
+                                Button("Eliminar carpeta", role: .destructive) {
+                                    browser.removeBookmark(bm.id)
+                                }
                             }
-                            Divider()
-                            Button("Eliminar marcador", role: .destructive) {
-                                browser.removeBookmark(bm.id)
+                        } else {
+                            Button {
+                                browser.navigateActiveTab(to: bm.urlString)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .fill(bm.tintColor)
+                                        .frame(width: 13, height: 13)
+                                        .overlay(
+                                            Text(bm.monogram)
+                                                .font(.system(size: 8, weight: .bold))
+                                                .foregroundStyle(.white)
+                                        )
+                                    Text(bm.title)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.88))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(Color.white.opacity(0.04))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Abrir en nueva pestaña") {
+                                    browser.createTab(initialURL: bm.urlString, select: true)
+                                }
+                                Divider()
+                                Button("Eliminar marcador", role: .destructive) {
+                                    browser.removeBookmark(bm.id)
+                                }
                             }
                         }
                     }
@@ -899,10 +944,37 @@ private struct SafariFavoritesBarView: View {
     }
 }
 
+private struct SafariFolderMenuItems: View {
+    let items: [SafariBookmarkItem]
+    @ObservedObject var browser: SafariBrowserStore
+
+    var body: some View {
+        ForEach(items) { item in
+            if item.isFolder {
+                Menu(item.title) {
+                    SafariFolderMenuItems(items: item.children, browser: browser)
+                    if !item.allLeafBookmarks.isEmpty {
+                        Divider()
+                        Button("Abrir todos en pestañas") {
+                            browser.openAllBookmarks(in: item)
+                        }
+                    }
+                }
+            } else {
+                Button(item.title) {
+                    browser.navigateActiveTab(to: item.urlString)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Collapsible Safari Sidebar (Favoritos & Historial)
 
 private struct SafariSidebarView: View {
     @ObservedObject var browser: SafariBrowserStore
+    @State private var showingNewFolderInput = false
+    @State private var newFolderTitle = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -920,49 +992,54 @@ private struct SafariSidebarView: View {
                 .frame(height: 1)
 
             if browser.sidebarSection == .favorites {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(browser.bookmarks) { bm in
-                            Button {
-                                browser.navigateActiveTab(to: bm.urlString)
-                            } label: {
-                                HStack(spacing: 9) {
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(bm.tintColor)
-                                        .frame(width: 22, height: 22)
-                                        .overlay(
-                                            Text(bm.monogram)
-                                                .font(.system(size: 10.5, weight: .bold))
-                                                .foregroundStyle(.white)
-                                        )
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(bm.title)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(OrganizaTheme.textPrimary)
-                                            .lineLimit(1)
-                                        Text(bm.host)
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(OrganizaTheme.textSecondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("\(browser.totalBookmarksCount) favoritos")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                        Spacer()
+                        Button {
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                showingNewFolderInput.toggle()
                             }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("Abrir en nueva pestaña") {
-                                    browser.createTab(initialURL: bm.urlString, select: true)
+                        } label: {
+                            Label("Carpeta", systemImage: "folder.badge.plus")
+                                .font(.system(size: 11))
+                                .foregroundStyle(OrganizaTheme.primaryBlue)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+
+                    if showingNewFolderInput {
+                        HStack(spacing: 6) {
+                            TextField("Nombre de carpeta", text: $newFolderTitle)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11))
+                                .onSubmit {
+                                    commitNewFolder()
                                 }
-                                Button("Eliminar", role: .destructive) {
-                                    browser.removeBookmark(bm.id)
-                                }
+                            Button("Crear") {
+                                commitNewFolder()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(OrganizaTheme.primaryBlue)
+                            .controlSize(.mini)
+                            .disabled(newFolderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
+                    }
+
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(browser.bookmarks) { bm in
+                                SafariSidebarBookmarkRow(item: bm, depth: 0, browser: browser)
                             }
                         }
+                        .padding(6)
                     }
-                    .padding(6)
                 }
             } else {
                 VStack(spacing: 0) {
@@ -1037,6 +1114,115 @@ private struct SafariSidebarView: View {
         }
         .frame(width: 240)
         .background(OrganizaTheme.surfaceBg)
+    }
+
+    private func commitNewFolder() {
+        let trimmed = newFolderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        browser.createFolder(title: trimmed)
+        newFolderTitle = ""
+        showingNewFolderInput = false
+    }
+}
+
+private struct SafariSidebarBookmarkRow: View {
+    let item: SafariBookmarkItem
+    let depth: Int
+    @ObservedObject var browser: SafariBrowserStore
+    @State private var isExpanded = false
+
+    var body: some View {
+        if item.isFolder {
+            VStack(spacing: 1) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                            .frame(width: 12)
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(item.tintColor)
+                            .frame(width: 20, height: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+                            Text(item.host)
+                                .font(.system(size: 10))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                    }
+                    .padding(.leading, CGFloat(8 + depth * 14))
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Abrir todos en pestañas") {
+                        browser.openAllBookmarks(in: item)
+                    }
+                    Divider()
+                    Button("Eliminar carpeta", role: .destructive) {
+                        browser.removeBookmark(item.id)
+                    }
+                }
+
+                if isExpanded {
+                    ForEach(item.children) { child in
+                        SafariSidebarBookmarkRow(item: child, depth: depth + 1, browser: browser)
+                    }
+                }
+            }
+        } else {
+            Button {
+                browser.navigateActiveTab(to: item.urlString)
+            } label: {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(item.tintColor)
+                        .frame(width: 20, height: 20)
+                        .overlay(
+                            Text(item.monogram)
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white)
+                        )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                            .lineLimit(1)
+                        Text(item.host)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .padding(.leading, CGFloat(10 + depth * 14))
+                .padding(.trailing, 8)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button("Abrir en nueva pestaña") {
+                    browser.createTab(initialURL: item.urlString, select: true)
+                }
+                Divider()
+                Button("Eliminar", role: .destructive) {
+                    browser.removeBookmark(item.id)
+                }
+            }
+        }
     }
 }
 
@@ -1115,18 +1301,66 @@ private struct SafariStartPageView: View {
     @ObservedObject var browser: SafariBrowserStore
     let onAddFavorite: () -> Void
 
+    @State private var currentFolderID: UUID? = nil
+
     private let columns = [GridItem(.adaptive(minimum: 92, maximum: 112), spacing: 18)]
+
+    private var activeFolder: SafariBookmarkItem? {
+        guard let currentFolderID else { return nil }
+        return browser.folder(withID: currentFolderID)
+    }
+
+    private var displayedBookmarks: [SafariBookmarkItem] {
+        activeFolder?.children ?? browser.bookmarks
+    }
+
+    private var breadcrumbs: [SafariBookmarkItem] {
+        guard let currentFolderID else { return [] }
+        return browser.breadcrumbPath(to: currentFolderID)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
                 // Favoritos Grid
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("Favoritos")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(OrganizaTheme.textPrimary)
+                    HStack(spacing: 8) {
+                        if !breadcrumbs.isEmpty {
+                            Button {
+                                withAnimation(.easeOut(duration: 0.14)) {
+                                    currentFolderID = nil
+                                }
+                            } label: {
+                                Text("Favoritos")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                            }
+                            .buttonStyle(.plain)
+
+                            ForEach(breadcrumbs) { crumb in
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.14)) {
+                                        currentFolderID = crumb.id
+                                    }
+                                } label: {
+                                    Text(crumb.title)
+                                        .font(.system(size: 18, weight: .bold))
+                                        .foregroundStyle(crumb.id == currentFolderID ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else {
+                            Text("Favoritos")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                        }
+
                         Spacer()
+
                         Button {
                             onAddFavorite()
                         } label: {
@@ -1138,46 +1372,81 @@ private struct SafariStartPageView: View {
                     }
 
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                        ForEach(browser.bookmarks) { bm in
-                            Button {
-                                browser.navigateActiveTab(to: bm.urlString)
-                            } label: {
-                                VStack(spacing: 8) {
-                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [bm.tintColor.opacity(0.92), bm.tintColor.opacity(0.72)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
+                        ForEach(displayedBookmarks) { bm in
+                            if bm.isFolder {
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.14)) {
+                                        currentFolderID = bm.id
+                                    }
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        SafariFolderPreviewTile(folder: bm)
+                                        Text(bm.title)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.9))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Abrir carpeta") {
+                                        currentFolderID = bm.id
+                                    }
+                                    if !bm.allLeafBookmarks.isEmpty {
+                                        Button("Abrir todos en pestañas (\(bm.totalLeafCount))") {
+                                            browser.openAllBookmarks(in: bm)
+                                        }
+                                    }
+                                    Divider()
+                                    Button("Eliminar carpeta", role: .destructive) {
+                                        if currentFolderID == bm.id {
+                                            currentFolderID = nil
+                                        }
+                                        browser.removeBookmark(bm.id)
+                                    }
+                                }
+                            } else {
+                                Button {
+                                    browser.navigateActiveTab(to: bm.urlString)
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [bm.tintColor.opacity(0.92), bm.tintColor.opacity(0.72)],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
                                             )
-                                        )
-                                        .frame(width: 64, height: 64)
-                                        .overlay(
-                                            Text(bm.monogram)
-                                                .font(.system(size: 25, weight: .bold, design: .rounded))
-                                                .foregroundStyle(.white)
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                                .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
-                                        )
-                                        .shadow(color: Color.black.opacity(0.28), radius: 6, y: 3)
+                                            .frame(width: 64, height: 64)
+                                            .overlay(
+                                                Text(bm.monogram)
+                                                    .font(.system(size: 25, weight: .bold, design: .rounded))
+                                                    .foregroundStyle(.white)
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                                            )
+                                            .shadow(color: Color.black.opacity(0.28), radius: 6, y: 3)
 
-                                    Text(bm.title)
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.9))
-                                        .lineLimit(1)
+                                        Text(bm.title)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .foregroundStyle(OrganizaTheme.textPrimary.opacity(0.9))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
                                 }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("Abrir en nueva pestaña") {
-                                    browser.createTab(initialURL: bm.urlString, select: true)
-                                }
-                                Divider()
-                                Button("Eliminar de Favoritos", role: .destructive) {
-                                    browser.removeBookmark(bm.id)
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Abrir en nueva pestaña") {
+                                        browser.createTab(initialURL: bm.urlString, select: true)
+                                    }
+                                    Divider()
+                                    Button("Eliminar de Favoritos", role: .destructive) {
+                                        browser.removeBookmark(bm.id)
+                                    }
                                 }
                             }
                         }
@@ -1707,7 +1976,7 @@ private struct SafariSettingsPopover: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(OrganizaTheme.textSecondary)
                     Spacer()
-                    Text("\(browser.bookmarks.count)")
+                    Text("\(browser.totalBookmarksCount)")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(OrganizaTheme.textSecondary)
                 }
@@ -1728,7 +1997,7 @@ private struct SafariSettingsPopover: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(browser.bookmarks.isEmpty)
+                    .disabled(browser.totalBookmarksCount == 0)
                 }
             }
 
@@ -2325,11 +2594,59 @@ private struct SafariDownloadToastView: View {
     }
 }
 
+private struct SafariFolderPreviewTile: View {
+    let folder: SafariBookmarkItem
+
+    var body: some View {
+        let previewItems = Array(folder.children.prefix(4))
+        RoundedRectangle(cornerRadius: 15, style: .continuous)
+            .fill(Color.white.opacity(0.08))
+            .frame(width: 64, height: 64)
+            .overlay(
+                Group {
+                    if previewItems.isEmpty {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 24))
+                            .foregroundStyle(folder.tintColor)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.fixed(20), spacing: 5), GridItem(.fixed(20), spacing: 5)], spacing: 5) {
+                            ForEach(previewItems) { child in
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(child.tintColor.opacity(0.92))
+                                    .frame(width: 20, height: 20)
+                                    .overlay(
+                                        Group {
+                                            if child.isFolder {
+                                                Image(systemName: "folder.fill")
+                                                    .font(.system(size: 9))
+                                                    .foregroundStyle(.white)
+                                            } else {
+                                                Text(child.monogram)
+                                                    .font(.system(size: 9.5, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                            }
+                                        }
+                                    )
+                            }
+                        }
+                    }
+                }
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.24), radius: 6, y: 3)
+    }
+}
+
 private struct AddFavoriteSheet: View {
     @Environment(\.dismiss) private var dismiss
+    let folderOptions: [(id: UUID, pathTitle: String)]
     @State private var title = ""
     @State private var url = ""
-    let onSave: (String, String) -> Void
+    @State private var selectedFolderID: UUID? = nil
+    let onSave: (String, String, UUID?) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -2352,6 +2669,22 @@ private struct AddFavoriteSheet: View {
                     .textFieldStyle(.roundedBorder)
             }
 
+            if !folderOptions.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Carpeta")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                    Picker("", selection: $selectedFolderID) {
+                        Text("Favoritos (raíz)").tag(UUID?.none)
+                        ForEach(folderOptions, id: \.id) { opt in
+                            Text(opt.pathTitle).tag(Optional(opt.id))
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+            }
+
             HStack {
                 Spacer()
                 Button("Cancelar") {
@@ -2360,7 +2693,7 @@ private struct AddFavoriteSheet: View {
                 .keyboardShortcut(.cancelAction)
 
                 Button("Añadir") {
-                    onSave(title, url)
+                    onSave(title, url, selectedFolderID)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)

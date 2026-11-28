@@ -10,10 +10,55 @@ struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     var title: String
     var urlString: String
     var isPinnedFavorite: Bool = true
+    var isFolder: Bool = false
+    var children: [SafariBookmarkItem] = []
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, urlString, isPinnedFavorite, isFolder, children
+    }
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        urlString: String = "",
+        isPinnedFavorite: Bool = true,
+        isFolder: Bool = false,
+        children: [SafariBookmarkItem] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.urlString = urlString
+        self.isPinnedFavorite = isPinnedFavorite
+        self.isFolder = isFolder
+        self.children = children
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.title = try container.decode(String.self, forKey: .title)
+        self.urlString = try container.decodeIfPresent(String.self, forKey: .urlString) ?? ""
+        self.isPinnedFavorite = try container.decodeIfPresent(Bool.self, forKey: .isPinnedFavorite) ?? true
+        self.isFolder = try container.decodeIfPresent(Bool.self, forKey: .isFolder) ?? false
+        self.children = try container.decodeIfPresent([SafariBookmarkItem].self, forKey: .children) ?? []
+    }
 
     var host: String {
+        if isFolder { return "\(totalLeafCount) elementos" }
         guard let url = URL(string: urlString), let host = url.host else { return urlString }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    var allLeafBookmarks: [SafariBookmarkItem] {
+        if !isFolder {
+            return [self]
+        }
+        return children.flatMap { $0.allLeafBookmarks }
+    }
+
+    var totalLeafCount: Int {
+        if !isFolder { return 1 }
+        return children.reduce(0) { $0 + $1.totalLeafCount }
     }
 
     var monogram: String {
@@ -34,7 +79,8 @@ struct SafariBookmarkItem: Identifiable, Codable, Equatable {
             Color(red: 0.196, green: 0.678, blue: 0.902),
             Color(red: 0.686, green: 0.322, blue: 0.871)
         ]
-        let sum = host.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        let seed = isFolder ? title : host
+        let sum = seed.unicodeScalars.reduce(0) { $0 + Int($1.value) }
         return palette[sum % palette.count]
     }
 }
@@ -1081,7 +1127,7 @@ final class SafariBrowserStore: ObservableObject {
         var result: [SafariAutocompleteSuggestion] = []
         var seen = Set<String>()
 
-        for bm in bookmarks {
+        for bm in allLeafBookmarks {
             if bm.title.lowercased().contains(q) || bm.urlString.lowercased().contains(q) {
                 if seen.insert(bm.urlString.lowercased()).inserted {
                     result.append(
@@ -1120,6 +1166,52 @@ final class SafariBrowserStore: ObservableObject {
         return result
     }
 
+    var allLeafBookmarks: [SafariBookmarkItem] {
+        bookmarks.flatMap { $0.allLeafBookmarks }
+    }
+
+    var totalBookmarksCount: Int {
+        bookmarks.reduce(0) { $0 + $1.totalLeafCount }
+    }
+
+    var allFolderOptions: [(id: UUID, pathTitle: String)] {
+        var result: [(UUID, String)] = []
+        func walk(_ items: [SafariBookmarkItem], prefix: String) {
+            for item in items where item.isFolder {
+                let path = prefix.isEmpty ? item.title : "\(prefix) › \(item.title)"
+                result.append((item.id, path))
+                walk(item.children, prefix: path)
+            }
+        }
+        walk(bookmarks, prefix: "")
+        return result
+    }
+
+    func folder(withID id: UUID) -> SafariBookmarkItem? {
+        func find(in items: [SafariBookmarkItem]) -> SafariBookmarkItem? {
+            for item in items where item.isFolder {
+                if item.id == id { return item }
+                if let nested = find(in: item.children) { return nested }
+            }
+            return nil
+        }
+        return find(in: bookmarks)
+    }
+
+    func breadcrumbPath(to folderID: UUID) -> [SafariBookmarkItem] {
+        func search(in items: [SafariBookmarkItem], trail: [SafariBookmarkItem]) -> [SafariBookmarkItem]? {
+            for item in items where item.isFolder {
+                let nextTrail = trail + [item]
+                if item.id == folderID { return nextTrail }
+                if let found = search(in: item.children, trail: nextTrail) {
+                    return found
+                }
+            }
+            return nil
+        }
+        return search(in: bookmarks, trail: []) ?? []
+    }
+
     var activeTab: SafariTabState {
         if let found = tabs.first(where: { $0.id == activeTabID }) {
             return found
@@ -1135,7 +1227,7 @@ final class SafariBrowserStore: ObservableObject {
     var isActivePageBookmarked: Bool {
         let current = normalizedURLKey(activeTab.urlString)
         guard !current.isEmpty else { return false }
-        return bookmarks.contains { normalizedURLKey($0.urlString) == current }
+        return allLeafBookmarks.contains { normalizedURLKey($0.urlString) == current }
     }
 
     var hasActiveDownloads: Bool {
@@ -1202,6 +1294,18 @@ final class SafariBrowserStore: ObservableObject {
             navigateActiveTab(to: urlString)
         } else {
             createTab(initialURL: urlString, select: true)
+        }
+    }
+
+    func openAllBookmarks(in folderItem: SafariBookmarkItem) {
+        let links = folderItem.allLeafBookmarks
+        guard !links.isEmpty else { return }
+        for (idx, link) in links.enumerated() {
+            if idx == 0 && activeTab.isStartPage {
+                navigateActiveTab(to: link.urlString)
+            } else {
+                createTab(initialURL: link.urlString, select: idx == 0)
+            }
         }
     }
 
@@ -1273,21 +1377,21 @@ final class SafariBrowserStore: ObservableObject {
         let rawURL = activeTab.urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawURL.isEmpty else { return }
         let key = normalizedURLKey(rawURL)
-        if let existingIdx = bookmarks.firstIndex(where: { normalizedURLKey($0.urlString) == key }) {
-            bookmarks.remove(at: existingIdx)
-        } else {
-            let rawTitle = activeTab.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let item = SafariBookmarkItem(
-                title: rawTitle.isEmpty ? activeTab.displayDomain : rawTitle,
-                urlString: rawURL,
-                isPinnedFavorite: true
-            )
-            bookmarks.insert(item, at: 0)
+        if removeBookmarksMatching(urlKey: key, in: &bookmarks) {
+            saveBookmarks()
+            return
         }
+        let rawTitle = activeTab.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = SafariBookmarkItem(
+            title: rawTitle.isEmpty ? activeTab.displayDomain : rawTitle,
+            urlString: rawURL,
+            isPinnedFavorite: true
+        )
+        bookmarks.insert(item, at: 0)
         saveBookmarks()
     }
 
-    func addFavorite(title: String, urlString: String) {
+    func addFavorite(title: String, urlString: String, parentFolderID: UUID? = nil) {
         let resolved = Self.resolveUserInput(urlString)
         guard !resolved.isEmpty else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1297,13 +1401,74 @@ final class SafariBrowserStore: ObservableObject {
             urlString: resolved,
             isPinnedFavorite: true
         )
+        if let folderID = parentFolderID, insertBookmark(item, intoFolderID: folderID, items: &bookmarks) {
+            saveBookmarks()
+            return
+        }
         bookmarks.append(item)
         saveBookmarks()
     }
 
-    func removeBookmark(_ id: UUID) {
-        bookmarks.removeAll { $0.id == id }
+    func createFolder(title: String, parentFolderID: UUID? = nil) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return }
+        let folderItem = SafariBookmarkItem(
+            title: String(cleanTitle.prefix(60)),
+            urlString: "",
+            isPinnedFavorite: true,
+            isFolder: true,
+            children: []
+        )
+        if let parentFolderID, insertBookmark(folderItem, intoFolderID: parentFolderID, items: &bookmarks) {
+            saveBookmarks()
+            return
+        }
+        bookmarks.append(folderItem)
         saveBookmarks()
+    }
+
+    func removeBookmark(_ id: UUID) {
+        removeBookmarkRecursively(id, in: &bookmarks)
+        saveBookmarks()
+    }
+
+    private func insertBookmark(_ item: SafariBookmarkItem, intoFolderID folderID: UUID, items: inout [SafariBookmarkItem]) -> Bool {
+        for idx in items.indices {
+            if items[idx].isFolder && items[idx].id == folderID {
+                items[idx].children.append(item)
+                return true
+            }
+            if items[idx].isFolder && insertBookmark(item, intoFolderID: folderID, items: &items[idx].children) {
+                return true
+            }
+        }
+        return false
+    }
+
+    @discardableResult
+    private func removeBookmarkRecursively(_ id: UUID, in items: inout [SafariBookmarkItem]) -> Bool {
+        let before = items.count
+        items.removeAll { $0.id == id }
+        var removed = items.count != before
+        for idx in items.indices where items[idx].isFolder {
+            if removeBookmarkRecursively(id, in: &items[idx].children) {
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    @discardableResult
+    private func removeBookmarksMatching(urlKey: String, in items: inout [SafariBookmarkItem]) -> Bool {
+        let before = items.count
+        items.removeAll { !$0.isFolder && normalizedURLKey($0.urlString) == urlKey }
+        var removed = items.count != before
+        for idx in items.indices where items[idx].isFolder {
+            if removeBookmarksMatching(urlKey: urlKey, in: &items[idx].children) {
+                removed = true
+            }
+        }
+        return removed
     }
 
     func importBookmarksWithPanel(completion: @escaping (String) -> Void = { _ in }) {
@@ -1322,28 +1487,61 @@ final class SafariBrowserStore: ObservableObject {
                 do {
                     let data = try Data(contentsOf: url)
                     let parsed = self.parseBookmarks(from: data, fileExtension: url.pathExtension.lowercased())
-                    guard !parsed.isEmpty else {
+                    let importedLeafCount = parsed.reduce(0) { $0 + $1.totalLeafCount }
+                    guard importedLeafCount > 0 else {
                         completion("No se encontraron favoritos válidos en el archivo")
                         return
                     }
-                    var existingKeys = Set(self.bookmarks.map { self.normalizedURLKey($0.urlString) })
-                    var addedCount = 0
-                    for item in parsed {
-                        let key = self.normalizedURLKey(item.urlString)
-                        if !key.isEmpty && existingKeys.insert(key).inserted {
-                            self.bookmarks.append(item)
-                            addedCount += 1
+
+                    var replaceExisting = false
+                    if !self.bookmarks.isEmpty {
+                        let alert = NSAlert()
+                        alert.messageText = "Importar \(importedLeafCount) favoritos"
+                        alert.informativeText = "¿Quieres combinarlos con tus favoritos actuales (manteniendo las carpetas) o reemplazar los actuales?"
+                        alert.addButton(withTitle: "Combinar con carpetas")
+                        alert.addButton(withTitle: "Reemplazar actuales")
+                        alert.addButton(withTitle: "Cancelar")
+                        let choice = alert.runModal()
+                        if choice == .alertThirdButtonReturn {
+                            completion("Importación cancelada")
+                            return
                         }
+                        replaceExisting = (choice == .alertSecondButtonReturn)
                     }
-                    if addedCount > 0 {
+
+                    if replaceExisting {
+                        var seen = Set<String>()
+                        var nextList: [SafariBookmarkItem] = []
+                        let added = self.mergeBookmarkItems(parsed, into: &nextList, seenURLs: &seen)
+                        self.bookmarks = nextList
+                        self.saveBookmarks()
+                        completion(added == 1 ? "1 favorito importado en carpetas" : "\(added) favoritos importados con sus carpetas")
+                        return
+                    }
+
+                    // Promote any flat root bookmark that belongs inside an imported folder
+                    let incomingFolderURLs = Set(
+                        parsed.filter { $0.isFolder }
+                            .flatMap { $0.allLeafBookmarks }
+                            .map { self.normalizedURLKey($0.urlString) }
+                    )
+                    if !incomingFolderURLs.isEmpty {
+                        self.bookmarks.removeAll { !$0.isFolder && incomingFolderURLs.contains(self.normalizedURLKey($0.urlString)) }
+                    }
+
+                    var existingKeys = Set(self.allLeafBookmarks.map { self.normalizedURLKey($0.urlString) })
+                    let addedCount = self.mergeBookmarkItems(parsed, into: &self.bookmarks, seenURLs: &existingKeys)
+                    if addedCount > 0 || !incomingFolderURLs.isEmpty {
                         self.saveBookmarks()
                     }
-                    if addedCount == 0 {
+                    if addedCount == 0 && incomingFolderURLs.isEmpty {
                         completion("Todos esos favoritos ya existían")
+                    } else if addedCount == 0 {
+                        completion("Favoritos organizados en sus carpetas")
                     } else if addedCount == 1 {
                         completion("1 favorito importado")
                     } else {
-                        completion("\(addedCount) favoritos importados")
+                        completion("\(addedCount) favoritos importados con sus carpetas")
                     }
                 } catch {
                     completion("No se pudo leer el archivo")
@@ -1352,8 +1550,49 @@ final class SafariBrowserStore: ObservableObject {
         }
     }
 
+    @discardableResult
+    private func mergeBookmarkItems(
+        _ incoming: [SafariBookmarkItem],
+        into destination: inout [SafariBookmarkItem],
+        seenURLs: inout Set<String>
+    ) -> Int {
+        var added = 0
+        for item in incoming {
+            if item.isFolder {
+                let titleKey = item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if let existingIdx = destination.firstIndex(where: {
+                    $0.isFolder && $0.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == titleKey
+                }) {
+                    added += mergeBookmarkItems(item.children, into: &destination[existingIdx].children, seenURLs: &seenURLs)
+                } else {
+                    var folderChildren: [SafariBookmarkItem] = []
+                    let childAdded = mergeBookmarkItems(item.children, into: &folderChildren, seenURLs: &seenURLs)
+                    if !folderChildren.isEmpty {
+                        destination.append(
+                            SafariBookmarkItem(
+                                title: item.title,
+                                urlString: "",
+                                isPinnedFavorite: true,
+                                isFolder: true,
+                                children: folderChildren
+                            )
+                        )
+                        added += childAdded
+                    }
+                }
+            } else {
+                let key = normalizedURLKey(item.urlString)
+                if !key.isEmpty && seenURLs.insert(key).inserted {
+                    destination.append(item)
+                    added += 1
+                }
+            }
+        }
+        return added
+    }
+
     func exportBookmarksWithPanel(completion: @escaping (String) -> Void = { _ in }) {
-        guard !bookmarks.isEmpty else {
+        guard totalBookmarksCount > 0 else {
             completion("No hay favoritos para exportar")
             return
         }
@@ -1370,7 +1609,7 @@ final class SafariBrowserStore: ObservableObject {
                 do {
                     let html = self.exportBookmarksHTML()
                     try html.write(to: url, atomically: true, encoding: .utf8)
-                    let count = self.bookmarks.count
+                    let count = self.totalBookmarksCount
                     completion(count == 1 ? "1 favorito exportado" : "\(count) favoritos exportados")
                 } catch {
                     completion("No se pudo guardar el archivo")
@@ -1382,59 +1621,193 @@ final class SafariBrowserStore: ObservableObject {
     private func parseBookmarks(from data: Data, fileExtension: String) -> [SafariBookmarkItem] {
         if fileExtension == "json" {
             if let decoded = try? JSONDecoder().decode([SafariBookmarkItem].self, from: data) {
-                return decoded.filter { isSupportedBookmarkURL($0.urlString) }
+                return sanitizeImportedTree(decoded)
             }
             if let rawArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-                var items: [SafariBookmarkItem] = []
-                for dict in rawArray {
-                    let urlStr = (dict["urlString"] as? String ?? dict["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard isSupportedBookmarkURL(urlStr) else { continue }
-                    let rawTitle = (dict["title"] as? String ?? dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    let host = URL(string: urlStr)?.host ?? urlStr
-                    items.append(
-                        SafariBookmarkItem(
-                            title: rawTitle.isEmpty ? host : String(rawTitle.prefix(80)),
-                            urlString: urlStr,
-                            isPinnedFavorite: true
-                        )
-                    )
-                }
-                return items
+                return parseJSONBookmarkArray(rawArray)
             }
         }
 
         guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return []
         }
-        let pattern = #"<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
-            return []
-        }
+        return parseBookmarksHTMLHierarchy(html)
+    }
 
-        let nsRange = NSRange(html.startIndex..<html.endIndex, in: html)
-        let matches = regex.matches(in: html, options: [], range: nsRange)
-        var parsed: [SafariBookmarkItem] = []
-        for match in matches {
-            guard match.numberOfRanges >= 3,
-                  let hrefRange = Range(match.range(at: 1), in: html),
-                  let titleRange = Range(match.range(at: 2), in: html) else {
+    private func sanitizeImportedTree(_ items: [SafariBookmarkItem]) -> [SafariBookmarkItem] {
+        var result: [SafariBookmarkItem] = []
+        for item in items {
+            if item.isFolder {
+                let kids = sanitizeImportedTree(item.children)
+                if !kids.isEmpty {
+                    result.append(
+                        SafariBookmarkItem(
+                            title: item.title.isEmpty ? "Carpeta" : String(item.title.prefix(80)),
+                            urlString: "",
+                            isPinnedFavorite: true,
+                            isFolder: true,
+                            children: kids
+                        )
+                    )
+                }
+            } else if isSupportedBookmarkURL(item.urlString) {
+                result.append(item)
+            }
+        }
+        return result
+    }
+
+    private func parseJSONBookmarkArray(_ rawArray: [[String: Any]]) -> [SafariBookmarkItem] {
+        var items: [SafariBookmarkItem] = []
+        for dict in rawArray {
+            let isFolderFlag = (dict["isFolder"] as? Bool) ?? false
+            let rawTitle = (dict["title"] as? String ?? dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if isFolderFlag || dict["children"] != nil {
+                let childrenRaw = (dict["children"] as? [[String: Any]]) ?? []
+                let parsedChildren = parseJSONBookmarkArray(childrenRaw)
+                if !parsedChildren.isEmpty {
+                    items.append(
+                        SafariBookmarkItem(
+                            title: rawTitle.isEmpty ? "Carpeta" : String(rawTitle.prefix(80)),
+                            urlString: "",
+                            isPinnedFavorite: true,
+                            isFolder: true,
+                            children: parsedChildren
+                        )
+                    )
+                }
                 continue
             }
-            let rawHref = decodeHTML(String(html[hrefRange])).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard isSupportedBookmarkURL(rawHref) else { continue }
-            let strippedTitle = decodeHTML(
-                String(html[titleRange]).replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
-            ).trimmingCharacters(in: .whitespacesAndNewlines)
-            let host = URL(string: rawHref)?.host ?? rawHref
-            parsed.append(
+            let urlStr = (dict["urlString"] as? String ?? dict["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard isSupportedBookmarkURL(urlStr) else { continue }
+            let host = URL(string: urlStr)?.host ?? urlStr
+            items.append(
                 SafariBookmarkItem(
-                    title: strippedTitle.isEmpty ? host : String(strippedTitle.prefix(80)),
-                    urlString: rawHref,
+                    title: rawTitle.isEmpty ? host : String(rawTitle.prefix(80)),
+                    urlString: urlStr,
                     isPinnedFavorite: true
                 )
             )
         }
-        return parsed
+        return items
+    }
+
+    private func parseBookmarksHTMLHierarchy(_ html: String) -> [SafariBookmarkItem] {
+        let tokenPattern = #"<dl\b[^>]*>|</dl\b[^>]*>|<h3\b[^>]*>(.*?)</h3>|<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        guard let regex = try? NSRegularExpression(pattern: tokenPattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+            return []
+        }
+
+        struct FolderFrame {
+            var title: String
+            var items: [SafariBookmarkItem] = []
+        }
+
+        var rootItems: [SafariBookmarkItem] = []
+        var stack: [FolderFrame] = []
+        var pendingFolderTitle: String? = nil
+
+        let nsRange = NSRange(html.startIndex..<html.endIndex, in: html)
+        let matches = regex.matches(in: html, options: [], range: nsRange)
+
+        for match in matches {
+            guard let fullRange = Range(match.range(at: 0), in: html) else { continue }
+            let token = String(html[fullRange])
+            let lower = token.lowercased()
+
+            if lower.hasPrefix("<dl") {
+                stack.append(FolderFrame(title: pendingFolderTitle ?? "", items: []))
+                pendingFolderTitle = nil
+            } else if lower.hasPrefix("</dl") {
+                pendingFolderTitle = nil
+                guard let popped = stack.popLast() else { continue }
+                if popped.title.isEmpty {
+                    if !stack.isEmpty {
+                        stack[stack.count - 1].items.append(contentsOf: popped.items)
+                    } else {
+                        rootItems.append(contentsOf: popped.items)
+                    }
+                } else if !popped.items.isEmpty {
+                    let folderNode = SafariBookmarkItem(
+                        title: popped.title,
+                        urlString: "",
+                        isPinnedFavorite: true,
+                        isFolder: true,
+                        children: popped.items
+                    )
+                    if !stack.isEmpty {
+                        stack[stack.count - 1].items.append(folderNode)
+                    } else {
+                        rootItems.append(folderNode)
+                    }
+                }
+            } else if lower.hasPrefix("<h3"),
+                      match.numberOfRanges >= 2,
+                      let titleRange = Range(match.range(at: 1), in: html) {
+                let rawTitle = String(html[titleRange])
+                    .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                let cleaned = decodeHTML(rawTitle).trimmingCharacters(in: .whitespacesAndNewlines)
+                pendingFolderTitle = cleaned.isEmpty ? "Carpeta" : String(cleaned.prefix(80))
+            } else if lower.hasPrefix("<a"),
+                      match.numberOfRanges >= 4,
+                      let hrefRange = Range(match.range(at: 2), in: html),
+                      let linkTitleRange = Range(match.range(at: 3), in: html) {
+                pendingFolderTitle = nil
+                let rawHref = decodeHTML(String(html[hrefRange])).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard isSupportedBookmarkURL(rawHref) else { continue }
+                let rawLinkTitle = String(html[linkTitleRange])
+                    .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                let cleanedTitle = decodeHTML(rawLinkTitle).trimmingCharacters(in: .whitespacesAndNewlines)
+                let host = URL(string: rawHref)?.host ?? rawHref
+                let bookmark = SafariBookmarkItem(
+                    title: cleanedTitle.isEmpty ? host : String(cleanedTitle.prefix(80)),
+                    urlString: rawHref,
+                    isPinnedFavorite: true
+                )
+                if !stack.isEmpty {
+                    stack[stack.count - 1].items.append(bookmark)
+                } else {
+                    rootItems.append(bookmark)
+                }
+            }
+        }
+
+        while let remaining = stack.popLast() {
+            if remaining.title.isEmpty {
+                rootItems.append(contentsOf: remaining.items)
+            } else if !remaining.items.isEmpty {
+                rootItems.append(
+                    SafariBookmarkItem(
+                        title: remaining.title,
+                        urlString: "",
+                        isPinnedFavorite: true,
+                        isFolder: true,
+                        children: remaining.items
+                    )
+                )
+            }
+        }
+
+        // Unwrap Safari/Chrome's built-in outer Favorites Bar container so user folders & links sit at root
+        let rootFavoritesBarNames: Set<String> = [
+            "favoritos", "favorites", "favorites bar", "barra de favoritos",
+            "bookmarks bar", "barra de marcadores"
+        ]
+        var unwrapped: [SafariBookmarkItem] = []
+        for item in rootItems {
+            let key = item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if item.isFolder && rootFavoritesBarNames.contains(key) {
+                unwrapped.append(contentsOf: item.children)
+            } else {
+                unwrapped.append(item)
+            }
+        }
+        if unwrapped.count == 1,
+           unwrapped[0].isFolder,
+           ["marcadores", "bookmarks"].contains(unwrapped[0].title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+            return unwrapped[0].children
+        }
+        return unwrapped
     }
 
     private func isSupportedBookmarkURL(_ raw: String) -> Bool {
@@ -1456,11 +1829,24 @@ final class SafariBrowserStore: ObservableObject {
             "    <DT><H3 ADD_DATE=\"\(timestamp)\" LAST_MODIFIED=\"\(timestamp)\">Favoritos</H3>",
             "    <DL><p>"
         ]
-        for bm in bookmarks {
-            let safeURL = escapeHTML(bm.urlString)
-            let safeTitle = escapeHTML(bm.title)
-            lines.append("        <DT><A HREF=\"\(safeURL)\" ADD_DATE=\"\(timestamp)\">\(safeTitle)</A>")
+
+        func appendNodes(_ items: [SafariBookmarkItem], indent: String) {
+            for item in items {
+                if item.isFolder {
+                    let safeTitle = escapeHTML(item.title)
+                    lines.append("\(indent)<DT><H3 ADD_DATE=\"\(timestamp)\" LAST_MODIFIED=\"\(timestamp)\">\(safeTitle)</H3>")
+                    lines.append("\(indent)<DL><p>")
+                    appendNodes(item.children, indent: indent + "    ")
+                    lines.append("\(indent)</DL><p>")
+                } else {
+                    let safeURL = escapeHTML(item.urlString)
+                    let safeTitle = escapeHTML(item.title)
+                    lines.append("\(indent)<DT><A HREF=\"\(safeURL)\" ADD_DATE=\"\(timestamp)\">\(safeTitle)</A>")
+                }
+            }
         }
+
+        appendNodes(bookmarks, indent: "        ")
         lines.append("    </DL><p>")
         lines.append("</DL><p>")
         return lines.joined(separator: "\n")
