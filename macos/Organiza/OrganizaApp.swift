@@ -92,6 +92,18 @@ struct OrganizaApp: App {
 
                 Divider()
 
+                Button("Importar favoritos…") {
+                    store.selectMainTab(.browser)
+                    store.safariBrowser.importBookmarksWithPanel()
+                }
+
+                Button("Exportar favoritos…") {
+                    store.selectMainTab(.browser)
+                    store.safariBrowser.exportBookmarksWithPanel()
+                }
+
+                Divider()
+
                 Button("Acercar") {
                     if store.selectedTab == .browser {
                         store.safariBrowser.zoomIn()

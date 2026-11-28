@@ -1653,6 +1653,42 @@ private struct SafariSettingsPopover: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
+            // Favoritos (Importar / Exportar)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Favoritos")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                    Spacer()
+                    Text("\(browser.bookmarks.count)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Importar favoritos…") {
+                        browser.importBookmarksWithPanel { msg in
+                            showFeedback(msg)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("Exportar favoritos…") {
+                        browser.exportBookmarksWithPanel { msg in
+                            showFeedback(msg)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(browser.bookmarks.isEmpty)
+                }
+            }
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
             // Privacidad y datos
             VStack(alignment: .leading, spacing: 8) {
                 Text("Privacidad")

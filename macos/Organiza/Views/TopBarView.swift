@@ -27,10 +27,8 @@ struct TopBarView: View {
 
     private var appVersionLabel: String {
         let short = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "1.0.0"
-        let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return build.isEmpty ? "v\(short)" : "v\(short) (\(build))"
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "1.1.0"
+        return short.isEmpty ? "v1.1.0" : "v\(short)"
     }
 
     var body: some View {

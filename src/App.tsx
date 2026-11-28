@@ -1089,7 +1089,7 @@ export default function App() {
                 Organiza
               </span>
               <span className="mt-0.5 font-mono text-[9.5px] font-medium text-[#98989f]">
-                v1.0.0
+                v1.1.0
               </span>
             </div>
           </div>

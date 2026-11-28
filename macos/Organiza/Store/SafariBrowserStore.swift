@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import WebKit
 import AppKit
+import UniformTypeIdentifiers
 
 struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
@@ -1160,6 +1161,184 @@ final class SafariBrowserStore: ObservableObject {
     func removeBookmark(_ id: UUID) {
         bookmarks.removeAll { $0.id == id }
         saveBookmarks()
+    }
+
+    func importBookmarksWithPanel(completion: @escaping (String) -> Void = { _ in }) {
+        let panel = NSOpenPanel()
+        panel.title = "Importar favoritos"
+        panel.message = "Selecciona un archivo HTML de marcadores (Safari, Chrome, Edge) o JSON."
+        panel.allowedContentTypes = [.html, .json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                do {
+                    let data = try Data(contentsOf: url)
+                    let parsed = self.parseBookmarks(from: data, fileExtension: url.pathExtension.lowercased())
+                    guard !parsed.isEmpty else {
+                        completion("No se encontraron favoritos válidos en el archivo")
+                        return
+                    }
+                    var existingKeys = Set(self.bookmarks.map { self.normalizedURLKey($0.urlString) })
+                    var addedCount = 0
+                    for item in parsed {
+                        let key = self.normalizedURLKey(item.urlString)
+                        if !key.isEmpty && existingKeys.insert(key).inserted {
+                            self.bookmarks.append(item)
+                            addedCount += 1
+                        }
+                    }
+                    if addedCount > 0 {
+                        self.saveBookmarks()
+                    }
+                    if addedCount == 0 {
+                        completion("Todos esos favoritos ya existían")
+                    } else if addedCount == 1 {
+                        completion("1 favorito importado")
+                    } else {
+                        completion("\(addedCount) favoritos importados")
+                    }
+                } catch {
+                    completion("No se pudo leer el archivo")
+                }
+            }
+        }
+    }
+
+    func exportBookmarksWithPanel(completion: @escaping (String) -> Void = { _ in }) {
+        guard !bookmarks.isEmpty else {
+            completion("No hay favoritos para exportar")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = "Exportar favoritos"
+        panel.message = "Guarda tus favoritos en formato HTML compatible con Safari y Chrome."
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = "Favoritos Organiza.html"
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                do {
+                    let html = self.exportBookmarksHTML()
+                    try html.write(to: url, atomically: true, encoding: .utf8)
+                    let count = self.bookmarks.count
+                    completion(count == 1 ? "1 favorito exportado" : "\(count) favoritos exportados")
+                } catch {
+                    completion("No se pudo guardar el archivo")
+                }
+            }
+        }
+    }
+
+    private func parseBookmarks(from data: Data, fileExtension: String) -> [SafariBookmarkItem] {
+        if fileExtension == "json" {
+            if let decoded = try? JSONDecoder().decode([SafariBookmarkItem].self, from: data) {
+                return decoded.filter { isSupportedBookmarkURL($0.urlString) }
+            }
+            if let rawArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                var items: [SafariBookmarkItem] = []
+                for dict in rawArray {
+                    let urlStr = (dict["urlString"] as? String ?? dict["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard isSupportedBookmarkURL(urlStr) else { continue }
+                    let rawTitle = (dict["title"] as? String ?? dict["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let host = URL(string: urlStr)?.host ?? urlStr
+                    items.append(
+                        SafariBookmarkItem(
+                            title: rawTitle.isEmpty ? host : String(rawTitle.prefix(80)),
+                            urlString: urlStr,
+                            isPinnedFavorite: true
+                        )
+                    )
+                }
+                return items
+            }
+        }
+
+        guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+            return []
+        }
+        let pattern = #"<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+            return []
+        }
+
+        let nsRange = NSRange(html.startIndex..<html.endIndex, in: html)
+        let matches = regex.matches(in: html, options: [], range: nsRange)
+        var parsed: [SafariBookmarkItem] = []
+        for match in matches {
+            guard match.numberOfRanges >= 3,
+                  let hrefRange = Range(match.range(at: 1), in: html),
+                  let titleRange = Range(match.range(at: 2), in: html) else {
+                continue
+            }
+            let rawHref = decodeHTML(String(html[hrefRange])).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard isSupportedBookmarkURL(rawHref) else { continue }
+            let strippedTitle = decodeHTML(
+                String(html[titleRange]).replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+            let host = URL(string: rawHref)?.host ?? rawHref
+            parsed.append(
+                SafariBookmarkItem(
+                    title: strippedTitle.isEmpty ? host : String(strippedTitle.prefix(80)),
+                    urlString: rawHref,
+                    isPinnedFavorite: true
+                )
+            )
+        }
+        return parsed
+    }
+
+    private func isSupportedBookmarkURL(_ raw: String) -> Bool {
+        let lower = raw.lowercased()
+        return lower.hasPrefix("http://") || lower.hasPrefix("https://")
+    }
+
+    private func exportBookmarksHTML() -> String {
+        let timestamp = Int(Date().timeIntervalSince1970)
+        var lines: [String] = [
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+            "<!-- This is an automatically generated file.",
+            "     It will be read and overwritten.",
+            "     DO NOT EDIT! -->",
+            "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">",
+            "<TITLE>Favoritos de Organiza</TITLE>",
+            "<H1>Favoritos</H1>",
+            "<DL><p>",
+            "    <DT><H3 ADD_DATE=\"\(timestamp)\" LAST_MODIFIED=\"\(timestamp)\">Favoritos</H3>",
+            "    <DL><p>"
+        ]
+        for bm in bookmarks {
+            let safeURL = escapeHTML(bm.urlString)
+            let safeTitle = escapeHTML(bm.title)
+            lines.append("        <DT><A HREF=\"\(safeURL)\" ADD_DATE=\"\(timestamp)\">\(safeTitle)</A>")
+        }
+        lines.append("    </DL><p>")
+        lines.append("</DL><p>")
+        return lines.joined(separator: "\n")
+    }
+
+    private func escapeHTML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    private func decodeHTML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
     }
 
     func clearHistory() {

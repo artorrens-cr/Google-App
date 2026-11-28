@@ -14,12 +14,17 @@ workflows:
           xcodegen generate --spec macos/project.yml
       - name: Build Organiza.app (Personal / Unsigned)
         script: |
+          BUILD_NUM="${CM_BUILD_NUMBER:-${BUILD_NUMBER:-}}"
+          if [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM=$(git rev-list --count HEAD 2>/dev/null || echo "1")
+          fi
           xcodebuild \
             -project macos/Organiza.xcodeproj \
             -scheme Organiza \
             -configuration Release \
             -derivedDataPath build \
-            CURRENT_PROJECT_VERSION="${CM_BUILD_NUMBER:-2}" \
+            MARKETING_VERSION="1.1.${BUILD_NUM}" \
+            CURRENT_PROJECT_VERSION="${BUILD_NUM}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \

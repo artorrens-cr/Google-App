@@ -1,7 +1,8 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   Globe,
   Lock,
   Plus,
@@ -10,6 +11,7 @@ import {
   Settings,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 
@@ -71,8 +73,33 @@ function getHost(url: string): string {
   }
 }
 
+const BOOKMARKS_STORAGE_KEY = 'organiza_web_safari_bookmarks_v1';
+
+function normalizeUrlKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function SafariBrowserPreview() {
-  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(DEFAULT_BOOKMARKS);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as BookmarkItem[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_BOOKMARKS;
+  });
   const [tabs, setTabs] = useState<Array<{id: string; title: string; url: string}>>([
     {id: 'tab-1', title: 'Página de inicio', url: ''},
   ]);
@@ -84,9 +111,125 @@ export function SafariBrowserPreview() {
   const [alwaysShowTabStripInSeparate, setAlwaysShowTabStripInSeparate] = useState(false);
   const [searchEngine, setSearchEngine] = useState<SearchEngineId>('google');
   const [showingSettings, setShowingSettings] = useState(false);
+  const [bookmarkFeedback, setBookmarkFeedback] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [newFavTitle, setNewFavTitle] = useState('');
   const [newFavUrl, setNewFavUrl] = useState('');
   const [addingFav, setAddingFav] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(bookmarks));
+    } catch {
+      // ignore storage errors
+    }
+  }, [bookmarks]);
+
+  const showTempFeedback = (msg: string) => {
+    setBookmarkFeedback(msg);
+    setTimeout(() => {
+      setBookmarkFeedback((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  };
+
+  const handleExportBookmarks = () => {
+    if (bookmarks.length === 0) {
+      showTempFeedback('No hay favoritos para exportar');
+      return;
+    }
+    const ts = Math.floor(Date.now() / 1000);
+    const lines = [
+      '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+      '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+      '<TITLE>Favoritos de Organiza</TITLE>',
+      '<H1>Favoritos</H1>',
+      '<DL><p>',
+      `    <DT><H3 ADD_DATE="${ts}" LAST_MODIFIED="${ts}">Favoritos</H3>`,
+      '    <DL><p>',
+      ...bookmarks.map(
+        (bm) => `        <DT><A HREF="${escapeHtml(bm.url)}" ADD_DATE="${ts}">${escapeHtml(bm.title)}</A>`,
+      ),
+      '    </DL><p>',
+      '</DL><p>',
+    ];
+    const blob = new Blob([lines.join('\n')], {type: 'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Favoritos-Organiza.html';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showTempFeedback(`${bookmarks.length} favoritos exportados`);
+  };
+
+  const handleImportBookmarksFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const palette = ['#0A84FF', '#5856D6', '#30D158', '#FF9F0A', '#FF453A', '#30B0C7', '#AF52DE'];
+      const imported: BookmarkItem[] = [];
+
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const parsed = JSON.parse(text) as Array<{title?: string; name?: string; url?: string; urlString?: string}>;
+        if (Array.isArray(parsed)) {
+          parsed.forEach((entry, idx) => {
+            const rawUrl = (entry.url || entry.urlString || '').trim();
+            if (/^https?:\/\//i.test(rawUrl)) {
+              const title = (entry.title || entry.name || getHost(rawUrl)).trim().slice(0, 80);
+              imported.push({
+                id: `bm-${Date.now()}-${idx}`,
+                title,
+                url: rawUrl,
+                color: palette[idx % palette.length],
+              });
+            }
+          });
+        }
+      } else {
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        const anchors = Array.from(doc.querySelectorAll('a[href]'));
+        anchors.forEach((a, idx) => {
+          const href = (a.getAttribute('href') || '').trim();
+          if (/^https?:\/\//i.test(href)) {
+            const title = (a.textContent || getHost(href)).trim().slice(0, 80);
+            imported.push({
+              id: `bm-${Date.now()}-${idx}`,
+              title,
+              url: href,
+              color: palette[idx % palette.length],
+            });
+          }
+        });
+      }
+
+      if (imported.length === 0) {
+        showTempFeedback('No se encontraron favoritos válidos');
+        return;
+      }
+
+      const existing = new Set(bookmarks.map((b) => normalizeUrlKey(b.url)));
+      const uniqueNew = imported.filter((item) => {
+        const key = normalizeUrlKey(item.url);
+        if (!key || existing.has(key)) return false;
+        existing.add(key);
+        return true;
+      });
+
+      if (uniqueNew.length === 0) {
+        showTempFeedback('Todos esos favoritos ya existían');
+        return;
+      }
+
+      setBookmarks((prev) => [...prev, ...uniqueNew]);
+      showTempFeedback(`${uniqueNew.length} favoritos importados`);
+    } catch {
+      showTempFeedback('No se pudo leer el archivo');
+    }
+  };
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
   const showSeparateStrip =
@@ -396,6 +539,42 @@ export function SafariBrowserPreview() {
                     <option value="duckduckgo">DuckDuckGo</option>
                     <option value="bing">Bing</option>
                   </select>
+                </div>
+
+                <div className="space-y-2 border-t border-white/[0.08] pt-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-[#98989f]">Favoritos</span>
+                    <span className="font-mono text-[10px] text-[#98989f]">{bookmarks.length}</span>
+                  </div>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept=".html,.htm,.json"
+                    onChange={handleImportBookmarksFile}
+                    className="hidden"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => importInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-[#f5f5f7] hover:bg-white/[0.08]"
+                    >
+                      <Upload className="h-3 w-3" />
+                      Importar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportBookmarks}
+                      disabled={bookmarks.length === 0}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-[#f5f5f7] hover:bg-white/[0.08] disabled:opacity-40"
+                    >
+                      <Download className="h-3 w-3" />
+                      Exportar
+                    </button>
+                  </div>
+                  {bookmarkFeedback && (
+                    <p className="text-[10.5px] font-medium text-emerald-400">{bookmarkFeedback}</p>
+                  )}
                 </div>
               </div>
             </div>
