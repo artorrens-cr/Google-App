@@ -25,6 +25,14 @@ struct TopBarView: View {
     private let integrationTabs: [SidebarTab] = [.browser, .mail, .odoo, .teams]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
+    private var appVersionLabel: String {
+        let short = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "1.0.0"
+        let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return build.isEmpty ? "v\(short)" : "v\(short) (\(build))"
+    }
+
     var body: some View {
         ZStack {
             WindowDragArea()
@@ -36,11 +44,19 @@ struct TopBarView: View {
                         Image("OrganizaMark")
                             .resizable()
                             .interpolation(.high)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 22, height: 22)
 
-                        Text("Organiza")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Organiza")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+
+                            Text(appVersionLabel)
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.85))
+                                .lineLimit(1)
+                        }
                     }
 
                     Rectangle()

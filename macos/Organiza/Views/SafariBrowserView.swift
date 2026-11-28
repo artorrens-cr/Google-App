@@ -5,6 +5,7 @@ import AppKit
 struct SafariBrowserView: View {
     @ObservedObject var browser: SafariBrowserStore
     @State private var showingDownloadsPopover = false
+    @State private var showingSettingsPopover = false
     @State private var showingAddFavoriteSheet = false
 
     var body: some View {
@@ -14,64 +15,76 @@ struct SafariBrowserView: View {
             SafariToolbarView(
                 browser: browser,
                 activeTab: currentTab,
-                showingDownloadsPopover: $showingDownloadsPopover
+                showingDownloadsPopover: $showingDownloadsPopover,
+                showingSettingsPopover: $showingSettingsPopover
             )
             .zIndex(20)
 
-            if browser.showFavoritesBar && !browser.bookmarks.isEmpty {
-                SafariFavoritesBarView(browser: browser)
-            }
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    if browser.showFavoritesBar && !browser.bookmarks.isEmpty {
+                        SafariFavoritesBarView(browser: browser)
+                    }
 
-            if browser.tabs.count > 1 {
-                SafariTabStripView(browser: browser)
-            }
+                    if browser.shouldShowSeparateTabStrip {
+                        SafariTabStripView(browser: browser)
+                    }
 
-            HStack(spacing: 0) {
-                if browser.showSidebar {
-                    SafariSidebarView(browser: browser)
-                    Rectangle()
-                        .fill(OrganizaTheme.border)
-                        .frame(width: 1)
-                }
+                    HStack(spacing: 0) {
+                        if browser.showSidebar {
+                            SafariSidebarView(browser: browser)
+                            Rectangle()
+                                .fill(OrganizaTheme.border)
+                                .frame(width: 1)
+                        }
 
-                ZStack(alignment: .bottomTrailing) {
-                    ZStack(alignment: .topTrailing) {
-                        ZStack {
-                            ForEach(browser.tabs) { tab in
-                                SafariTabWebLayer(
-                                    tab: tab,
-                                    isActive: tab.id == browser.activeTabID,
-                                    isOverviewOpen: browser.showTabOverview
+                        ZStack(alignment: .bottomTrailing) {
+                            ZStack(alignment: .topTrailing) {
+                                ZStack {
+                                    ForEach(browser.tabs) { tab in
+                                        SafariTabWebLayer(
+                                            tab: tab,
+                                            isActive: tab.id == browser.activeTabID,
+                                            isOverviewOpen: browser.showTabOverview
+                                        )
+                                    }
+
+                                    SafariActiveOverlayLayer(
+                                        browser: browser,
+                                        tab: currentTab,
+                                        showingAddFavoriteSheet: $showingAddFavoriteSheet
+                                    )
+
+                                    if browser.showTabOverview {
+                                        SafariTabOverviewGrid(browser: browser)
+                                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(OrganizaTheme.canvasBg)
+
+                                if browser.showFindBar && !currentTab.isStartPage && !browser.showTabOverview {
+                                    SafariFindBarView(browser: browser)
+                                        .padding(.top, 10)
+                                        .padding(.trailing, 14)
+                                }
+                            }
+
+                            if let toast = browser.activeDownloadToast {
+                                SafariDownloadToastView(
+                                    record: toast,
+                                    onDismiss: { browser.dismissDownloadToast() }
                                 )
                             }
-
-                            SafariActiveOverlayLayer(
-                                browser: browser,
-                                tab: currentTab,
-                                showingAddFavoriteSheet: $showingAddFavoriteSheet
-                            )
-
-                            if browser.showTabOverview {
-                                SafariTabOverviewGrid(browser: browser)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(OrganizaTheme.canvasBg)
-
-                        if browser.showFindBar && !currentTab.isStartPage && !browser.showTabOverview {
-                            SafariFindBarView(browser: browser)
-                                .padding(.top, 10)
-                                .padding(.trailing, 14)
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
-                    if let toast = browser.activeDownloadToast {
-                        SafariDownloadToastView(
-                            record: toast,
-                            onDismiss: { browser.dismissDownloadToast() }
-                        )
-                    }
+                if browser.isEditingAddressBar && !browser.autocompleteSuggestions.isEmpty {
+                    SafariAutocompleteDropdown(browser: browser)
+                        .padding(.top, 6)
+                        .zIndex(30)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,6 +104,7 @@ private struct SafariToolbarView: View {
     @ObservedObject var browser: SafariBrowserStore
     @ObservedObject var activeTab: SafariTabState
     @Binding var showingDownloadsPopover: Bool
+    @Binding var showingSettingsPopover: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -139,13 +153,60 @@ private struct SafariToolbarView: View {
                 }
             }
 
-            Spacer(minLength: 8)
+            // Center: Compact inline tabs + active URL bar OR Separate centered URL bar
+            if browser.tabLayout == .compact && browser.tabs.count > 1 {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(browser.tabs) { tab in
+                                if tab.id == browser.activeTabID {
+                                    SafariSmartAddressBar(
+                                        browser: browser,
+                                        tab: tab,
+                                        isCompactMode: true,
+                                        canClose: true,
+                                        onClose: { browser.closeTab(tab.id) }
+                                    )
+                                    .frame(minWidth: 270, idealWidth: 420, maxWidth: 500)
+                                    .id(tab.id)
+                                } else {
+                                    SafariCompactInactiveTab(
+                                        tab: tab,
+                                        onSelect: { browser.selectTab(tab.id) },
+                                        onClose: { browser.closeTab(tab.id) }
+                                    )
+                                    .id(tab.id)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .onChange(of: browser.activeTabID) { _, id in
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            proxy.scrollTo(id, anchor: .center)
+                        }
+                    }
+                    .onChange(of: browser.tabs.count) { _, _ in
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            proxy.scrollTo(browser.activeTabID, anchor: .center)
+                        }
+                    }
+                }
+            } else {
+                Spacer(minLength: 8)
 
-            // Centered Safari Smart Search & URL Bar
-            SafariSmartAddressBar(browser: browser, tab: activeTab)
+                SafariSmartAddressBar(
+                    browser: browser,
+                    tab: activeTab,
+                    isCompactMode: browser.tabLayout == .compact,
+                    canClose: false,
+                    onClose: {}
+                )
                 .frame(maxWidth: 640)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
+            }
 
             // Trailing Safari utility cluster
             HStack(spacing: 2) {
@@ -221,6 +282,17 @@ private struct SafariToolbarView: View {
                 }
 
                 SafariToolbarIconButton(
+                    systemName: "gearshape",
+                    isActive: showingSettingsPopover,
+                    helpText: "Ajustes del navegador"
+                ) {
+                    showingSettingsPopover.toggle()
+                }
+                .popover(isPresented: $showingSettingsPopover, arrowEdge: .bottom) {
+                    SafariSettingsPopover(browser: browser)
+                }
+
+                SafariToolbarIconButton(
                     systemName: "square.on.square",
                     isActive: browser.showTabOverview,
                     helpText: "Mostrar todas las pestañas"
@@ -283,138 +355,121 @@ private struct SafariToolbarIconButton: View {
 private struct SafariSmartAddressBar: View {
     @ObservedObject var browser: SafariBrowserStore
     @ObservedObject var tab: SafariTabState
+    let isCompactMode: Bool
+    let canClose: Bool
+    let onClose: () -> Void
 
-    @State private var isEditing = false
-    @State private var draftInput = ""
     @State private var isHovered = false
     @FocusState private var fieldFocused: Bool
 
-    private var suggestions: [SafariSuggestion] {
-        let q = draftInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard isEditing, !q.isEmpty else { return [] }
-        var result: [SafariSuggestion] = []
-        var seen = Set<String>()
-
-        for bm in browser.bookmarks {
-            if bm.title.lowercased().contains(q) || bm.urlString.lowercased().contains(q) {
-                if seen.insert(bm.urlString.lowercased()).inserted {
-                    result.append(
-                        SafariSuggestion(
-                            id: "bm-\(bm.id.uuidString)",
-                            title: bm.title,
-                            subtitle: bm.host,
-                            urlString: bm.urlString,
-                            iconName: "star.fill",
-                            iconColor: Color.yellow
-                        )
-                    )
-                }
-            }
-            if result.count >= 3 { break }
-        }
-
-        for item in browser.history {
-            if item.title.lowercased().contains(q) || item.urlString.lowercased().contains(q) {
-                if seen.insert(item.urlString.lowercased()).inserted {
-                    result.append(
-                        SafariSuggestion(
-                            id: "hist-\(item.id.uuidString)",
-                            title: item.title,
-                            subtitle: item.host,
-                            urlString: item.urlString,
-                            iconName: "clock",
-                            iconColor: OrganizaTheme.textSecondary
-                        )
-                    )
-                }
-            }
-            if result.count >= 6 { break }
-        }
-
-        return result
-    }
-
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            HStack(spacing: 6) {
-                if isEditing {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(OrganizaTheme.textSecondary)
+        let isEditing = browser.isEditingAddressBar
 
-                    TextField("Buscar o escribir un sitio web", text: $draftInput)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(OrganizaTheme.textPrimary)
-                        .focused($fieldFocused)
-                        .onSubmit {
-                            let target = draftInput
-                            finishEditing(commit: true, target: target)
-                        }
-                        .onExitCommand {
-                            finishEditing(commit: false, target: "")
-                        }
+        HStack(spacing: 6) {
+            if isEditing {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
 
-                    if !draftInput.isEmpty {
-                        Button {
-                            draftInput = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11.5))
+                TextField("Buscar o escribir un sitio web", text: $browser.addressBarDraft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                    .focused($fieldFocused)
+                    .onSubmit {
+                        let target = browser.addressBarDraft
+                        finishEditing(commit: true, target: target)
+                    }
+                    .onExitCommand {
+                        finishEditing(commit: false, target: "")
+                    }
+
+                if !browser.addressBarDraft.isEmpty {
+                    Button {
+                        browser.addressBarDraft = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                // Unfocused Safari centered domain / search prompt
+                HStack(spacing: 5) {
+                    if isCompactMode && canClose && isHovered {
+                        Button(action: onClose) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
+                                .frame(width: 20, height: 20)
+                                .background(Circle().fill(Color.white.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
+                        .help("Cerrar pestaña (⌘W)")
+                    } else if !tab.isStartPage {
+                        Button {
+                            browser.toggleBookmarkForActiveTab()
+                        } label: {
+                            Image(systemName: browser.isActivePageBookmarked ? "star.fill" : "star")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(
+                                    browser.isActivePageBookmarked
+                                        ? Color.yellow
+                                        : OrganizaTheme.textSecondary.opacity(isHovered ? 0.9 : 0.45)
+                                )
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(browser.isActivePageBookmarked ? "Quitar de favoritos" : "Añadir a favoritos")
+                    } else {
+                        Spacer().frame(width: 20)
                     }
-                } else {
-                    // Unfocused Safari centered domain / search prompt
+
+                    Spacer(minLength: 4)
+
                     HStack(spacing: 5) {
-                        if !tab.isStartPage {
-                            Button {
-                                browser.toggleBookmarkForActiveTab()
-                            } label: {
-                                Image(systemName: browser.isActivePageBookmarked ? "star.fill" : "star")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(
-                                        browser.isActivePageBookmarked
-                                            ? Color.yellow
-                                            : OrganizaTheme.textSecondary.opacity(isHovered ? 0.9 : 0.45)
-                                    )
-                                    .frame(width: 20, height: 20)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help(browser.isActivePageBookmarked ? "Quitar de favoritos" : "Añadir a favoritos")
+                        if tab.isStartPage {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                            Text("Buscar o escribir un sitio web")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .lineLimit(1)
                         } else {
-                            Spacer().frame(width: 20)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 5) {
-                            if tab.isStartPage {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 11, weight: .medium))
+                            if tab.isSecure {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(OrganizaTheme.textSecondary)
-                                Text("Buscar o escribir un sitio web")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(OrganizaTheme.textSecondary)
-                            } else {
-                                if tab.isSecure {
-                                    Image(systemName: "lock.fill")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(OrganizaTheme.textSecondary)
-                                }
-                                Text(tab.displayDomain)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(OrganizaTheme.textPrimary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
                             }
+                            Text(tab.displayDomain)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
+                    }
 
-                        Spacer(minLength: 4)
+                    Spacer(minLength: 4)
 
-                        if !tab.isStartPage || tab.isLoading {
+                    if !tab.isStartPage || tab.isLoading {
+                        HStack(spacing: 2) {
+                            if isCompactMode && canClose && isHovered {
+                                Button {
+                                    browser.toggleBookmarkForActiveTab()
+                                } label: {
+                                    Image(systemName: browser.isActivePageBookmarked ? "star.fill" : "star")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(browser.isActivePageBookmarked ? Color.yellow : OrganizaTheme.textSecondary)
+                                        .frame(width: 18, height: 20)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(browser.isActivePageBookmarked ? "Quitar de favoritos" : "Añadir a favoritos")
+                            }
+
                             Button {
                                 browser.reloadOrStopActiveTab()
                             } label: {
@@ -426,108 +481,71 @@ private struct SafariSmartAddressBar: View {
                             }
                             .buttonStyle(.plain)
                             .help(tab.isLoading ? "Detener carga" : "Recargar página (⌘R)")
-                        } else {
-                            Spacer().frame(width: 20)
                         }
+                    } else {
+                        Spacer().frame(width: 20)
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        beginEditing()
-                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    beginEditing()
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isEditing ? Color(red: 0.10, green: 0.11, blue: 0.13) : OrganizaTheme.elevatedBg.opacity(isHovered ? 0.95 : 0.78))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        isEditing ? OrganizaTheme.primaryBlue.opacity(0.85) : OrganizaTheme.borderStrong.opacity(0.75),
-                        lineWidth: isEditing ? 1.5 : 0.75
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(alignment: .bottomLeading) {
-                if tab.isLoading && tab.estimatedProgress < 1.0 {
-                    GeometryReader { geo in
-                        Rectangle()
-                            .fill(OrganizaTheme.primaryBlue)
-                            .frame(width: max(18, geo.size.width * tab.estimatedProgress), height: 2)
-                            .animation(.easeOut(duration: 0.15), value: tab.estimatedProgress)
-                    }
-                    .frame(height: 2)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .allowsHitTesting(false)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isEditing ? Color(red: 0.10, green: 0.11, blue: 0.13) : OrganizaTheme.elevatedBg.opacity(isHovered ? 0.95 : 0.78))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isEditing ? OrganizaTheme.primaryBlue.opacity(0.85) : OrganizaTheme.borderStrong.opacity(0.75),
+                    lineWidth: isEditing ? 1.5 : 0.75
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(alignment: .bottomLeading) {
+            if tab.isLoading && tab.estimatedProgress < 1.0 {
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(OrganizaTheme.primaryBlue)
+                        .frame(width: max(18, geo.size.width * tab.estimatedProgress), height: 2)
+                        .animation(.easeOut(duration: 0.15), value: tab.estimatedProgress)
                 }
+                .frame(height: 2)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .allowsHitTesting(false)
             }
         }
         .onHover { isHovered = $0 }
         .onChange(of: fieldFocused) { _, focused in
-            if !focused && isEditing {
+            if !focused && browser.isEditingAddressBar {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     if !fieldFocused {
-                        isEditing = false
+                        browser.isEditingAddressBar = false
                     }
                 }
+            }
+        }
+        .onChange(of: browser.isEditingAddressBar) { _, editing in
+            if !editing && fieldFocused {
+                fieldFocused = false
             }
         }
         .onChange(of: browser.focusAddressBarNonce) { _, _ in
             beginEditing()
         }
         .onChange(of: browser.activeTabID) { _, _ in
-            isEditing = false
+            browser.isEditingAddressBar = false
             fieldFocused = false
-        }
-        .overlay(alignment: .top) {
-            if isEditing && !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(suggestions) { item in
-                        Button {
-                            finishEditing(commit: true, target: item.urlString)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: item.iconName)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(item.iconColor)
-                                    .frame(width: 16)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.title)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(OrganizaTheme.textPrimary)
-                                        .lineLimit(1)
-                                    Text(item.subtitle)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(OrganizaTheme.textSecondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(OrganizaTheme.borderStrong, lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
-                .offset(y: 34)
-            }
         }
     }
 
     private func beginEditing() {
-        draftInput = tab.urlString
-        isEditing = true
+        browser.addressBarDraft = tab.urlString
+        browser.isEditingAddressBar = true
         fieldFocused = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
             NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
@@ -535,7 +553,7 @@ private struct SafariSmartAddressBar: View {
     }
 
     private func finishEditing(commit: Bool, target: String) {
-        isEditing = false
+        browser.isEditingAddressBar = false
         fieldFocused = false
         if commit {
             browser.navigateActiveTab(to: target)
@@ -543,13 +561,110 @@ private struct SafariSmartAddressBar: View {
     }
 }
 
-private struct SafariSuggestion: Identifiable {
-    let id: String
-    let title: String
-    let subtitle: String
-    let urlString: String
-    let iconName: String
-    let iconColor: Color
+private struct SafariCompactInactiveTab: View {
+    @ObservedObject var tab: SafariTabState
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ZStack {
+                if isHovered {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                            .frame(width: 16, height: 16)
+                            .background(Circle().fill(Color.white.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Cerrar pestaña (⌘W)")
+                } else if tab.isLoading {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.65)
+                } else if let icon = tab.favicon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 13, height: 13)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                } else {
+                    Image(systemName: tab.isStartPage ? "safari" : "globe")
+                        .font(.system(size: 11))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                }
+            }
+            .frame(width: 16, height: 16)
+
+            Text(tab.displayTabTitle)
+                .font(.system(size: 11.5, weight: .regular))
+                .foregroundStyle(OrganizaTheme.textSecondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(minWidth: 110, maxWidth: 175, minHeight: 28, maxHeight: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.white.opacity(0.06) : Color.white.opacity(0.02))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isHovered ? OrganizaTheme.borderStrong.opacity(0.6) : OrganizaTheme.border.opacity(0.45), lineWidth: 0.75)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture(perform: onSelect)
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct SafariAutocompleteDropdown: View {
+    @ObservedObject var browser: SafariBrowserStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(browser.autocompleteSuggestions) { item in
+                Button {
+                    browser.navigateActiveTab(to: item.urlString)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: item.iconName)
+                            .font(.system(size: 11))
+                            .foregroundStyle(item.isBookmark ? Color.yellow : OrganizaTheme.textSecondary)
+                            .frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+                            Text(item.subtitle)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .frame(maxWidth: 540)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(OrganizaTheme.borderStrong, lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+    }
 }
 
 // MARK: - Conditional Safari Tab Strip (Shown only when 2+ tabs are open)
@@ -1396,6 +1511,249 @@ private struct SafariDownloadsPopover: View {
             }
         }
         .frame(width: 320)
+    }
+}
+
+private struct SafariSettingsPopover: View {
+    @ObservedObject var browser: SafariBrowserStore
+    @State private var feedbackMessage: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Ajustes del navegador")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                Spacer()
+                Text("Estilo Safari")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
+            }
+
+            // Disposición de pestañas (Compacta vs Separada)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Disposición de pestañas")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
+
+                HStack(spacing: 10) {
+                    ForEach(SafariTabLayout.allCases) { layout in
+                        let selected = browser.tabLayout == layout
+                        Button {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                browser.setTabLayout(layout)
+                            }
+                        } label: {
+                            VStack(spacing: 7) {
+                                SafariLayoutThumbnail(layout: layout, isSelected: selected)
+                                Text(layout.title)
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? OrganizaTheme.primaryBlue : OrganizaTheme.textPrimary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(selected ? OrganizaTheme.primaryBlue.opacity(0.10) : Color.white.opacity(0.03))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(
+                                        selected ? OrganizaTheme.primaryBlue : OrganizaTheme.border,
+                                        lineWidth: selected ? 1.5 : 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Text(browser.tabLayout.subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
+            }
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
+            // Barras y visualización
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(
+                    "Mostrar barra de favoritos",
+                    isOn: Binding(
+                        get: { browser.showFavoritesBar },
+                        set: { newValue in
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                browser.setFavoritesBarVisible(newValue)
+                            }
+                        }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
+                if browser.tabLayout == .separate {
+                    Toggle(
+                        "Mostrar siempre barra de pestañas",
+                        isOn: Binding(
+                            get: { browser.alwaysShowTabStripInSeparate },
+                            set: { newValue in
+                                withAnimation(.easeOut(duration: 0.14)) {
+                                    browser.setAlwaysShowTabStripInSeparate(newValue)
+                                }
+                            }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+                }
+            }
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
+            // Motor de búsqueda
+            HStack {
+                Text("Motor de búsqueda")
+                    .font(.system(size: 12))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                Spacer()
+                Picker(
+                    "",
+                    selection: Binding(
+                        get: { browser.searchEngine },
+                        set: { browser.setSearchEngine($0) }
+                    )
+                ) {
+                    ForEach(SafariSearchEngine.allCases) { engine in
+                        Text(engine.title).tag(engine)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(width: 130)
+            }
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
+            // Privacidad y datos
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Privacidad")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
+
+                HStack(spacing: 8) {
+                    Button("Borrar historial") {
+                        browser.clearHistory()
+                        showFeedback("Historial borrado")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(browser.history.isEmpty)
+
+                    Button("Borrar caché y cookies") {
+                        browser.clearWebsiteData {
+                            showFeedback("Caché y cookies eliminados")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                if let feedbackMessage {
+                    Text(feedbackMessage)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.green)
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 320)
+    }
+
+    private func showFeedback(_ message: String) {
+        feedbackMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            if feedbackMessage == message {
+                feedbackMessage = nil
+            }
+        }
+    }
+}
+
+private struct SafariLayoutThumbnail: View {
+    let layout: SafariTabLayout
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(spacing: 3) {
+            if layout == .compact {
+                HStack(spacing: 3) {
+                    Circle().fill(Color.white.opacity(0.25)).frame(width: 4, height: 4)
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 24, height: 8)
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(isSelected ? OrganizaTheme.primaryBlue.opacity(0.65) : Color.white.opacity(0.35))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 8)
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 24, height: 8)
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 5)
+
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.white.opacity(0.05))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(4)
+            } else {
+                HStack(spacing: 3) {
+                    Circle().fill(Color.white.opacity(0.25)).frame(width: 4, height: 4)
+                    Spacer()
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(Color.white.opacity(0.30))
+                        .frame(width: 52, height: 7)
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+
+                HStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 6)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isSelected ? OrganizaTheme.primaryBlue.opacity(0.65) : Color.white.opacity(0.28))
+                        .frame(height: 6)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 6)
+                }
+                .padding(.horizontal, 4)
+
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.white.opacity(0.05))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding([.horizontal, .bottom], 4)
+            }
+        }
+        .frame(height: 46)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(red: 0.11, green: 0.12, blue: 0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
+        )
     }
 }
 

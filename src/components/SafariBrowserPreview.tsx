@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  Settings,
   Star,
   Trash2,
   X,
@@ -19,6 +20,24 @@ interface BookmarkItem {
   color: string;
 }
 
+type TabLayoutMode = 'compact' | 'separate';
+type SearchEngineId = 'google' | 'duckduckgo' | 'bing';
+
+const SEARCH_ENGINES: Record<SearchEngineId, {label: string; buildUrl: (q: string) => string}> = {
+  google: {
+    label: 'Google',
+    buildUrl: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+  },
+  duckduckgo: {
+    label: 'DuckDuckGo',
+    buildUrl: (q) => `https://duckduckgo.com/?q=${encodeURIComponent(q)}`,
+  },
+  bing: {
+    label: 'Bing',
+    buildUrl: (q) => `https://www.bing.com/search?q=${encodeURIComponent(q)}`,
+  },
+};
+
 const DEFAULT_BOOKMARKS: BookmarkItem[] = [
   {id: 'google', title: 'Google', url: 'https://www.google.com', color: '#0A84FF'},
   {id: 'apple', title: 'Apple', url: 'https://www.apple.com', color: '#5856D6'},
@@ -30,7 +49,7 @@ const DEFAULT_BOOKMARKS: BookmarkItem[] = [
   {id: 'maps', title: 'Maps', url: 'https://maps.google.com', color: '#AF52DE'},
 ];
 
-function resolveAddress(raw: string): string {
+function resolveAddress(raw: string, searchEngine: SearchEngineId = 'google'): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
   const lower = trimmed.toLowerCase();
@@ -40,7 +59,7 @@ function resolveAddress(raw: string): string {
   if (!trimmed.includes(' ') && (trimmed.includes('.') || lower.startsWith('localhost'))) {
     return lower.startsWith('localhost') ? `http://${trimmed}` : `https://${trimmed}`;
   }
-  return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
+  return SEARCH_ENGINES[searchEngine].buildUrl(trimmed);
 }
 
 function getHost(url: string): string {
@@ -60,14 +79,21 @@ export function SafariBrowserPreview() {
   const [activeTabId, setActiveTabId] = useState('tab-1');
   const [addressDraft, setAddressDraft] = useState('');
   const [isEditingAddress, setIsEditingAddress] = useState(false);
+  const [tabLayout, setTabLayout] = useState<TabLayoutMode>('compact');
+  const [showFavoritesBar, setShowFavoritesBar] = useState(false);
+  const [alwaysShowTabStripInSeparate, setAlwaysShowTabStripInSeparate] = useState(false);
+  const [searchEngine, setSearchEngine] = useState<SearchEngineId>('google');
+  const [showingSettings, setShowingSettings] = useState(false);
   const [newFavTitle, setNewFavTitle] = useState('');
   const [newFavUrl, setNewFavUrl] = useState('');
   const [addingFav, setAddingFav] = useState(false);
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  const showSeparateStrip =
+    tabLayout === 'separate' && (alwaysShowTabStripInSeparate || tabs.length > 1);
 
   const navigateTab = (rawInput: string) => {
-    const resolved = resolveAddress(rawInput);
+    const resolved = resolveAddress(rawInput, searchEngine);
     if (!resolved) {
       setTabs((prev) =>
         prev.map((t) => (t.id === activeTab.id ? {...t, title: 'Página de inicio', url: ''} : t)),
@@ -105,7 +131,7 @@ export function SafariBrowserPreview() {
 
   const handleAddBookmark = (e: React.FormEvent) => {
     e.preventDefault();
-    const resolved = resolveAddress(newFavUrl);
+    const resolved = resolveAddress(newFavUrl, searchEngine);
     if (!resolved) return;
     const host = getHost(resolved);
     setBookmarks((prev) => [
@@ -122,11 +148,70 @@ export function SafariBrowserPreview() {
     setAddingFav(false);
   };
 
+  const renderSmartAddressForm = (compactMultiTab: boolean) => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        navigateTab(addressDraft);
+      }}
+      className={`group relative flex h-7 items-center rounded-lg border border-white/[0.14] bg-[#2a2d33]/80 px-2.5 focus-within:border-[#0A84FF] focus-within:bg-[#191b1f] ${
+        compactMultiTab ? 'min-w-[240px] flex-[1.6] max-w-[460px]' : 'w-full max-w-xl'
+      }`}
+    >
+      {compactMultiTab && tabs.length > 1 && !isEditingAddress && (
+        <button
+          type="button"
+          onClick={() => handleCloseTab(activeTab.id)}
+          title="Cerrar pestaña"
+          className="mr-1.5 hidden h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#98989f] group-hover:flex hover:bg-white/[0.12] hover:text-white"
+        >
+          <X className="h-2.5 w-2.5" />
+        </button>
+      )}
+      {activeTab.url && !isEditingAddress ? (
+        <button
+          type="button"
+          onClick={() => {
+            setAddressDraft(activeTab.url);
+            setIsEditingAddress(true);
+          }}
+          className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[#f5f5f7]"
+        >
+          <Lock className="h-3 w-3 shrink-0 text-[#98989f]" />
+          <span className="truncate">{getHost(activeTab.url)}</span>
+        </button>
+      ) : (
+        <div className="flex w-full items-center gap-2">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[#98989f]" />
+          <input
+            type="text"
+            value={addressDraft}
+            onFocus={() => setIsEditingAddress(true)}
+            onBlur={() => setIsEditingAddress(false)}
+            onChange={(e) => setAddressDraft(e.target.value)}
+            placeholder="Buscar o escribir un sitio web"
+            className="w-full bg-transparent text-xs text-[#f5f5f7] placeholder:text-[#98989f] focus:outline-none"
+          />
+        </div>
+      )}
+      {activeTab.url && (
+        <button
+          type="button"
+          onClick={() => navigateTab(activeTab.url)}
+          title="Recargar"
+          className="ml-1.5 text-[#98989f] hover:text-white"
+        >
+          <RotateCw className="h-3 w-3" />
+        </button>
+      )}
+    </form>
+  );
+
   return (
-    <div className="flex h-full flex-col bg-[#16171a] text-[#f5f5f7]">
+    <div className="relative flex h-full flex-col bg-[#16171a] text-[#f5f5f7]">
       {/* Safari Toolbar */}
-      <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1d1f23] px-3">
-        <div className="flex items-center gap-1">
+      <div className="flex h-[42px] shrink-0 items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#1d1f23] px-3">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             disabled={!activeTab.url}
@@ -146,52 +231,54 @@ export function SafariBrowserPreview() {
           </button>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            navigateTab(addressDraft);
-          }}
-          className="relative flex h-7 w-full max-w-xl items-center rounded-lg border border-white/[0.14] bg-[#2a2d33]/80 px-2.5 focus-within:border-[#0A84FF] focus-within:bg-[#191b1f]"
-        >
-          {activeTab.url && !isEditingAddress ? (
-            <button
-              type="button"
-              onClick={() => {
-                setAddressDraft(activeTab.url);
-                setIsEditingAddress(true);
-              }}
-              className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[#f5f5f7]"
-            >
-              <Lock className="h-3 w-3 text-[#98989f]" />
-              <span className="truncate">{getHost(activeTab.url)}</span>
-            </button>
-          ) : (
-            <div className="flex w-full items-center gap-2">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#98989f]" />
-              <input
-                type="text"
-                value={addressDraft}
-                onFocus={() => setIsEditingAddress(true)}
-                onBlur={() => setIsEditingAddress(false)}
-                onChange={(e) => setAddressDraft(e.target.value)}
-                placeholder="Buscar o escribir un sitio web"
-                className="w-full bg-transparent text-xs text-[#f5f5f7] placeholder:text-[#98989f] focus:outline-none"
-              />
-            </div>
-          )}
-          {activeTab.url && (
-            <button
-              type="button"
-              onClick={() => navigateTab(activeTab.url)}
-              title="Recargar"
-              className="ml-1.5 text-[#98989f] hover:text-white"
-            >
-              <RotateCw className="h-3 w-3" />
-            </button>
-          )}
-        </form>
+        {/* Center: Compact inline tabs + active URL bar OR Separate centered URL bar */}
+        {tabLayout === 'compact' && tabs.length > 1 ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
+            {tabs.map((tab) => {
+              if (tab.id === activeTab.id) {
+                return <div key={tab.id} className="contents">{renderSmartAddressForm(true)}</div>;
+              }
+              return (
+                <div
+                  key={tab.id}
+                  onClick={() => setActiveTabId(tab.id)}
+                  className="group flex h-7 min-w-[105px] max-w-[170px] flex-1 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[11.5px] text-[#98989f] hover:bg-white/[0.07]"
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCloseTab(tab.id);
+                    }}
+                    aria-label="Cerrar pestaña"
+                    className="hidden h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-white/[0.14] hover:text-white group-hover:flex"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                  <Globe className="h-3 w-3 shrink-0 text-[#98989f] group-hover:hidden" />
+                  <span className="truncate">{tab.title}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 justify-center">{renderSmartAddressForm(false)}</div>
+        )}
 
-        <div className="flex items-center gap-1">
+        <div className="relative flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowFavoritesBar((v) => !v)}
+            title="Mostrar barra de favoritos"
+            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+              showFavoritesBar
+                ? 'bg-[#0A84FF]/15 text-[#0A84FF]'
+                : 'text-[#f5f5f7]/75 hover:bg-white/[0.08]'
+            }`}
+          >
+            <Star className="h-3.5 w-3.5" />
+          </button>
+
           <button
             type="button"
             onClick={handleAddTab}
@@ -200,11 +287,144 @@ export function SafariBrowserPreview() {
           >
             <Plus className="h-4 w-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowingSettings((v) => !v)}
+            title="Ajustes del navegador"
+            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+              showingSettings
+                ? 'bg-[#0A84FF]/15 text-[#0A84FF]'
+                : 'text-[#f5f5f7]/75 hover:bg-white/[0.08]'
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+
+          {showingSettings && (
+            <div className="absolute top-9 right-0 z-30 w-72 rounded-xl border border-white/[0.14] bg-[#202227] p-3.5 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#f5f5f7]">Ajustes del navegador</span>
+                <button
+                  type="button"
+                  onClick={() => setShowingSettings(false)}
+                  className="text-[#98989f] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <p className="mb-1.5 text-[11px] font-medium text-[#98989f]">
+                    Disposición de pestañas
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTabLayout('compact')}
+                      className={`rounded-lg border p-2 text-center transition-colors ${
+                        tabLayout === 'compact'
+                          ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
+                          : 'border-white/[0.1] bg-white/[0.02] text-[#f5f5f7] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex h-7 flex-col justify-between rounded bg-[#15171a] p-1">
+                        <div className="flex items-center gap-1">
+                          <span className="h-1.5 w-4 rounded-sm bg-white/15" />
+                          <span className="h-1.5 flex-1 rounded-sm bg-[#0A84FF]/70" />
+                          <span className="h-1.5 w-4 rounded-sm bg-white/15" />
+                        </div>
+                        <span className="h-2.5 w-full rounded-sm bg-white/5" />
+                      </div>
+                      <span className="text-[11px] font-medium">Compacta</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTabLayout('separate')}
+                      className={`rounded-lg border p-2 text-center transition-colors ${
+                        tabLayout === 'separate'
+                          ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
+                          : 'border-white/[0.1] bg-white/[0.02] text-[#f5f5f7] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex h-7 flex-col justify-between rounded bg-[#15171a] p-1">
+                        <span className="mx-auto h-1.5 w-10 rounded-sm bg-white/30" />
+                        <div className="flex gap-1">
+                          <span className="h-1.5 flex-1 rounded-sm bg-white/15" />
+                          <span className="h-1.5 flex-1 rounded-sm bg-[#0A84FF]/70" />
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-medium">Separada</span>
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between border-t border-white/[0.08] pt-2.5">
+                  <span className="text-[#f5f5f7]">Barra de favoritos</span>
+                  <input
+                    type="checkbox"
+                    checked={showFavoritesBar}
+                    onChange={(e) => setShowFavoritesBar(e.target.checked)}
+                    className="accent-[#0A84FF]"
+                  />
+                </label>
+
+                {tabLayout === 'separate' && (
+                  <label className="flex cursor-pointer items-center justify-between">
+                    <span className="text-[#f5f5f7]">Mostrar siempre barra de pestañas</span>
+                    <input
+                      type="checkbox"
+                      checked={alwaysShowTabStripInSeparate}
+                      onChange={(e) => setAlwaysShowTabStripInSeparate(e.target.checked)}
+                      className="accent-[#0A84FF]"
+                    />
+                  </label>
+                )}
+
+                <div className="flex items-center justify-between border-t border-white/[0.08] pt-2.5">
+                  <span className="text-[#f5f5f7]">Buscador</span>
+                  <select
+                    value={searchEngine}
+                    onChange={(e) => setSearchEngine(e.target.value as SearchEngineId)}
+                    className="rounded-md border border-white/[0.12] bg-[#16171a] px-2 py-1 text-[11px] text-[#f5f5f7] focus:outline-none"
+                  >
+                    <option value="google">Google</option>
+                    <option value="duckduckgo">DuckDuckGo</option>
+                    <option value="bing">Bing</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Conditional Tab Strip (shown only when 2+ tabs exist) */}
-      {tabs.length > 1 && (
+      {/* Optional Favorites Bar */}
+      {showFavoritesBar && bookmarks.length > 0 && (
+        <div className="flex h-[26px] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.08] bg-[#1b1d21] px-3">
+          {bookmarks.map((bm) => (
+            <button
+              key={bm.id}
+              type="button"
+              onClick={() => navigateTab(bm.url)}
+              className="flex shrink-0 items-center gap-1.5 rounded bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#f5f5f7]/90 hover:bg-white/[0.09]"
+            >
+              <span
+                className="flex h-3 w-3 items-center justify-center rounded-[3px] text-[8px] font-bold text-white"
+                style={{backgroundColor: bm.color}}
+              >
+                {bm.title.slice(0, 1).toUpperCase()}
+              </span>
+              <span>{bm.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Conditional Tab Strip (shown in Separate mode) */}
+      {showSeparateStrip && (
         <div className="flex h-[30px] shrink-0 items-center gap-1 border-b border-white/[0.08] bg-[#181a1e] px-2 overflow-x-auto">
           {tabs.map((tab) => {
             const selected = tab.id === activeTab.id;

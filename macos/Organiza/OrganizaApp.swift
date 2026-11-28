@@ -84,6 +84,12 @@ struct OrganizaApp: App {
                 }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
 
+                Button(store.safariBrowser.tabLayout == .compact ? "Usar pestañas separadas" : "Usar vista compacta") {
+                    store.selectMainTab(.browser)
+                    let next: SafariTabLayout = store.safariBrowser.tabLayout == .compact ? .separate : .compact
+                    store.safariBrowser.setTabLayout(next)
+                }
+
                 Divider()
 
                 Button("Acercar") {

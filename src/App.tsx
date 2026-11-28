@@ -1084,9 +1084,14 @@ export default function App() {
               referrerPolicy="no-referrer"
               className="h-6 w-6 shrink-0 rounded-[6px] shadow-sm"
             />
-            <span className="text-[14px] font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
-              Organiza
-            </span>
+            <div className="flex flex-col leading-none">
+              <span className="text-[13.5px] font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
+                Organiza
+              </span>
+              <span className="mt-0.5 font-mono text-[9.5px] font-medium text-[#98989f]">
+                v1.0.0
+              </span>
+            </div>
           </div>
 
           <span className="h-5 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />

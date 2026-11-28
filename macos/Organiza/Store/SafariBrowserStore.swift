@@ -65,6 +65,61 @@ enum SafariSidebarSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum SafariTabLayout: String, CaseIterable, Identifiable {
+    case compact = "compact"
+    case separate = "separate"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .compact: return "Compacta"
+        case .separate: return "Separada"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .compact: return "Pestañas y barra de direcciones en una sola fila"
+        case .separate: return "Barra de pestañas debajo de favoritos"
+        }
+    }
+}
+
+enum SafariSearchEngine: String, CaseIterable, Identifiable {
+    case google = "google"
+    case duckduckgo = "duckduckgo"
+    case bing = "bing"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .google: return "Google"
+        case .duckduckgo: return "DuckDuckGo"
+        case .bing: return "Bing"
+        }
+    }
+
+    func searchURL(for query: String) -> String {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        switch self {
+        case .google: return "https://www.google.com/search?q=\(encoded)"
+        case .duckduckgo: return "https://duckduckgo.com/?q=\(encoded)"
+        case .bing: return "https://www.bing.com/search?q=\(encoded)"
+        }
+    }
+}
+
+struct SafariAutocompleteSuggestion: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let urlString: String
+    let iconName: String
+    let isBookmark: Bool
+}
+
 private final class SafariWeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     weak var delegate: WKScriptMessageHandler?
 
@@ -375,8 +430,8 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
         state.forwardItems = webView.backForwardList.forwardList
     }
 
-    func load(urlInput: String) {
-        let resolved = SafariBrowserStore.resolveUserInput(urlInput)
+    func load(urlInput: String, searchEngine: SafariSearchEngine = .google) {
+        let resolved = SafariBrowserStore.resolveUserInput(urlInput, searchEngine: searchEngine)
         guard !resolved.isEmpty else {
             showStartPage()
             return
@@ -831,16 +886,24 @@ final class SafariBrowserStore: ObservableObject {
     @Published var showSidebar: Bool = false
     @Published var sidebarSection: SafariSidebarSection = .favorites
     @Published var showFavoritesBar: Bool = false
+    @Published var tabLayout: SafariTabLayout = .compact
+    @Published var searchEngine: SafariSearchEngine = .google
+    @Published var alwaysShowTabStripInSeparate: Bool = false
     @Published var showFindBar: Bool = false
     @Published var findQuery: String = ""
     @Published var showTabOverview: Bool = false
     @Published var focusAddressBarNonce: Int = 0
+    @Published var isEditingAddressBar: Bool = false
+    @Published var addressBarDraft: String = ""
 
     var onDownloadRecorded: ((String) -> Void)?
 
     private let bookmarksDefaultsKey = "organiza_safari_bookmarks_v1"
     private let historyDefaultsKey = "organiza_safari_history_v1"
     private let favoritesBarDefaultsKey = "organiza_safari_favorites_bar_v1"
+    private let tabLayoutDefaultsKey = "organiza_safari_tab_layout_v1"
+    private let searchEngineDefaultsKey = "organiza_safari_search_engine_v1"
+    private let alwaysShowTabsDefaultsKey = "organiza_safari_always_show_tabs_v1"
     private var toastDismissTask: Task<Void, Never>?
 
     init() {
@@ -851,7 +914,66 @@ final class SafariBrowserStore: ObservableObject {
         loadBookmarks()
         loadHistory()
         self.showFavoritesBar = UserDefaults.standard.bool(forKey: favoritesBarDefaultsKey)
+        if let rawLayout = UserDefaults.standard.string(forKey: tabLayoutDefaultsKey),
+           let parsedLayout = SafariTabLayout(rawValue: rawLayout) {
+            self.tabLayout = parsedLayout
+        }
+        if let rawEngine = UserDefaults.standard.string(forKey: searchEngineDefaultsKey),
+           let parsedEngine = SafariSearchEngine(rawValue: rawEngine) {
+            self.searchEngine = parsedEngine
+        }
+        self.alwaysShowTabStripInSeparate = UserDefaults.standard.bool(forKey: alwaysShowTabsDefaultsKey)
         wireTabCallbacks(initial)
+    }
+
+    var shouldShowSeparateTabStrip: Bool {
+        guard tabLayout == .separate else { return false }
+        return alwaysShowTabStripInSeparate || tabs.count > 1
+    }
+
+    var autocompleteSuggestions: [SafariAutocompleteSuggestion] {
+        let q = addressBarDraft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard isEditingAddressBar, !q.isEmpty else { return [] }
+        var result: [SafariAutocompleteSuggestion] = []
+        var seen = Set<String>()
+
+        for bm in bookmarks {
+            if bm.title.lowercased().contains(q) || bm.urlString.lowercased().contains(q) {
+                if seen.insert(bm.urlString.lowercased()).inserted {
+                    result.append(
+                        SafariAutocompleteSuggestion(
+                            id: "bm-\(bm.id.uuidString)",
+                            title: bm.title,
+                            subtitle: bm.host,
+                            urlString: bm.urlString,
+                            iconName: "star.fill",
+                            isBookmark: true
+                        )
+                    )
+                }
+            }
+            if result.count >= 3 { break }
+        }
+
+        for item in history {
+            if item.title.lowercased().contains(q) || item.urlString.lowercased().contains(q) {
+                if seen.insert(item.urlString.lowercased()).inserted {
+                    result.append(
+                        SafariAutocompleteSuggestion(
+                            id: "hist-\(item.id.uuidString)",
+                            title: item.title,
+                            subtitle: item.host,
+                            urlString: item.urlString,
+                            iconName: "clock",
+                            isBookmark: false
+                        )
+                    )
+                }
+            }
+            if result.count >= 6 { break }
+        }
+
+        return result
     }
 
     var activeTab: SafariTabState {
@@ -926,8 +1048,9 @@ final class SafariBrowserStore: ObservableObject {
 
     func navigateActiveTab(to rawInput: String) {
         let tab = activeTab
-        tab.controller.load(urlInput: rawInput)
+        tab.controller.load(urlInput: rawInput, searchEngine: searchEngine)
         showTabOverview = false
+        isEditingAddressBar = false
     }
 
     func openInNewOrCurrentTab(urlString: String) {
@@ -946,9 +1069,37 @@ final class SafariBrowserStore: ObservableObject {
         focusAddressBarNonce += 1
     }
 
+    func setTabLayout(_ layout: SafariTabLayout) {
+        tabLayout = layout
+        UserDefaults.standard.set(layout.rawValue, forKey: tabLayoutDefaultsKey)
+    }
+
+    func setSearchEngine(_ engine: SafariSearchEngine) {
+        searchEngine = engine
+        UserDefaults.standard.set(engine.rawValue, forKey: searchEngineDefaultsKey)
+    }
+
+    func setAlwaysShowTabStripInSeparate(_ value: Bool) {
+        alwaysShowTabStripInSeparate = value
+        UserDefaults.standard.set(value, forKey: alwaysShowTabsDefaultsKey)
+    }
+
+    func setFavoritesBarVisible(_ visible: Bool) {
+        showFavoritesBar = visible
+        UserDefaults.standard.set(visible, forKey: favoritesBarDefaultsKey)
+    }
+
     func toggleFavoritesBar() {
-        showFavoritesBar.toggle()
-        UserDefaults.standard.set(showFavoritesBar, forKey: favoritesBarDefaultsKey)
+        setFavoritesBarVisible(!showFavoritesBar)
+    }
+
+    func clearWebsiteData(completion: @escaping () -> Void = {}) {
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        Self.sharedDataStore.removeData(ofTypes: types, modifiedSince: .distantPast) {
+            Task { @MainActor in
+                completion()
+            }
+        }
     }
 
     func toggleFindBar() {
@@ -1025,7 +1176,7 @@ final class SafariBrowserStore: ObservableObject {
         activeDownloadToast = nil
     }
 
-    static func resolveUserInput(_ raw: String) -> String {
+    static func resolveUserInput(_ raw: String, searchEngine: SafariSearchEngine = .google) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
 
@@ -1043,8 +1194,7 @@ final class SafariBrowserStore: ObservableObject {
             }
         }
 
-        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
-        return "https://www.google.com/search?q=\(encoded)"
+        return searchEngine.searchURL(for: trimmed)
     }
 
     private func wireTabCallbacks(_ tab: SafariTabState) {
