@@ -576,6 +576,15 @@ export function SafariBrowserPreview() {
                     <p className="text-[10.5px] font-medium text-emerald-400">{bookmarkFeedback}</p>
                   )}
                 </div>
+
+                <div className="space-y-1 border-t border-white/[0.08] pt-2.5">
+                  <span className="text-[11px] font-medium text-[#98989f]">
+                    Contraseñas (macOS)
+                  </span>
+                  <p className="text-[10.5px] leading-relaxed text-[#98989f]">
+                    Llavero de macOS + Touch ID, autocompletado e importación CSV desde Safari disponibles en la app nativa Organiza.app.
+                  </p>
+                </div>
               </div>
             </div>
           )}

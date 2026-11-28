@@ -6,6 +6,7 @@ struct SafariBrowserView: View {
     @ObservedObject var browser: SafariBrowserStore
     @State private var showingDownloadsPopover = false
     @State private var showingSettingsPopover = false
+    @State private var showingPasswordsSheet = false
     @State private var showingAddFavoriteSheet = false
 
     var body: some View {
@@ -16,7 +17,8 @@ struct SafariBrowserView: View {
                 browser: browser,
                 activeTab: currentTab,
                 showingDownloadsPopover: $showingDownloadsPopover,
-                showingSettingsPopover: $showingSettingsPopover
+                showingSettingsPopover: $showingSettingsPopover,
+                showingPasswordsSheet: $showingPasswordsSheet
             )
             .zIndex(20)
 
@@ -86,6 +88,16 @@ struct SafariBrowserView: View {
                         .padding(.top, 6)
                         .zIndex(30)
                 }
+
+                if let pendingSave = browser.pendingPasswordSave {
+                    SafariSavePasswordBanner(
+                        pending: pendingSave,
+                        onSave: { browser.confirmPendingPasswordSave() },
+                        onDismiss: { browser.dismissPendingPasswordSave() }
+                    )
+                    .padding(.top, 8)
+                    .zIndex(28)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -94,6 +106,9 @@ struct SafariBrowserView: View {
             AddFavoriteSheet { title, url in
                 browser.addFavorite(title: title, urlString: url)
             }
+        }
+        .sheet(isPresented: $showingPasswordsSheet) {
+            SafariPasswordsSheet(browser: browser)
         }
     }
 }
@@ -105,6 +120,7 @@ private struct SafariToolbarView: View {
     @ObservedObject var activeTab: SafariTabState
     @Binding var showingDownloadsPopover: Bool
     @Binding var showingSettingsPopover: Bool
+    @Binding var showingPasswordsSheet: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -293,7 +309,11 @@ private struct SafariToolbarView: View {
                     showingSettingsPopover.toggle()
                 }
                 .popover(isPresented: $showingSettingsPopover, arrowEdge: .bottom) {
-                    SafariSettingsPopover(browser: browser)
+                    SafariSettingsPopover(
+                        browser: browser,
+                        showingSettingsPopover: $showingSettingsPopover,
+                        showingPasswordsSheet: $showingPasswordsSheet
+                    )
                 }
 
                 SafariToolbarIconButton(
@@ -364,10 +384,12 @@ private struct SafariSmartAddressBar: View {
     let onClose: () -> Void
 
     @State private var isHovered = false
+    @State private var showingAutofillPopover = false
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
         let isEditing = browser.isEditingAddressBar
+        let matchedCredentials = tab.isStartPage ? [] : browser.passwordVault.matchingCredentials(for: tab.urlString)
 
         HStack(spacing: 6) {
             if isEditing {
@@ -460,6 +482,29 @@ private struct SafariSmartAddressBar: View {
 
                     if !tab.isStartPage || tab.isLoading {
                         HStack(spacing: 2) {
+                            if !matchedCredentials.isEmpty {
+                                Button {
+                                    showingAutofillPopover.toggle()
+                                } label: {
+                                    Image(systemName: "key.fill")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(OrganizaTheme.primaryBlue)
+                                        .frame(width: 20, height: 20)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Autocompletar contraseña (Touch ID)")
+                                .popover(isPresented: $showingAutofillPopover, arrowEdge: .bottom) {
+                                    SafariAutofillPopover(
+                                        credentials: matchedCredentials,
+                                        onSelect: { cred in
+                                            showingAutofillPopover = false
+                                            browser.autofillCredential(cred)
+                                        }
+                                    )
+                                }
+                            }
+
                             if isCompactMode && canClose && isHovered {
                                 Button {
                                     browser.toggleBookmarkForActiveTab()
@@ -1527,6 +1572,8 @@ private struct SafariDownloadsPopover: View {
 
 private struct SafariSettingsPopover: View {
     @ObservedObject var browser: SafariBrowserStore
+    @Binding var showingSettingsPopover: Bool
+    @Binding var showingPasswordsSheet: Bool
     @State private var feedbackMessage: String? = nil
 
     var body: some View {
@@ -1689,6 +1736,43 @@ private struct SafariSettingsPopover: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
+            // Contraseñas (Llavero de macOS + Touch ID)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Contraseñas", systemImage: "key.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                    Spacer()
+                    Text("\(browser.passwordVault.credentials.count)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Importar CSV…") {
+                        browser.passwordVault.importPasswordsCSVWithPanel { msg in
+                            showFeedback(msg)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("Gestionar…") {
+                        showingSettingsPopover = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            showingPasswordsSheet = true
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(OrganizaTheme.primaryBlue)
+                    .controlSize(.small)
+                }
+            }
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
             // Privacidad y datos
             VStack(alignment: .leading, spacing: 8) {
                 Text("Privacidad")
@@ -1729,6 +1813,385 @@ private struct SafariSettingsPopover: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
             if feedbackMessage == message {
                 feedbackMessage = nil
+            }
+        }
+    }
+}
+
+private struct SafariSavePasswordBanner: View {
+    let pending: SafariPendingPasswordSave
+    let onSave: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(OrganizaTheme.primaryBlue)
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(OrganizaTheme.primaryBlue.opacity(0.14))
+                )
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(pending.isUpdate ? "¿Actualizar contraseña para \(pending.host)?" : "¿Guardar contraseña para \(pending.host)?")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+                Text(pending.username)
+                    .font(.system(size: 11))
+                    .foregroundStyle(OrganizaTheme.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 10)
+
+            Button("Ahora no", action: onDismiss)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+            Button(pending.isUpdate ? "Actualizar" : "Guardar", action: onSave)
+                .buttonStyle(.borderedProminent)
+                .tint(OrganizaTheme.primaryBlue)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: 500)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(OrganizaTheme.borderStrong, lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.42), radius: 14, y: 6)
+    }
+}
+
+private struct SafariAutofillPopover: View {
+    let credentials: [SafariSavedCredential]
+    let onSelect: (SafariSavedCredential) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "touchid")
+                    .font(.system(size: 12))
+                    .foregroundStyle(OrganizaTheme.primaryBlue)
+                Text("Autocompletar cuenta")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(OrganizaTheme.textPrimary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
+            ForEach(credentials) { cred in
+                Button {
+                    onSelect(cred)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(OrganizaTheme.primaryBlue)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(cred.username)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+                            Text(cred.displaySite)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text("Rellenar")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.primaryBlue)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(8)
+        .frame(width: 270)
+    }
+}
+
+private struct SafariPasswordsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var browser: SafariBrowserStore
+
+    @State private var searchQuery = ""
+    @State private var revealedIDs: [UUID: String] = [:]
+    @State private var showingAddForm = false
+    @State private var newSite = ""
+    @State private var newUsername = ""
+    @State private var newPassword = ""
+    @State private var statusBanner: String? = nil
+
+    private var filteredCredentials: [SafariSavedCredential] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return browser.passwordVault.credentials }
+        return browser.passwordVault.credentials.filter {
+            $0.title.lowercased().contains(q)
+                || $0.host.lowercased().contains(q)
+                || $0.username.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(OrganizaTheme.primaryBlue)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Contraseñas del navegador")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        Text("Guardadas en el Llavero de macOS con Touch ID")
+                            .font(.system(size: 11))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                    }
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                    TextField("Buscar sitio o usuario…", text: $searchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(OrganizaTheme.canvasBg)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(OrganizaTheme.border, lineWidth: 1)
+                )
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        showingAddForm.toggle()
+                    }
+                } label: {
+                    Label("Nueva", systemImage: "plus")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Importar CSV…") {
+                    browser.passwordVault.importPasswordsCSVWithPanel { msg in
+                        showStatus(msg)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(OrganizaTheme.primaryBlue)
+                .controlSize(.small)
+
+                Button("Exportar CSV…") {
+                    browser.passwordVault.exportPasswordsCSVWithPanel { msg in
+                        showStatus(msg)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(browser.passwordVault.credentials.isEmpty)
+            }
+
+            if let statusBanner {
+                Text(statusBanner)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color.green)
+            }
+
+            if showingAddForm {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("Sitio web (ej. odoo.com)", text: $newSite)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Usuario o correo", text: $newUsername)
+                            .textFieldStyle(.roundedBorder)
+                        SecureField("Contraseña", text: $newPassword)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    HStack {
+                        Spacer()
+                        Button("Cancelar") {
+                            showingAddForm = false
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button("Guardar en Llavero") {
+                            if browser.passwordVault.upsertCredential(
+                                title: newSite,
+                                urlString: newSite,
+                                username: newUsername,
+                                password: newPassword
+                            ) {
+                                newSite = ""
+                                newUsername = ""
+                                newPassword = ""
+                                showingAddForm = false
+                                showStatus("Contraseña guardada en el Llavero")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(OrganizaTheme.primaryBlue)
+                        .controlSize(.small)
+                        .disabled(
+                            newSite.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || newUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || newPassword.isEmpty
+                        )
+                    }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(OrganizaTheme.canvasBg.opacity(0.75))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(OrganizaTheme.border, lineWidth: 1)
+                )
+            }
+
+            if filteredCredentials.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "key.slash")
+                        .font(.system(size: 24))
+                        .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.65))
+                    Text(browser.passwordVault.credentials.isEmpty ? "No hay contraseñas guardadas" : "Sin coincidencias")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                    Text("Puedes importarlas desde Safari (Archivo → Exportar → Contraseñas…) o guardarlas al iniciar sesión en cualquier sitio.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(OrganizaTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(filteredCredentials) { cred in
+                            HStack(spacing: 10) {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(OrganizaTheme.primaryBlue.opacity(0.14))
+                                    .frame(width: 30, height: 30)
+                                    .overlay(
+                                        Text(String(cred.displaySite.prefix(1)).uppercased())
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(OrganizaTheme.primaryBlue)
+                                    )
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(cred.displaySite)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(OrganizaTheme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(cred.username)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(OrganizaTheme.textSecondary)
+                                        .lineLimit(1)
+                                    if let revealed = revealedIDs[cred.id] {
+                                        Text(revealed)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundStyle(OrganizaTheme.primaryBlue)
+                                            .textSelection(.enabled)
+                                    }
+                                }
+
+                                Spacer()
+
+                                Button("Copiar usuario") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(cred.username, forType: .string)
+                                    showStatus("Usuario copiado")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+
+                                Button(revealedIDs[cred.id] == nil ? "Ver / Copiar clave" : "Ocultar") {
+                                    if revealedIDs[cred.id] != nil {
+                                        revealedIDs.removeValue(forKey: cred.id)
+                                    } else {
+                                        Task { @MainActor in
+                                            let ok = await browser.passwordVault.authenticateUser(
+                                                reason: "Confirma tu identidad para ver la contraseña de \(cred.displaySite)"
+                                            )
+                                            if ok, let pw = browser.passwordVault.readPassword(for: cred.id) {
+                                                revealedIDs[cred.id] = pw
+                                                NSPasteboard.general.clearContents()
+                                                NSPasteboard.general.setString(pw, forType: .string)
+                                                showStatus("Contraseña copiada al portapapeles")
+                                            }
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+
+                                Button(role: .destructive) {
+                                    revealedIDs.removeValue(forKey: cred.id)
+                                    browser.passwordVault.deleteCredential(cred.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .help("Eliminar contraseña")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(OrganizaTheme.canvasBg.opacity(0.6))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(OrganizaTheme.border, lineWidth: 1)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 610, height: 500)
+        .background(OrganizaTheme.surfaceBg)
+    }
+
+    private func showStatus(_ msg: String) {
+        statusBanner = msg
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            if statusBanner == msg {
+                statusBanner = nil
             }
         }
     }

@@ -3,6 +3,7 @@ import SwiftUI
 import WebKit
 import AppKit
 import UniformTypeIdentifiers
+import Combine
 
 struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
@@ -208,6 +209,7 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
     var onCreateNewTab: ((WKWebViewConfiguration, URLRequest?) -> WKWebView?)?
     var onDownloadStarted: ((SafariDownloadRecord) -> Void)?
     var onDownloadFinished: ((UUID, URL, String?) -> Void)?
+    var onPasswordSubmitted: ((String, String, String, String) -> Void)?
 
     private var titleObservation: NSKeyValueObservation?
     private var urlObservation: NSKeyValueObservation?
@@ -332,6 +334,81 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
     })();
     """
 
+    private static let passwordBridgeScript = """
+    (function() {
+      if (window.__organizaPasswordBridgeInstalled) return;
+      window.__organizaPasswordBridgeInstalled = true;
+
+      let lastSentKey = '';
+      let lastSentAt = 0;
+
+      function isVisible(el) {
+        if (!el) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden' && el.offsetParent !== null;
+      }
+
+      function findUsernameNear(pwInput) {
+        const container = pwInput.form || pwInput.closest('form, main, section, div') || document;
+        const candidates = Array.from(container.querySelectorAll('input')).filter(function(el) {
+          if (el === pwInput) return false;
+          const t = (el.type || 'text').toLowerCase();
+          if (t !== 'text' && t !== 'email' && t !== 'tel' && t !== 'url') return false;
+          return isVisible(el) && el.value && el.value.trim().length > 0;
+        });
+
+        for (let i = candidates.length - 1; i >= 0; i--) {
+          const el = candidates[i];
+          const hint = ((el.autocomplete || '') + ' ' + (el.name || '') + ' ' + (el.id || '') + ' ' + (el.type || '')).toLowerCase();
+          if (hint.includes('email') || hint.includes('user') || hint.includes('login') || hint.includes('account')) {
+            return el.value.trim();
+          }
+        }
+        return candidates.length > 0 ? candidates[0].value.trim() : '';
+      }
+
+      function captureFromRoot(root) {
+        try {
+          if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaPasswordSubmit) return;
+          const pwInputs = Array.from((root || document).querySelectorAll('input[type="password"]'));
+          for (const pw of pwInputs) {
+            if (!pw.value || pw.value.length === 0) continue;
+            const username = findUsernameNear(pw);
+            if (!username) continue;
+            const key = window.location.hostname + '|' + username + '|' + pw.value;
+            const now = Date.now();
+            if (key === lastSentKey && (now - lastSentAt) < 2500) return;
+            lastSentKey = key;
+            lastSentAt = now;
+            window.webkit.messageHandlers.organizaPasswordSubmit.postMessage({
+              title: document.title || window.location.hostname,
+              url: window.location.href,
+              username: username,
+              password: pw.value
+            });
+            return;
+          }
+        } catch (e) {}
+      }
+
+      document.addEventListener('submit', function(ev) {
+        captureFromRoot(ev.target);
+      }, true);
+
+      document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Enter' && ev.target && ev.target.type === 'password') {
+          captureFromRoot(ev.target.form || document);
+        }
+      }, true);
+
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button, input[type="submit"]') : null;
+        if (!btn) return;
+        captureFromRoot(btn.form || document);
+      }, true);
+    })();
+    """
+
     init(dataStore: WKWebsiteDataStore, customConfiguration: WKWebViewConfiguration? = nil) {
         self.dataStore = dataStore
 
@@ -352,6 +429,13 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
         )
         contentController.addUserScript(downloadScript)
 
+        let passwordScript = WKUserScript(
+            source: Self.passwordBridgeScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        contentController.addUserScript(passwordScript)
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15"
         webView.allowsBackForwardNavigationGestures = true
@@ -363,6 +447,7 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
 
         let weakHandler = SafariWeakScriptMessageHandler(delegate: self)
         contentController.add(weakHandler, name: "organizaBrowserDownload")
+        contentController.add(weakHandler, name: "organizaPasswordSubmit")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         setupObservations()
@@ -561,10 +646,62 @@ final class SafariTabController: NSObject, WKNavigationDelegate, WKUIDelegate, W
         }
     }
 
+    func fillCredentials(username: String, password: String) {
+        guard let payloadData = try? JSONSerialization.data(withJSONObject: ["u": username, "p": password]),
+              let payloadJSON = String(data: payloadData, encoding: .utf8) else {
+            return
+        }
+        let js = """
+        (function(creds) {
+          function isVisible(el) {
+            if (!el) return false;
+            const style = window.getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden' && el.offsetParent !== null;
+          }
+          function setNativeValue(el, val) {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            el.focus();
+            if (setter) { setter.call(el, val); } else { el.value = val; }
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          const pwInputs = Array.from(document.querySelectorAll('input[type="password"]')).filter(isVisible);
+          const root = (pwInputs[0] && pwInputs[0].form) || document;
+          const userInputs = Array.from(root.querySelectorAll('input')).filter(function(el) {
+            const t = (el.type || 'text').toLowerCase();
+            return (t === 'email' || t === 'text' || t === 'tel') && isVisible(el);
+          });
+          let targetUser = userInputs.find(function(el) {
+            const hint = ((el.autocomplete || '') + ' ' + (el.name || '') + ' ' + (el.id || '') + ' ' + (el.type || '')).toLowerCase();
+            return hint.includes('email') || hint.includes('user') || hint.includes('login') || hint.includes('account');
+          }) || userInputs[0];
+          if (targetUser && creds.u) {
+            setNativeValue(targetUser, creds.u);
+          }
+          if (pwInputs[0] && creds.p) {
+            setNativeValue(pwInputs[0], creds.p);
+          }
+        })(\(payloadJSON));
+        """
+        webView.evaluateJavaScript(js)
+    }
+
     // MARK: - WKScriptMessageHandler
 
     nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
+            if message.name == "organizaPasswordSubmit",
+               let dict = message.body as? [String: Any] {
+                let title = (dict["title"] as? String) ?? ""
+                let url = (dict["url"] as? String) ?? ""
+                let username = (dict["username"] as? String) ?? ""
+                let password = (dict["password"] as? String) ?? ""
+                if !url.isEmpty && !username.isEmpty && !password.isEmpty {
+                    self.onPasswordSubmitted?(title, url, username, password)
+                }
+                return
+            }
+
             guard message.name == "organizaBrowserDownload",
                   let dict = message.body as? [String: Any] else { return }
             let rawFilename = (dict["filename"] as? String) ?? "archivo"
@@ -896,7 +1033,9 @@ final class SafariBrowserStore: ObservableObject {
     @Published var focusAddressBarNonce: Int = 0
     @Published var isEditingAddressBar: Bool = false
     @Published var addressBarDraft: String = ""
+    @Published var pendingPasswordSave: SafariPendingPasswordSave? = nil
 
+    let passwordVault = SafariPasswordVault()
     var onDownloadRecorded: ((String) -> Void)?
 
     private let bookmarksDefaultsKey = "organiza_safari_bookmarks_v1"
@@ -906,6 +1045,7 @@ final class SafariBrowserStore: ObservableObject {
     private let searchEngineDefaultsKey = "organiza_safari_search_engine_v1"
     private let alwaysShowTabsDefaultsKey = "organiza_safari_always_show_tabs_v1"
     private var toastDismissTask: Task<Void, Never>?
+    private var vaultCancellable: AnyCancellable?
 
     init() {
         let initial = SafariTabState(dataStore: Self.sharedDataStore)
@@ -924,6 +1064,9 @@ final class SafariBrowserStore: ObservableObject {
             self.searchEngine = parsedEngine
         }
         self.alwaysShowTabStripInSeparate = UserDefaults.standard.bool(forKey: alwaysShowTabsDefaultsKey)
+        self.vaultCancellable = passwordVault.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
         wireTabCallbacks(initial)
     }
 
@@ -1406,6 +1549,50 @@ final class SafariBrowserStore: ObservableObject {
             if errorMessage == nil {
                 self.onDownloadRecorded?(url.lastPathComponent)
             }
+        }
+        tab.controller.onPasswordSubmitted = { [weak self] title, urlString, username, password in
+            guard let self else { return }
+            let host = SafariPasswordVault.normalizeHost(from: urlString)
+            guard !host.isEmpty else { return }
+            if self.passwordVault.hasExactCredential(urlString: urlString, username: username, password: password) {
+                return
+            }
+            let isUpdate = self.passwordVault.hasMatchingUsername(urlString: urlString, username: username)
+            self.pendingPasswordSave = SafariPendingPasswordSave(
+                title: title,
+                urlString: urlString,
+                host: host,
+                username: username,
+                password: password,
+                isUpdate: isUpdate
+            )
+        }
+    }
+
+    func confirmPendingPasswordSave() {
+        guard let pending = pendingPasswordSave else { return }
+        passwordVault.upsertCredential(
+            title: pending.title,
+            urlString: pending.urlString,
+            username: pending.username,
+            password: pending.password
+        )
+        pendingPasswordSave = nil
+    }
+
+    func dismissPendingPasswordSave() {
+        pendingPasswordSave = nil
+    }
+
+    func autofillCredential(_ credential: SafariSavedCredential) {
+        Task { @MainActor in
+            let verified = await passwordVault.authenticateUser(
+                reason: "Confirma tu identidad para autocompletar en \(credential.displaySite)"
+            )
+            guard verified, let password = passwordVault.readPassword(for: credential.id) else {
+                return
+            }
+            activeTab.controller.fillCredentials(username: credential.username, password: password)
         }
     }
 

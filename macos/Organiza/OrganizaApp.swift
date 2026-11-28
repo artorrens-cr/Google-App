@@ -102,6 +102,16 @@ struct OrganizaApp: App {
                     store.safariBrowser.exportBookmarksWithPanel()
                 }
 
+                Button("Importar contraseñas de Safari (CSV)…") {
+                    store.selectMainTab(.browser)
+                    store.safariBrowser.passwordVault.importPasswordsCSVWithPanel()
+                }
+
+                Button("Exportar contraseñas (CSV)…") {
+                    store.selectMainTab(.browser)
+                    store.safariBrowser.passwordVault.exportPasswordsCSVWithPanel()
+                }
+
                 Divider()
 
                 Button("Acercar") {
