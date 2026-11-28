@@ -264,6 +264,15 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         )
         contentController.addUserScript(downloadScript)
 
+        if tab == .whatsapp1 || tab == .whatsapp2 || tab == .whatsapp3 {
+            let waTicksScript = WKUserScript(
+                source: Self.whatsappReadTicksBridgeScript,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            )
+            contentController.addUserScript(waTicksScript)
+        }
+
         if tab == .youtubeMusic {
             let musicScript = WKUserScript(
                 source: Self.musicStateBridgeScript,
@@ -437,6 +446,77 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             onUnreadCountChange?(tab, 0)
         }
     }
+
+    private static let whatsappReadTicksBridgeScript = """
+    (function() {
+      if (window.__organizaWaTicksInstalled) return;
+      window.__organizaWaTicksInstalled = true;
+
+      const styleId = 'organiza-wa-read-ticks-style';
+      function ensureStyle() {
+        if (document.getElementById(styleId)) return;
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          span[data-icon="msg-dblcheck-ack"],
+          span[data-icon="msg-dblcheck-ack"] svg,
+          span[data-icon="msg-dblcheck-ack"] svg path,
+          span[data-icon="msg-dblcheck"].organiza-wa-read,
+          span[data-icon="msg-dblcheck"].organiza-wa-read svg,
+          span[data-icon="msg-dblcheck"].organiza-wa-read svg path,
+          [data-testid="msg-dblcheck"].organiza-wa-read,
+          [data-testid="msg-dblcheck"].organiza-wa-read svg,
+          [data-testid="msg-dblcheck"].organiza-wa-read svg path {
+            color: #53BDEB !important;
+            fill: #53BDEB !important;
+          }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+      }
+
+      const readLabelRegex = /^(le[íi]do|read|seen|visto|lido|lu|gelesen|letto|gelezen)(\\b|$)/i;
+
+      function updateReadTicks() {
+        try {
+          ensureStyle();
+          const nodes = document.querySelectorAll('span[data-icon="msg-dblcheck"], [data-testid="msg-dblcheck"]');
+          for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            const ownLabel = (el.getAttribute('aria-label') || '').trim();
+            const childWithLabel = ownLabel ? null : el.querySelector('[aria-label]');
+            const parentLabel = (ownLabel || childWithLabel || !el.parentElement) ? '' : (el.parentElement.getAttribute('aria-label') || '').trim();
+            const label = ownLabel || (childWithLabel ? (childWithLabel.getAttribute('aria-label') || '').trim() : '') || parentLabel;
+            if (label && readLabelRegex.test(label)) {
+              if (!el.classList.contains('organiza-wa-read')) {
+                el.classList.add('organiza-wa-read');
+              }
+            } else if (el.classList.contains('organiza-wa-read')) {
+              el.classList.remove('organiza-wa-read');
+            }
+          }
+        } catch (e) {}
+      }
+
+      let rafPending = false;
+      function scheduleUpdate() {
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(function() {
+          rafPending = false;
+          updateReadTicks();
+        });
+      }
+
+      updateReadTicks();
+      const observer = new MutationObserver(scheduleUpdate);
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-label', 'data-icon']
+      });
+    })();
+    """
 
     private static let musicStateBridgeScript = """
     (function() {
