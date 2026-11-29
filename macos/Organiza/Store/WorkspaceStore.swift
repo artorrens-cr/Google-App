@@ -910,45 +910,51 @@ final class WorkspaceStore: ObservableObject {
                 changed = true
             }
 
-            let mergedTasks = mergeItems(
+            let taskMerge = mergeItems(
                 local: self.tasks,
                 remote: remoteTasks,
-                pendingUpserts: &syncQueue.pendingTaskUpserts,
+                pendingUpserts: syncQueue.pendingTaskUpserts,
                 pendingDeletes: syncQueue.pendingTaskDeletes,
-                previouslySyncedIDs: &syncQueue.syncedTaskIDs,
+                previouslySyncedIDs: syncQueue.syncedTaskIDs,
                 idOf: \.id,
                 updatedAtOf: \.updatedAt
             )
-            if mergedTasks != self.tasks {
-                self.tasks = mergedTasks
+            syncQueue.pendingTaskUpserts = taskMerge.pendingUpserts
+            syncQueue.syncedTaskIDs = taskMerge.syncedIDs
+            if taskMerge.items != self.tasks {
+                self.tasks = taskMerge.items
                 changed = true
             }
 
-            let mergedNotes = mergeItems(
+            let noteMerge = mergeItems(
                 local: self.notes,
                 remote: remoteNotes,
-                pendingUpserts: &syncQueue.pendingNoteUpserts,
+                pendingUpserts: syncQueue.pendingNoteUpserts,
                 pendingDeletes: syncQueue.pendingNoteDeletes,
-                previouslySyncedIDs: &syncQueue.syncedNoteIDs,
+                previouslySyncedIDs: syncQueue.syncedNoteIDs,
                 idOf: \.id,
                 updatedAtOf: \.updatedAt
             )
-            if mergedNotes != self.notes {
-                self.notes = mergedNotes
+            syncQueue.pendingNoteUpserts = noteMerge.pendingUpserts
+            syncQueue.syncedNoteIDs = noteMerge.syncedIDs
+            if noteMerge.items != self.notes {
+                self.notes = noteMerge.items
                 changed = true
             }
 
-            let mergedJobs = mergeItems(
+            let jobMerge = mergeItems(
                 local: self.maintenanceJobs,
                 remote: remoteJobs,
-                pendingUpserts: &syncQueue.pendingMaintenanceUpserts,
+                pendingUpserts: syncQueue.pendingMaintenanceUpserts,
                 pendingDeletes: syncQueue.pendingMaintenanceDeletes,
-                previouslySyncedIDs: &syncQueue.syncedMaintenanceIDs,
+                previouslySyncedIDs: syncQueue.syncedMaintenanceIDs,
                 idOf: \.id,
                 updatedAtOf: \.updatedAt
             )
-            if mergedJobs != self.maintenanceJobs {
-                self.maintenanceJobs = mergedJobs
+            syncQueue.pendingMaintenanceUpserts = jobMerge.pendingUpserts
+            syncQueue.syncedMaintenanceIDs = jobMerge.syncedIDs
+            if jobMerge.items != self.maintenanceJobs {
+                self.maintenanceJobs = jobMerge.items
                 changed = true
             }
 
@@ -978,18 +984,25 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    private struct MergeResult<T> {
+        let items: [T]
+        let pendingUpserts: Set<String>
+        let syncedIDs: Set<String>
+    }
+
     private func mergeItems<T: Equatable>(
         local: [T],
         remote: [T],
-        pendingUpserts: inout Set<String>,
+        pendingUpserts: Set<String>,
         pendingDeletes: Set<String>,
-        previouslySyncedIDs: inout Set<String>,
+        previouslySyncedIDs: Set<String>,
         idOf: KeyPath<T, String>,
         updatedAtOf: KeyPath<T, Date>
-    ) -> [T] {
+    ) -> MergeResult<T> {
         var result: [T] = []
-        let localByID = Dictionary(uniqueKeysWithValues: local.map { ($0[keyPath: idOf], $0) })
-        let remoteByID = Dictionary(uniqueKeysWithValues: remote.map { ($0[keyPath: idOf], $0) })
+        var nextPendingUpserts = pendingUpserts
+        let localByID = Dictionary(local.map { ($0[keyPath: idOf], $0) }, uniquingKeysWith: { first, _ in first })
+        let remoteByID = Dictionary(remote.map { ($0[keyPath: idOf], $0) }, uniquingKeysWith: { first, _ in first })
 
         // 1. Reconcile remote items (respecting local pending edits/deletes & newer local updatedAt)
         for remoteItem in remote {
@@ -998,10 +1011,10 @@ final class WorkspaceStore: ObservableObject {
                 continue
             }
             if let localItem = localByID[itemID] {
-                if pendingUpserts.contains(itemID) {
+                if nextPendingUpserts.contains(itemID) {
                     result.append(localItem)
                 } else if localItem[keyPath: updatedAtOf] > remoteItem[keyPath: updatedAtOf].addingTimeInterval(2.0) {
-                    pendingUpserts.insert(itemID)
+                    nextPendingUpserts.insert(itemID)
                     result.append(localItem)
                 } else {
                     result.append(remoteItem)
@@ -1017,15 +1030,19 @@ final class WorkspaceStore: ObservableObject {
             if pendingDeletes.contains(itemID) || remoteByID[itemID] != nil {
                 continue
             }
-            if pendingUpserts.contains(itemID) || !previouslySyncedIDs.contains(itemID) {
-                pendingUpserts.insert(itemID)
+            if nextPendingUpserts.contains(itemID) || !previouslySyncedIDs.contains(itemID) {
+                nextPendingUpserts.insert(itemID)
                 result.append(localItem)
             }
             // Otherwise: it WAS previously synced and is now gone from remote -> deleted on another device.
         }
 
-        previouslySyncedIDs = Set(remote.map { $0[keyPath: idOf] })
-        return result
+        let nextSyncedIDs = Set(remote.map { $0[keyPath: idOf] })
+        return MergeResult(
+            items: result,
+            pendingUpserts: nextPendingUpserts,
+            syncedIDs: nextSyncedIDs
+        )
     }
 
     private func handleBrowserBookmarksChanged() {
