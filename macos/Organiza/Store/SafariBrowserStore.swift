@@ -7,6 +7,7 @@ import Combine
 
 struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
+    var cloudID: String? = nil
     var title: String
     var urlString: String
     var isPinnedFavorite: Bool = true
@@ -14,11 +15,12 @@ struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     var children: [SafariBookmarkItem] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, title, urlString, isPinnedFavorite, isFolder, children
+        case id, cloudID, title, urlString, isPinnedFavorite, isFolder, children
     }
 
     init(
         id: UUID = UUID(),
+        cloudID: String? = nil,
         title: String,
         urlString: String = "",
         isPinnedFavorite: Bool = true,
@@ -26,6 +28,7 @@ struct SafariBookmarkItem: Identifiable, Codable, Equatable {
         children: [SafariBookmarkItem] = []
     ) {
         self.id = id
+        self.cloudID = cloudID
         self.title = title
         self.urlString = urlString
         self.isPinnedFavorite = isPinnedFavorite
@@ -36,6 +39,7 @@ struct SafariBookmarkItem: Identifiable, Codable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.cloudID = try container.decodeIfPresent(String.self, forKey: .cloudID)
         self.title = try container.decode(String.self, forKey: .title)
         self.urlString = try container.decodeIfPresent(String.self, forKey: .urlString) ?? ""
         self.isPinnedFavorite = try container.decodeIfPresent(Bool.self, forKey: .isPinnedFavorite) ?? true
@@ -1080,11 +1084,15 @@ final class SafariBrowserStore: ObservableObject {
     @Published var isEditingAddressBar: Bool = false
     @Published var addressBarDraft: String = ""
     @Published var pendingPasswordSave: SafariPendingPasswordSave? = nil
+    @Published var syncBookmarksWithCloud: Bool = true
 
     let passwordVault = SafariPasswordVault()
     var onDownloadRecorded: ((String) -> Void)?
+    var onBookmarksChanged: (() -> Void)?
 
     private let bookmarksDefaultsKey = "organiza_safari_bookmarks_v1"
+    private let bookmarksEditedDefaultsKey = "organiza_safari_bookmarks_user_edited_v1"
+    private let syncBookmarksDefaultsKey = "organiza_safari_sync_bookmarks_v1"
     private let historyDefaultsKey = "organiza_safari_history_v1"
     private let favoritesBarDefaultsKey = "organiza_safari_favorites_bar_v1"
     private let tabLayoutDefaultsKey = "organiza_safari_tab_layout_v1"
@@ -1092,12 +1100,15 @@ final class SafariBrowserStore: ObservableObject {
     private let alwaysShowTabsDefaultsKey = "organiza_safari_always_show_tabs_v1"
     private var toastDismissTask: Task<Void, Never>?
     private var vaultCancellable: AnyCancellable?
+    private(set) var hasUserEditedBookmarks: Bool = false
 
     init() {
         let initial = SafariTabState(dataStore: Self.sharedDataStore)
         self.tabs = [initial]
         self.activeTabID = initial.id
 
+        self.hasUserEditedBookmarks = UserDefaults.standard.bool(forKey: bookmarksEditedDefaultsKey)
+        self.syncBookmarksWithCloud = (UserDefaults.standard.object(forKey: syncBookmarksDefaultsKey) as? Bool) ?? true
         loadBookmarks()
         loadHistory()
         self.showFavoritesBar = UserDefaults.standard.bool(forKey: favoritesBarDefaultsKey)
@@ -2020,6 +2031,103 @@ final class SafariBrowserStore: ObservableObject {
         return s
     }
 
+    func setSyncBookmarksWithCloud(_ enabled: Bool) {
+        syncBookmarksWithCloud = enabled
+        UserDefaults.standard.set(enabled, forKey: syncBookmarksDefaultsKey)
+        if enabled {
+            onBookmarksChanged?()
+        }
+    }
+
+    func flattenedBookmarksForCloud() -> [FlatBrowserBookmark] {
+        var flat: [FlatBrowserBookmark] = []
+        let now = Date()
+        func walk(_ items: [SafariBookmarkItem], parentId: String) {
+            for (index, item) in items.enumerated() {
+                let docID = item.cloudID ?? item.id.uuidString
+                flat.append(
+                    FlatBrowserBookmark(
+                        id: docID,
+                        parentId: parentId,
+                        order: index,
+                        title: item.title,
+                        urlString: item.isFolder ? "" : item.urlString,
+                        isPinnedFavorite: item.isPinnedFavorite,
+                        isFolder: item.isFolder,
+                        updatedAt: now
+                    )
+                )
+                if item.isFolder && !item.children.isEmpty {
+                    walk(item.children, parentId: docID)
+                }
+            }
+        }
+        walk(bookmarks, parentId: "")
+        return flat
+    }
+
+    func applySyncedBookmarksFromCloud(_ flat: [FlatBrowserBookmark]) {
+        guard syncBookmarksWithCloud else { return }
+        var groupedByParent: [String: [FlatBrowserBookmark]] = [:]
+        for item in flat {
+            groupedByParent[item.parentId, default: []].append(item)
+        }
+        for key in groupedByParent.keys {
+            groupedByParent[key]?.sort { lhs, rhs in
+                if lhs.order != rhs.order { return lhs.order < rhs.order }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        }
+
+        var visited = Set<String>()
+        func buildTree(parentId: String) -> [SafariBookmarkItem] {
+            let children = groupedByParent[parentId] ?? []
+            var nodes: [SafariBookmarkItem] = []
+            for row in children {
+                guard visited.insert(row.id).inserted else { continue }
+                let parsedUUID = UUID(uuidString: row.id)
+                let uuid = parsedUUID ?? Self.deterministicUUID(from: row.id)
+                let preservedCloudID = parsedUUID == nil ? row.id : nil
+                let sub = row.isFolder ? buildTree(parentId: row.id) : []
+                nodes.append(
+                    SafariBookmarkItem(
+                        id: uuid,
+                        cloudID: preservedCloudID,
+                        title: row.title,
+                        urlString: row.isFolder ? "" : row.urlString,
+                        isPinnedFavorite: row.isPinnedFavorite,
+                        isFolder: row.isFolder,
+                        children: sub
+                    )
+                )
+            }
+            return nodes
+        }
+
+        let reconstructed = buildTree(parentId: "")
+        if reconstructed != bookmarks {
+            bookmarks = reconstructed
+            saveBookmarks(notifyCloud: false, markEdited: true)
+        }
+    }
+
+    private static func deterministicUUID(from raw: String) -> UUID {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        let utf8 = Array(raw.utf8)
+        for (idx, b) in utf8.enumerated() {
+            bytes[idx % 16] = bytes[idx % 16] &+ b &+ UInt8(idx & 0xff)
+        }
+        bytes[6] = (bytes[6] & 0x0F) | 0x40
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        let tuple: uuid_t = (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        )
+        return UUID(uuid: tuple)
+    }
+
     private func loadBookmarks() {
         if let data = UserDefaults.standard.data(forKey: bookmarksDefaultsKey),
            let decoded = try? JSONDecoder().decode([SafariBookmarkItem].self, from: data) {
@@ -2038,9 +2146,16 @@ final class SafariBrowserStore: ObservableObject {
         }
     }
 
-    private func saveBookmarks() {
+    private func saveBookmarks(notifyCloud: Bool = true, markEdited: Bool = true) {
         if let data = try? JSONEncoder().encode(bookmarks) {
             UserDefaults.standard.set(data, forKey: bookmarksDefaultsKey)
+        }
+        if markEdited {
+            hasUserEditedBookmarks = true
+            UserDefaults.standard.set(true, forKey: bookmarksEditedDefaultsKey)
+        }
+        if notifyCloud && syncBookmarksWithCloud {
+            onBookmarksChanged?()
         }
     }
 

@@ -339,6 +339,44 @@ struct TaskItem: Identifiable, Codable, Equatable {
     var status: TaskStatus
     var dueDate: String
     var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: String,
+        title: String,
+        details: String,
+        priority: TaskPriority,
+        status: TaskStatus,
+        dueDate: String,
+        createdAt: Date,
+        updatedAt: Date? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.details = details
+        self.priority = priority
+        self.status = status
+        self.dueDate = dueDate
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, details, priority, status, dueDate, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        details = try c.decode(String.self, forKey: .details)
+        priority = try c.decode(TaskPriority.self, forKey: .priority)
+        status = try c.decode(TaskStatus.self, forKey: .status)
+        dueDate = try c.decode(String.self, forKey: .dueDate)
+        let created = try c.decode(Date.self, forKey: .createdAt)
+        createdAt = created
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? created
+    }
 }
 
 struct NoteItem: Identifiable, Codable, Equatable {
@@ -358,6 +396,46 @@ struct MaintenanceJob: Identifiable, Codable, Equatable {
     var assignee: String
     var scheduledDate: String
     var notes: String
+    var updatedAt: Date
+
+    init(
+        id: String,
+        title: String,
+        assetName: String,
+        type: MaintenanceType,
+        status: MaintenanceStatus,
+        assignee: String,
+        scheduledDate: String,
+        notes: String,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.assetName = assetName
+        self.type = type
+        self.status = status
+        self.assignee = assignee
+        self.scheduledDate = scheduledDate
+        self.notes = notes
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, assetName, type, status, assignee, scheduledDate, notes, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        assetName = try c.decode(String.self, forKey: .assetName)
+        type = try c.decode(MaintenanceType.self, forKey: .type)
+        status = try c.decode(MaintenanceStatus.self, forKey: .status)
+        assignee = try c.decode(String.self, forKey: .assignee)
+        scheduledDate = try c.decode(String.self, forKey: .scheduledDate)
+        notes = try c.decode(String.self, forKey: .notes)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
+    }
 }
 
 struct WorkspaceSnapshot: Codable {
@@ -365,6 +443,18 @@ struct WorkspaceSnapshot: Codable {
     var tasks: [TaskItem]
     var notes: [NoteItem]
     var maintenanceJobs: [MaintenanceJob]
+}
+
+struct WebPreloadPreferences: Codable, Equatable {
+    var preloadTabs: [SidebarTab]
+    var autoSuspendMinutes: Int
+
+    static let defaults = WebPreloadPreferences(
+        preloadTabs: [.whatsapp1, .teams, .whatsapp2, .whatsapp3],
+        autoSuspendMinutes: 0
+    )
+
+    static let configurableTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3, .teams, .odoo, .youtubeMusic]
 }
 
 struct YouTubeMusicState: Equatable {

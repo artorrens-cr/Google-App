@@ -37,6 +37,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published var loadErrorMessage: String? = nil
     @Published var downloadToast: WebDownloadToast?
     @Published var popupWebView: WKWebView? = nil
+    @Published private(set) var isLoadedInMemory = false
+    @Published private(set) var isSuspended = false
+    private(set) var lastAccessedAt: Date = Date()
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
@@ -336,9 +339,34 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
+    func markAccessed() {
+        lastAccessedAt = Date()
+    }
+
     func ensureLoaded() {
+        lastAccessedAt = Date()
         guard !hasStartedInitialLoad else { return }
-        load(urlString: initialURLString)
+        let target = currentURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = (target.isEmpty || target == "about:blank") ? initialURLString : target
+        load(urlString: resolved)
+    }
+
+    func suspend() {
+        guard hasStartedInitialLoad || isLoadedInMemory else { return }
+        if let activeURL = webView.url?.absoluteString,
+           !activeURL.isEmpty,
+           activeURL != "about:blank" {
+            currentURLString = activeURL
+        }
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
+        hasStartedInitialLoad = false
+        isLoadedInMemory = false
+        isSuspended = true
+        isLoading = false
+        estimatedProgress = 0
+        loadErrorMessage = nil
+        popupWebView = nil
     }
 
     func updateConfiguredURLIfNeeded(_ newURL: String) {
@@ -360,6 +388,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
         guard let url = URL(string: trimmed) else { return }
         hasStartedInitialLoad = true
+        isSuspended = false
+        isLoadedInMemory = true
+        lastAccessedAt = Date()
         loadErrorMessage = nil
         currentURLString = trimmed
         if url.isFileURL {
@@ -372,13 +403,15 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     func reload() {
         loadErrorMessage = nil
         hasStartedInitialLoad = true
-        if webView.url != nil {
+        isSuspended = false
+        isLoadedInMemory = true
+        lastAccessedAt = Date()
+        if let url = webView.url, url.absoluteString != "about:blank" {
             webView.reload()
         } else {
-            let target = currentURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? initialURLString
-                : currentURLString
-            load(urlString: target)
+            let target = currentURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (target.isEmpty || target == "about:blank") ? initialURLString : target
+            load(urlString: resolved)
         }
     }
 
@@ -430,7 +463,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     private func parseUnreadFromTitle(_ title: String) {
-        guard tab.supportsUnreadBadge else { return }
+        guard tab.supportsUnreadBadge, !isSuspended, hasStartedInitialLoad else { return }
         // Matches leading "(3) WhatsApp" or "(12) Chat | Microsoft Teams"
         let pattern = #"^\((\d+)\)"#
         if let regex = try? NSRegularExpression(pattern: pattern),

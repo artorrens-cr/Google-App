@@ -206,6 +206,11 @@ struct MailWorkspaceView: View {
                                             editingHostingerURL = true
                                         }
                                     }
+                                    if controller.isLoadedInMemory && store.selectedMailAccount != account {
+                                        Button("Suspender para ahorrar RAM") {
+                                            store.suspendMailAccount(account)
+                                        }
+                                    }
                                     Divider()
                                     Button("Reiniciar sesión") {
                                         controller.clearSession(reloadURL: store.mailURLString(for: account))

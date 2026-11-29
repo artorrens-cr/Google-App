@@ -16,14 +16,15 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {BrowserBookmarkItem} from '../types';
 
-interface BookmarkItem {
-  id: string;
-  title: string;
-  url: string;
-  color: string;
-  isFolder?: boolean;
-  children?: BookmarkItem[];
+type BookmarkItem = BrowserBookmarkItem;
+
+interface SafariBrowserPreviewProps {
+  cloudBookmarks?: BrowserBookmarkItem[];
+  hasCloudBookmarksLoaded?: boolean;
+  isSignedIn?: boolean;
+  onSyncBookmarks?: (next: BrowserBookmarkItem[]) => void;
 }
 
 type TabLayoutMode = 'compact' | 'separate';
@@ -78,6 +79,8 @@ function getHost(url: string): string {
 }
 
 const BOOKMARKS_STORAGE_KEY = 'organiza_web_safari_bookmarks_v1';
+const BOOKMARKS_SYNC_KEY = 'organiza_web_safari_sync_bookmarks_v1';
+const BOOKMARKS_EDITED_KEY = 'organiza_web_safari_bookmarks_edited_v1';
 
 function normalizeUrlKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/\/+$/, '');
@@ -291,7 +294,12 @@ function findFolderBreadcrumbs(
   return [];
 }
 
-export function SafariBrowserPreview() {
+export function SafariBrowserPreview({
+  cloudBookmarks,
+  hasCloudBookmarksLoaded = false,
+  isSignedIn = false,
+  onSyncBookmarks,
+}: SafariBrowserPreviewProps = {}) {
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
     try {
       const saved = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
@@ -303,6 +311,13 @@ export function SafariBrowserPreview() {
       // ignore storage errors
     }
     return DEFAULT_BOOKMARKS;
+  });
+  const [syncWithCloud, setSyncWithCloud] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(BOOKMARKS_SYNC_KEY) !== 'false';
+    } catch {
+      return true;
+    }
   });
   const [tabs, setTabs] = useState<Array<{id: string; title: string; url: string}>>([
     {id: 'tab-1', title: 'Página de inicio', url: ''},
@@ -322,6 +337,7 @@ export function SafariBrowserPreview() {
   const [newFavTitle, setNewFavTitle] = useState('');
   const [newFavUrl, setNewFavUrl] = useState('');
   const [addingFav, setAddingFav] = useState(false);
+  const pushedInitialRef = useRef(false);
 
   const totalBookmarksCount = countLeafBookmarks(bookmarks);
 
@@ -332,6 +348,53 @@ export function SafariBrowserPreview() {
       // ignore storage errors
     }
   }, [bookmarks]);
+
+  useEffect(() => {
+    if (!isSignedIn || !syncWithCloud || !hasCloudBookmarksLoaded || !cloudBookmarks) return;
+    if (cloudBookmarks.length > 0) {
+      if (JSON.stringify(cloudBookmarks) !== JSON.stringify(bookmarks)) {
+        setBookmarks(cloudBookmarks);
+      }
+    } else if (!pushedInitialRef.current) {
+      try {
+        if (localStorage.getItem(BOOKMARKS_EDITED_KEY) === 'true' && bookmarks.length > 0) {
+          pushedInitialRef.current = true;
+          onSyncBookmarks?.(bookmarks);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [isSignedIn, syncWithCloud, hasCloudBookmarksLoaded, cloudBookmarks]);
+
+  const commitBookmarks = (next: BookmarkItem[]) => {
+    setBookmarks(next);
+    try {
+      localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(BOOKMARKS_EDITED_KEY, 'true');
+    } catch {
+      // ignore storage errors
+    }
+    if (isSignedIn && syncWithCloud) {
+      onSyncBookmarks?.(next);
+    }
+  };
+
+  const toggleSyncWithCloud = (enabled: boolean) => {
+    setSyncWithCloud(enabled);
+    try {
+      localStorage.setItem(BOOKMARKS_SYNC_KEY, String(enabled));
+    } catch {
+      // ignore
+    }
+    if (enabled && isSignedIn) {
+      if (cloudBookmarks && cloudBookmarks.length > 0) {
+        setBookmarks(cloudBookmarks);
+      } else if (bookmarks.length > 0) {
+        onSyncBookmarks?.(bookmarks);
+      }
+    }
+  };
 
   const showTempFeedback = (msg: string) => {
     setBookmarkFeedback(msg);
@@ -455,7 +518,7 @@ export function SafariBrowserPreview() {
         return;
       }
 
-      setBookmarks(merged.next);
+      commitBookmarks(merged.next);
       showTempFeedback(
         merged.added > 0
           ? `${merged.added} favoritos importados con sus carpetas`
@@ -512,8 +575,8 @@ export function SafariBrowserPreview() {
     const resolved = resolveAddress(newFavUrl, searchEngine);
     if (!resolved) return;
     const host = getHost(resolved);
-    setBookmarks((prev) => [
-      ...prev,
+    commitBookmarks([
+      ...bookmarks,
       {
         id: `bm-${Date.now()}`,
         title: newFavTitle.trim() || host,
@@ -781,6 +844,15 @@ export function SafariBrowserPreview() {
                     <span className="text-[11px] font-medium text-[#98989f]">Favoritos</span>
                     <span className="font-mono text-[10px] text-[#98989f]">{totalBookmarksCount}</span>
                   </div>
+                  <label className="flex cursor-pointer items-center justify-between">
+                    <span className="text-[11.5px] text-[#f5f5f7]">Sincronizar con Firebase</span>
+                    <input
+                      type="checkbox"
+                      checked={syncWithCloud}
+                      onChange={(e) => toggleSyncWithCloud(e.target.checked)}
+                      className="accent-[#0A84FF]"
+                    />
+                  </label>
                   <input
                     ref={importInputRef}
                     type="file"
@@ -1082,7 +1154,7 @@ export function SafariBrowserPreview() {
                               type="button"
                               onClick={() => {
                                 if (currentStartFolderId === bm.id) setCurrentStartFolderId(null);
-                                setBookmarks((prev) => removeBookmarkFromTree(prev, bm.id));
+                                commitBookmarks(removeBookmarkFromTree(bookmarks, bm.id));
                               }}
                               title="Eliminar carpeta"
                               className="absolute -top-1.5 right-1 hidden rounded-full bg-[#1d1f23] p-1 text-[#98989f] shadow group-hover:flex hover:text-red-400"
@@ -1106,7 +1178,7 @@ export function SafariBrowserPreview() {
                             <button
                               type="button"
                               onClick={() =>
-                                setBookmarks((prev) => removeBookmarkFromTree(prev, bm.id))
+                                commitBookmarks(removeBookmarkFromTree(bookmarks, bm.id))
                               }
                               title="Quitar favorito"
                               className="absolute -top-1.5 right-1 hidden rounded-full bg-[#1d1f23] p-1 text-[#98989f] shadow group-hover:flex hover:text-red-400"

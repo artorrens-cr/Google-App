@@ -94,4 +94,19 @@ export const DIRTY_DOZEN_CASES = [
     operation: 'get',
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '13. Invalid parentId / negative order in browserBookmarks',
+    auth: { uid: 'user1', token: { email_verified: true } },
+    path: '/users/user1/browserBookmarks/bm1',
+    operation: 'create',
+    payload: { ownerId: 'user1', parentId: '../escape', order: -1, title: 'Bad', urlString: 'https://example.com', isPinnedFavorite: true, isFolder: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Cross-tenant browserBookmarks list',
+    auth: { uid: 'user2', token: { email_verified: true } },
+    path: '/users/user1/browserBookmarks',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
 ];

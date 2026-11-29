@@ -78,6 +78,15 @@ export interface MaintenanceJob {
   notes: string;
 }
 
+export interface BrowserBookmarkItem {
+  id: string;
+  title: string;
+  url: string;
+  color: string;
+  isFolder?: boolean;
+  children?: BrowserBookmarkItem[];
+}
+
 export interface WorkspaceState {
   settings: WorkspaceSettings;
   tasks: TaskItem[];

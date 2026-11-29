@@ -50,12 +50,14 @@ import {
   LIMITS,
   saveSettingsRemote,
   subscribeWorkspace,
+  syncBrowserBookmarksRemote,
   updateMaintenanceStatusRemote,
   updateNoteRemote,
   updateTaskStatusRemote,
 } from './firestoreSync';
 import {loadWorkspace, saveWorkspace} from './storage';
 import {
+  BrowserBookmarkItem,
   MaintenanceJob,
   MaintenanceStatus,
   MaintenanceType,
@@ -143,6 +145,8 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [cloudBookmarks, setCloudBookmarks] = useState<BrowserBookmarkItem[]>([]);
+  const [hasCloudBookmarksLoaded, setHasCloudBookmarksLoaded] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [macCodeModalOpen, setMacCodeModalOpen] = useState(false);
   const macCodeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -217,6 +221,10 @@ export default function App() {
         },
         onMaintenance: (maintenanceJobs) => {
           setWorkspace((prev) => ({...prev, maintenanceJobs}));
+        },
+        onBookmarks: (bookmarks) => {
+          setCloudBookmarks(bookmarks);
+          setHasCloudBookmarksLoaded(true);
         },
       });
     })();
@@ -306,6 +314,8 @@ export default function App() {
   const handleSignOut = async () => {
     clearCachedGmailAccessToken();
     setGmailAccessToken(null);
+    setCloudBookmarks([]);
+    setHasCloudBookmarksLoaded(false);
     await signOut(auth);
     setWorkspace(loadWorkspace());
   };
@@ -1038,7 +1048,18 @@ export default function App() {
     }
 
     if (tabToRender === 'browser') {
-      return <SafariBrowserPreview />;
+      return (
+        <SafariBrowserPreview
+          cloudBookmarks={cloudBookmarks}
+          hasCloudBookmarksLoaded={hasCloudBookmarksLoaded}
+          isSignedIn={Boolean(user)}
+          onSyncBookmarks={(next) => {
+            if (user) {
+              void syncBrowserBookmarksRemote(user.uid, next);
+            }
+          }}
+        />
+      );
     }
 
     if (tabToRender === 'mail') {

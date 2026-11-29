@@ -243,6 +243,68 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BrowserBookmark": {
+      "title": "BrowserBookmark",
+      "description": "Hierarchical browser bookmark or folder synced across Mac and Web devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Parent folder document ID, or empty string for root."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display order index within parent folder."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Bookmark or folder title."
+        },
+        "urlString": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Target URL for bookmarks, or empty string for folders."
+        },
+        "isPinnedFavorite": {
+          "type": "boolean",
+          "description": "Whether the item appears in the favorites bar."
+        },
+        "isFolder": {
+          "type": "boolean",
+          "description": "True if this item represents a bookmark folder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "parentId",
+        "order",
+        "title",
+        "urlString",
+        "isPinnedFavorite",
+        "isFolder",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -265,6 +327,10 @@
     "/users/{userId}/maintenanceJobs/{jobId}": {
       "schema": { "$ref": "#/entities/MaintenanceJob" },
       "description": "User maintenance jobs collection."
+    },
+    "/users/{userId}/browserBookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BrowserBookmark" },
+      "description": "User hierarchical browser bookmarks and folders."
     }
   }
 }

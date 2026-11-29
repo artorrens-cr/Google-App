@@ -164,7 +164,11 @@ struct TopBarView: View {
                     store.selectTab(tab, for: role)
                 },
                 controller: tab.isWebTab ? store.controller(for: tab) : nil,
-                reloadURL: store.urlString(for: tab)
+                reloadURL: store.urlString(for: tab),
+                canSuspend: tab.isWebTab && !store.isTabCurrentlyVisible(tab) && store.isTabLoadedInMemory(tab),
+                onSuspend: {
+                    store.suspendWebTab(tab)
+                }
             )
         }
     }
@@ -178,6 +182,8 @@ private struct TopBarTabButton: View {
     let onSelect: () -> Void
     let controller: IsolatedWebController?
     let reloadURL: String
+    let canSuspend: Bool
+    let onSuspend: () -> Void
 
     @State private var isHovered = false
 
@@ -239,6 +245,11 @@ private struct TopBarTabButton: View {
                 if controller.canGoBack {
                     Button("Atrás") {
                         controller.goBack()
+                    }
+                }
+                if canSuspend {
+                    Button("Suspender para ahorrar RAM") {
+                        onSuspend()
                     }
                 }
                 Divider()
