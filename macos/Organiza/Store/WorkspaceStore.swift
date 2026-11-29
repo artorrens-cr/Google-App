@@ -27,9 +27,6 @@ private struct SyncQueueState: Codable {
 final class WorkspaceStore: ObservableObject {
     @Published var settings: WorkspaceSettings = .defaults
     @Published var selectedTab: SidebarTab = .whatsapp1
-    @Published var secondaryTab: SidebarTab = .whatsapp2
-    @Published var isSecondMonitorOpen = false
-    @Published var webHostRefreshNonce: Int = 0
     @Published var unreadCounts: [SidebarTab: Int] = [:]
     @Published var downloadHistory: [DownloadHistoryItem] = []
 
@@ -61,14 +58,8 @@ final class WorkspaceStore: ObservableObject {
     private var syncTimer: Timer?
     private var activeObserver: NSObjectProtocol?
 
-    private weak var primaryWindow: NSWindow?
-    private weak var secondaryWindow: NSWindow?
-    private var isPrimaryOpen = false
-    private var isSecondaryOpen = false
-    private var pendingPositionRole: WindowRole?
-    private weak var pendingSourceWindow: NSWindow?
-    private var windowCloseObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
-    private var closingWindowIDs: Set<ObjectIdentifier> = []
+    private weak var mainWindow: NSWindow?
+    private var mainWindowCloseObserver: NSObjectProtocol?
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -182,11 +173,7 @@ final class WorkspaceStore: ObservableObject {
         notificationManager.requestAuthorization()
         notificationManager.onSelectTab = { [weak self] tab in
             guard let self else { return }
-            if !self.isPrimaryOpen && self.isSecondaryOpen {
-                self.selectSecondaryTab(tab)
-            } else {
-                self.selectMainTab(tab)
-            }
+            self.selectTab(tab)
         }
     }
 
@@ -239,11 +226,11 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    // MARK: - Menu Bar Activation & Window Focus
+    // MARK: - Window Focus & Account Selection
 
     func activateOrOpenMainWindow(openWindow: OpenWindowAction) {
         NSApp.activate(ignoringOtherApps: true)
-        if let window = primaryWindow ?? secondaryWindow {
+        if let window = mainWindow {
             if window.isMiniaturized {
                 window.deminiaturize(nil)
             }
@@ -253,145 +240,31 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    // MARK: - Dual Monitor & Symmetric Window Support
-
-    func activeTab(for role: WindowRole) -> SidebarTab {
-        role == .primary ? selectedTab : secondaryTab
-    }
-
-    func selectTab(_ tab: SidebarTab, for role: WindowRole) {
-        switch role {
-        case .primary:
-            selectMainTab(tab)
-        case .secondary:
-            selectSecondaryTab(tab)
+    func registerMainWindow(_ window: NSWindow) {
+        guard mainWindow !== window else { return }
+        if let mainWindowCloseObserver {
+            NotificationCenter.default.removeObserver(mainWindowCloseObserver)
         }
-    }
-
-    private func fallbackOtherTab(avoiding tab: SidebarTab) -> SidebarTab {
-        switch tab {
-        case .whatsapp1: return .whatsapp2
-        case .whatsapp2: return .whatsapp3
-        case .whatsapp3: return .whatsapp1
-        }
-    }
-
-    func registerWindow(_ window: NSWindow, role: WindowRole) {
-        let key = ObjectIdentifier(window)
-        guard !closingWindowIDs.contains(key) else { return }
-
-        switch role {
-        case .primary:
-            primaryWindow = window
-            isPrimaryOpen = true
-        case .secondary:
-            secondaryWindow = window
-            isSecondaryOpen = true
-        }
-        isSecondMonitorOpen = isPrimaryOpen && isSecondaryOpen
-
-        if windowCloseObservers[key] == nil {
-            windowCloseObservers[key] = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.closingWindowIDs.insert(key)
-                    self.windowCloseObservers.removeValue(forKey: key)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                        self?.closingWindowIDs.remove(key)
-                    }
-                    switch role {
-                    case .primary:
-                        self.primaryWindow = nil
-                        self.isPrimaryOpen = false
-                    case .secondary:
-                        self.secondaryWindow = nil
-                        self.isSecondaryOpen = false
-                    }
-                    self.isSecondMonitorOpen = self.isPrimaryOpen && self.isSecondaryOpen
-                    self.scheduleWebHostRefresh()
+        mainWindow = window
+        mainWindowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if let observer = self.mainWindowCloseObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    self.mainWindowCloseObserver = nil
                 }
+                self.mainWindow = nil
             }
-        }
-
-        if pendingPositionRole == role {
-            pendingPositionRole = nil
-            let sourceWin = pendingSourceWindow
-            pendingSourceWindow = nil
-            positionWindow(window, oppositeTo: sourceWin)
-            scheduleWebHostRefresh()
         }
     }
 
-    func toggleDualMonitor(from role: WindowRole, openWindow: OpenWindowAction) {
-        let otherRole: WindowRole = (role == .primary) ? .secondary : .primary
-
-        if isSecondMonitorOpen {
-            let windowToClose = (otherRole == .primary) ? primaryWindow : secondaryWindow
-            if let windowToClose {
-                closingWindowIDs.insert(ObjectIdentifier(windowToClose))
-            }
-            windowToClose?.close()
-            scheduleWebHostRefresh()
-            return
-        }
-
-        closingWindowIDs.removeAll()
-        let sourceWindow = (role == .primary ? primaryWindow : secondaryWindow) ?? NSApp.keyWindow
-
-        if otherRole == .secondary {
-            if secondaryTab == selectedTab {
-                secondaryTab = fallbackOtherTab(avoiding: selectedTab)
-            }
-        } else {
-            if selectedTab == secondaryTab {
-                selectedTab = fallbackOtherTab(avoiding: secondaryTab)
-            }
-        }
-
-        pendingPositionRole = otherRole
-        pendingSourceWindow = sourceWindow
-        openWindow(id: otherRole == .primary ? "main" : "secondary")
-    }
-
-    func selectMainTab(_ tab: SidebarTab) {
-        if isSecondMonitorOpen && secondaryTab == tab {
-            let previous = selectedTab
-            selectedTab = tab
-            secondaryTab = (previous != tab) ? previous : fallbackOtherTab(avoiding: tab)
-            scheduleWebHostRefresh()
-        } else {
-            selectedTab = tab
-            if isSecondMonitorOpen {
-                scheduleWebHostRefresh()
-            }
-        }
+    func selectTab(_ tab: SidebarTab) {
+        selectedTab = tab
         ensureTabLoaded(tab)
-    }
-
-    func selectSecondaryTab(_ tab: SidebarTab) {
-        if isSecondMonitorOpen && selectedTab == tab {
-            let previous = secondaryTab
-            secondaryTab = tab
-            selectedTab = (previous != tab) ? previous : fallbackOtherTab(avoiding: tab)
-            scheduleWebHostRefresh()
-        } else {
-            secondaryTab = tab
-            if isSecondMonitorOpen {
-                scheduleWebHostRefresh()
-            }
-        }
-        ensureTabLoaded(tab)
-    }
-
-    private func scheduleWebHostRefresh() {
-        webHostRefreshNonce &+= 1
-        DispatchQueue.main.async { [weak self] in
-            self?.webHostRefreshNonce &+= 1
-        }
     }
 
     private func ensureTabLoaded(_ tab: SidebarTab) {
@@ -409,9 +282,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func isTabCurrentlyVisible(_ tab: SidebarTab) -> Bool {
-        if selectedTab == tab { return true }
-        if isSecondMonitorOpen && secondaryTab == tab { return true }
-        return false
+        selectedTab == tab
     }
 
     func suspendWebTab(_ tab: SidebarTab) {
@@ -488,27 +359,6 @@ final class WorkspaceStore: ObservableObject {
         if let data = try? JSONEncoder().encode(preloadPrefs) {
             UserDefaults.standard.set(data, forKey: preloadPrefsDefaultsKey)
         }
-    }
-
-    private func positionWindow(_ window: NSWindow, oppositeTo sourceWindow: NSWindow?) {
-        let screens = NSScreen.screens
-        if screens.count > 1 {
-            let sourceScreen = sourceWindow?.screen
-            let targetScreen: NSScreen
-            if let sourceScreen, let other = screens.first(where: { $0 != sourceScreen }) {
-                targetScreen = other
-            } else {
-                targetScreen = screens[1]
-            }
-            window.setFrame(targetScreen.visibleFrame, display: true, animate: true)
-        } else if let visible = screens.first?.visibleFrame {
-            let halfWidth = max(640, visible.width * 0.49)
-            let sourceOnRight = (sourceWindow?.frame.midX ?? visible.minX) > visible.midX
-            let x = sourceOnRight ? visible.minX : (visible.maxX - halfWidth)
-            let frame = NSRect(x: x, y: visible.minY, width: halfWidth, height: visible.height)
-            window.setFrame(frame, display: true, animate: true)
-        }
-        window.makeKeyAndOrderFront(nil)
     }
 
     // MARK: - Cloud Sync Lifecycle

@@ -14,11 +14,6 @@ enum OrganizaTheme {
     static let textSecondary = Color(red: 0.596, green: 0.596, blue: 0.624) // #98989F (macOS secondaryLabel)
 }
 
-enum WindowRole: Equatable {
-    case primary
-    case secondary
-}
-
 enum AccountColorKey: String, CaseIterable, Codable, Identifiable {
     case green
     case blue

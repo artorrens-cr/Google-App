@@ -1,6 +1,6 @@
 {
   "name": "Organiza",
-  "description": "WhatsApp + para macOS con 3 cuentas activas e independientes de WhatsApp Web, modo dos monitores y sincronización en la nube.",
+  "description": "WhatsApp + para macOS con 3 cuentas activas e independientes de WhatsApp Web, color identificador por cuenta, barra de menú, historial de descargas y sincronización en la nube.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

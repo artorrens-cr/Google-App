@@ -19,7 +19,7 @@ struct OrganizaApp: App {
 
     var body: some Scene {
         WindowGroup("WhatsApp +", id: "main") {
-            ContentView(role: .primary)
+            ContentView()
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1080, minHeight: 680)
@@ -31,7 +31,7 @@ struct OrganizaApp: App {
                 ForEach(Array(SidebarTab.mainBarTabs.enumerated()), id: \.element.id) { index, tab in
                     if index < 9, let key = "\(index + 1)".first {
                         Button(store.label(for: tab)) {
-                            store.selectMainTab(tab)
+                            store.selectTab(tab)
                         }
                         .keyboardShortcut(KeyEquivalent(key), modifiers: .command)
                     }
@@ -43,15 +43,6 @@ struct OrganizaApp: App {
                 .keyboardShortcut("r", modifiers: .command)
             }
         }
-
-        WindowGroup("WhatsApp +", id: "secondary") {
-            SecondaryWindowView()
-                .environmentObject(store)
-                .preferredColorScheme(.dark)
-                .frame(minWidth: 1080, minHeight: 680)
-        }
-        .defaultSize(width: 1360, height: 860)
-        .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
             MenuBarExtraView()

@@ -62,25 +62,6 @@ export function WhatsAppAppIcon({
   );
 }
 
-export function DualMonitorAppIcon({
-  className,
-  active = false,
-}: IconProps & {active?: boolean}) {
-  const id = useId();
-  return (
-    <MacTile
-      id={id}
-      topColor={active ? '#3FB9FF' : '#4E5B75'}
-      bottomColor={active ? '#0A84FF' : '#2C3545'}
-      className={className}
-    >
-      <rect x="7" y="9" width="18" height="11.5" rx="2.3" stroke="#FFFFFF" strokeWidth="1.9" fill="none" />
-      <line x1="16" y1="9.4" x2="16" y2="20" stroke="#FFFFFF" strokeWidth="1.7" />
-      <rect x="11.8" y="22.4" width="8.4" height="1.8" rx="0.9" fill="#FFFFFF" />
-    </MacTile>
-  );
-}
-
 export function CloudSyncAppIcon({
   className,
   connected = false,

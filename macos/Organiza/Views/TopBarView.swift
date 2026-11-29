@@ -15,8 +15,6 @@ private struct WindowDragArea: NSViewRepresentable {
 
 struct TopBarView: View {
     @EnvironmentObject private var store: WorkspaceStore
-    @Environment(\.openWindow) private var openWindow
-    let role: WindowRole
     let isFullScreen: Bool
     @Binding var showingSettingsSheet: Bool
     @State private var showingDownloadsPopover = false
@@ -68,16 +66,6 @@ struct TopBarView: View {
 
                 // Right Zone: Native macOS Utility Toolbar Buttons
                 HStack(spacing: 4) {
-                    ToolbarIconButton(
-                        actionType: .dualMonitor,
-                        isActive: store.isSecondMonitorOpen,
-                        showsActiveIndicator: true,
-                        indicatorColor: OrganizaTheme.primaryBlue,
-                        helpText: store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores"
-                    ) {
-                        store.toggleDualMonitor(from: role, openWindow: openWindow)
-                    }
-
                     ToolbarIconButton(
                         actionType: .downloads,
                         isActive: showingDownloadsPopover,
@@ -132,7 +120,7 @@ struct TopBarView: View {
 
     @ViewBuilder
     private func iconGroup(_ tabs: [SidebarTab]) -> some View {
-        let activeTab = store.activeTab(for: role)
+        let activeTab = store.selectedTab
         ForEach(tabs) { tab in
             let isSelected = activeTab == tab
             let unread = store.unreadCount(for: tab)
@@ -143,7 +131,7 @@ struct TopBarView: View {
                 label: store.label(for: tab),
                 colorKey: store.accountColor(for: tab),
                 onSelect: {
-                    store.selectTab(tab, for: role)
+                    store.selectTab(tab)
                 },
                 controller: store.controller(for: tab),
                 reloadURL: store.urlString(for: tab),

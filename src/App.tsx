@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import {
   CloudSyncAppIcon,
-  DualMonitorAppIcon,
   SettingsAppIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
@@ -60,8 +59,6 @@ function buildMacSyncPayload(user: User): string {
 export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
   const [activeTab, setActiveTab] = useState<TabId>('whatsapp1');
-  const [dualMonitorMode, setDualMonitorMode] = useState(false);
-  const [secondaryTab, setSecondaryTab] = useState<TabId>('whatsapp2');
   const [codemagicOpen, setCodemagicOpen] = useState(false);
 
   const [unreadCounts, setUnreadCounts] = useState<Record<TabId, number>>({
@@ -208,33 +205,6 @@ export default function App() {
     void copyMacSyncPayload();
   };
 
-  const handleSelectPrimaryTab = (tab: TabId) => {
-    if (dualMonitorMode && tab === secondaryTab) {
-      const previous = activeTab;
-      setActiveTab(tab);
-      setSecondaryTab(previous !== tab ? previous : tab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
-    } else {
-      setActiveTab(tab);
-    }
-  };
-
-  const handleSelectSecondaryTab = (tab: TabId) => {
-    if (dualMonitorMode && tab === activeTab) {
-      const previous = secondaryTab;
-      setSecondaryTab(tab);
-      setActiveTab(previous !== tab ? previous : tab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
-    } else {
-      setSecondaryTab(tab);
-    }
-  };
-
-  const toggleDualMonitor = () => {
-    if (!dualMonitorMode && secondaryTab === activeTab) {
-      setSecondaryTab(activeTab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
-    }
-    setDualMonitorMode((prev) => !prev);
-  };
-
   const updateAccountLabel = (tab: TabId, value: string) => {
     const fallback = `WhatsApp ${tabSlotNumber(tab)}`;
     const nextValue = value.trim().slice(0, LIMITS.LABEL_MAX) || fallback;
@@ -345,12 +315,8 @@ export default function App() {
     );
   }
 
-  const renderWhatsAppButton = (
-    tab: TabId,
-    selected: boolean,
-    onSelect: (tab: TabId) => void,
-    compact = false,
-  ) => {
+  const renderWhatsAppButton = (tab: TabId) => {
+    const selected = activeTab === tab;
     const unread = unreadCounts[tab] ?? 0;
     const label = tabLabel(tab);
     const colorKey = tabColor(tab);
@@ -360,7 +326,7 @@ export default function App() {
         key={tab}
         type="button"
         title={label}
-        onClick={() => onSelect(tab)}
+        onClick={() => setActiveTab(tab)}
         className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1 transition-all ${
           selected
             ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
@@ -368,7 +334,7 @@ export default function App() {
         }`}
       >
         <div className="relative flex items-center justify-center">
-          <WhatsAppAppIcon className={compact ? 'h-5 w-5' : 'h-6 w-6'} colorKey={colorKey} />
+          <WhatsAppAppIcon className="h-6 w-6" colorKey={colorKey} />
           {unread > 0 && (
             <span className="absolute -right-1.5 -top-1 rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold leading-[14px] text-white tabular-nums ring-1 ring-[#16171a]">
               {unread > 99 ? '99+' : unread}
@@ -379,7 +345,7 @@ export default function App() {
           className="h-2 w-2 shrink-0 rounded-full"
           style={{backgroundColor: colorMeta.hex}}
         />
-        <span className="max-w-[120px] truncate text-[12px] font-medium">
+        <span className="max-w-[140px] truncate text-[12px] font-medium">
           {label}
         </span>
         {selected && (
@@ -392,7 +358,7 @@ export default function App() {
     );
   };
 
-  const renderWhatsAppAccountCard = (tab: TabId, windowTag?: string) => {
+  const renderWhatsAppAccountCard = (tab: TabId) => {
     const label = tabLabel(tab);
     const slot = tabSlotNumber(tab);
     const unread = unreadCounts[tab] ?? 0;
@@ -416,11 +382,6 @@ export default function App() {
                   <h2 className="text-[17px] font-semibold tracking-tight text-[#f5f5f7]">
                     {label}
                   </h2>
-                  {windowTag && (
-                    <span className="rounded bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-[#98989f]">
-                      {windowTag}
-                    </span>
-                  )}
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-[#98989f]">
                   Cuenta #{slot} · Color {colorMeta.label} · Sesión persistente en macOS
@@ -583,28 +544,12 @@ export default function App() {
           <div className="h-5 w-px shrink-0 bg-white/[0.12]" />
 
           <nav className="flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="Cuentas de WhatsApp">
-            {WHATSAPP_TABS.map((tab) =>
-              renderWhatsAppButton(tab, activeTab === tab, handleSelectPrimaryTab),
-            )}
+            {WHATSAPP_TABS.map((tab) => renderWhatsAppButton(tab))}
           </nav>
         </div>
 
         {/* Right Utility Actions */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            title={dualMonitorMode ? 'Cerrar segundo monitor' : 'Extender a 2 monitores'}
-            onClick={toggleDualMonitor}
-            className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] transition-colors ${
-              dualMonitorMode
-                ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
-                : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
-            }`}
-          >
-            <DualMonitorAppIcon className="h-5 w-5" active={dualMonitorMode} />
-            <span className="hidden md:inline">2 Monitores</span>
-          </button>
-
           {user ? (
             <button
               type="button"
@@ -651,36 +596,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Area (Single or Split Dual-Monitor Preview) */}
+      {/* Main Content Area */}
       <main className="flex min-h-0 flex-1 overflow-hidden">
         <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {renderWhatsAppAccountCard(activeTab, dualMonitorMode ? 'Monitor 1' : undefined)}
+          {renderWhatsAppAccountCard(activeTab)}
         </section>
-
-        {dualMonitorMode && (
-          <section className="flex min-w-0 flex-1 flex-col overflow-hidden border-l border-white/[0.1]">
-            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#1a1c20] px-3">
-              <div className="flex items-center gap-2">
-                <img
-                  src="/whatsapp-plus-icon.png"
-                  alt="WhatsApp +"
-                  className="h-5 w-5 rounded object-cover"
-                />
-                <span className="whitespace-nowrap text-[12px] font-semibold text-[#d1d1d6]">
-                  Monitor 2
-                </span>
-              </div>
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {WHATSAPP_TABS.map((tab) =>
-                  renderWhatsAppButton(tab, secondaryTab === tab, handleSelectSecondaryTab, true),
-                )}
-              </div>
-            </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
-              {renderWhatsAppAccountCard(secondaryTab, 'Monitor 2')}
-            </div>
-          </section>
-        )}
       </main>
 
       {/* Settings Modal */}

@@ -54,7 +54,7 @@ struct MenuBarExtraView: View {
                         isSelected: store.selectedTab == tab,
                         isLoaded: store.isTabLoadedInMemory(tab)
                     ) {
-                        store.selectMainTab(tab)
+                        store.selectTab(tab)
                         store.activateOrOpenMainWindow(openWindow: openWindow)
                     }
                 }
@@ -113,13 +113,9 @@ struct MenuBarExtraView: View {
             HStack(spacing: 8) {
                 Button {
                     store.activateOrOpenMainWindow(openWindow: openWindow)
-                    store.toggleDualMonitor(from: .primary, openWindow: openWindow)
                 } label: {
-                    Label(
-                        store.isSecondMonitorOpen ? "Cerrar 2º monitor" : "2 Monitores",
-                        systemImage: "rectangle.split.2x1"
-                    )
-                    .font(.system(size: 11.5, weight: .medium))
+                    Label("Mostrar ventana", systemImage: "macwindow")
+                        .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(OrganizaTheme.textSecondary)
