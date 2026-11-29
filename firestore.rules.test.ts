@@ -72,11 +72,11 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '10. Oversized label or invalid color poisoning',
+    name: '10. Oversized label, invalid color, or non-bool DND poisoning',
     auth: { uid: 'user1', token: { email_verified: true } },
     path: '/users/user1/settings/workspace',
     operation: 'update',
-    payload: { whatsapp1Label: 'x'.repeat(200), whatsapp1Color: 'invalid_color' },
+    payload: { whatsapp1Label: 'x'.repeat(200), whatsapp1Color: 'invalid_color', whatsapp1Dnd: 'true' },
     expected: 'PERMISSION_DENIED',
   },
   {

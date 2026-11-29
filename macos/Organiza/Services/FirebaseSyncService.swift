@@ -239,7 +239,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                 "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))],
                 "whatsapp1Color": ["stringValue": settings.whatsapp1Color.rawValue],
                 "whatsapp2Color": ["stringValue": settings.whatsapp2Color.rawValue],
-                "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue]
+                "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue],
+                "whatsapp1Dnd": ["booleanValue": settings.whatsapp1Dnd],
+                "whatsapp2Dnd": ["booleanValue": settings.whatsapp2Dnd],
+                "whatsapp3Dnd": ["booleanValue": settings.whatsapp3Dnd]
             ]
             try await commitWrites([
                 makeWrite(
@@ -273,7 +276,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                 whatsapp3Label: stringField(fields, "whatsapp3Label", default: "WhatsApp 3"),
                 whatsapp1Color: c1,
                 whatsapp2Color: c2,
-                whatsapp3Color: c3
+                whatsapp3Color: c3,
+                whatsapp1Dnd: booleanField(fields, "whatsapp1Dnd", default: false),
+                whatsapp2Dnd: booleanField(fields, "whatsapp2Dnd", default: false),
+                whatsapp3Dnd: booleanField(fields, "whatsapp3Dnd", default: false)
             )
         }
 
@@ -289,7 +295,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))],
             "whatsapp1Color": ["stringValue": settings.whatsapp1Color.rawValue],
             "whatsapp2Color": ["stringValue": settings.whatsapp2Color.rawValue],
-            "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue]
+            "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue],
+            "whatsapp1Dnd": ["booleanValue": settings.whatsapp1Dnd],
+            "whatsapp2Dnd": ["booleanValue": settings.whatsapp2Dnd],
+            "whatsapp3Dnd": ["booleanValue": settings.whatsapp3Dnd]
         ]
         do {
             try await commitWrites([
@@ -300,7 +309,8 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                     existsPrecondition: true,
                     updateMaskFields: [
                         "whatsapp1Label", "whatsapp2Label", "whatsapp3Label",
-                        "whatsapp1Color", "whatsapp2Color", "whatsapp3Color"
+                        "whatsapp1Color", "whatsapp2Color", "whatsapp3Color",
+                        "whatsapp1Dnd", "whatsapp2Dnd", "whatsapp3Dnd"
                     ]
                 )
             ])
@@ -384,6 +394,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     private func stringField(_ fields: [String: Any], _ key: String, default fallback: String = "") -> String {
         (fields[key] as? [String: Any])?["stringValue"] as? String ?? fallback
+    }
+
+    private func booleanField(_ fields: [String: Any], _ key: String, default fallback: Bool = false) -> Bool {
+        (fields[key] as? [String: Any])?["booleanValue"] as? Bool ?? fallback
     }
 
     // MARK: - Keychain & Metadata Persistence

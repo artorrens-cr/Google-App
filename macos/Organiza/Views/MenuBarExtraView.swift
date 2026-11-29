@@ -30,6 +30,18 @@ struct MenuBarExtraView: View {
 
                 Spacer()
 
+                Button {
+                    store.togglePrivacyMode()
+                } label: {
+                    Image(systemName: store.isPrivacyModeEnabled ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(store.isPrivacyModeEnabled ? Color(red: 0.820, green: 0.498, blue: 0.976) : OrganizaTheme.textSecondary)
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(store.isPrivacyModeEnabled ? "Desactivar Modo Privacidad" : "Activar Modo Privacidad (Blur)")
+
                 Button("Abrir app") {
                     store.activateOrOpenMainWindow(openWindow: openWindow)
                 }
@@ -51,8 +63,12 @@ struct MenuBarExtraView: View {
                         label: store.label(for: tab),
                         colorKey: store.accountColor(for: tab),
                         unreadCount: store.unreadCount(for: tab),
+                        isDnd: store.isDnd(for: tab),
                         isSelected: store.selectedTab == tab,
-                        isLoaded: store.isTabLoadedInMemory(tab)
+                        isLoaded: store.isTabLoadedInMemory(tab),
+                        onToggleDnd: {
+                            store.toggleDnd(for: tab)
+                        }
                     ) {
                         store.selectTab(tab)
                         store.activateOrOpenMainWindow(openWindow: openWindow)
@@ -142,54 +158,72 @@ private struct MenuBarAccountRow: View {
     let label: String
     let colorKey: AccountColorKey
     let unreadCount: Int
+    let isDnd: Bool
     let isSelected: Bool
     let isLoaded: Bool
+    let onToggleDnd: () -> Void
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 24)
+        HStack(spacing: 8) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 24)
 
-                VStack(alignment: .leading, spacing: 1.5) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(colorKey.accentColor)
-                            .frame(width: 6.5, height: 6.5)
-                        Text(label)
-                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(OrganizaTheme.textPrimary)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(colorKey.accentColor)
+                                .frame(width: 6.5, height: 6.5)
+                            Text(label)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                                .lineLimit(1)
+                        }
+
+                        Text(isDnd ? "No molestar activo" : (isSelected ? "Abierta en ventana principal" : (isLoaded ? "Activa en segundo plano" : "En espera")))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(isDnd ? Color(red: 1.0, green: 0.624, blue: 0.039) : OrganizaTheme.textSecondary)
                     }
 
-                    Text(isSelected ? "Abierta en ventana principal" : (isLoaded ? "Activa en segundo plano" : "En espera"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(OrganizaTheme.textSecondary)
-                }
+                    Spacer()
 
-                Spacer()
-
-                if unreadCount > 0 {
-                    Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
+                    if unreadCount > 0 && !isDnd {
+                        Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
+                    }
                 }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHovered ? Color.white.opacity(0.10) : (isSelected ? Color.white.opacity(0.06) : Color.clear))
-            )
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Button(action: onToggleDnd) {
+                Image(systemName: isDnd ? "bell.slash.fill" : "bell.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(isDnd ? Color(red: 1.0, green: 0.624, blue: 0.039) : OrganizaTheme.textSecondary.opacity(0.75))
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isDnd ? Color(red: 1.0, green: 0.624, blue: 0.039).opacity(0.14) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isDnd ? "Activar notificaciones de \(label)" : "Silenciar \(label) (No molestar)")
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.white.opacity(0.10) : (isSelected ? Color.white.opacity(0.06) : Color.clear))
+        )
         .onHover { hovering in
             isHovered = hovering
         }

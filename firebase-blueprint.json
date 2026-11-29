@@ -65,6 +65,18 @@
           "enum": ["green", "blue", "amber", "purple", "rose", "cyan"],
           "description": "Identifying color key for WhatsApp account 3."
         },
+        "whatsapp1Dnd": {
+          "type": "boolean",
+          "description": "Do Not Disturb mute toggle for WhatsApp account 1."
+        },
+        "whatsapp2Dnd": {
+          "type": "boolean",
+          "description": "Do Not Disturb mute toggle for WhatsApp account 2."
+        },
+        "whatsapp3Dnd": {
+          "type": "boolean",
+          "description": "Do Not Disturb mute toggle for WhatsApp account 3."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

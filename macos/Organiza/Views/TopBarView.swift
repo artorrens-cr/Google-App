@@ -67,6 +67,16 @@ struct TopBarView: View {
                 // Right Zone: Native macOS Utility Toolbar Buttons
                 HStack(spacing: 4) {
                     ToolbarIconButton(
+                        actionType: .privacyMode,
+                        isActive: store.isPrivacyModeEnabled,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 0.749, green: 0.353, blue: 0.949),
+                        helpText: store.isPrivacyModeEnabled ? "Desactivar Modo Privacidad (⌘⇧P)" : "Activar Modo Privacidad / Blur (⌘⇧P)"
+                    ) {
+                        store.togglePrivacyMode()
+                    }
+
+                    ToolbarIconButton(
                         actionType: .downloads,
                         isActive: showingDownloadsPopover,
                         showsActiveIndicator: true,
@@ -124,14 +134,19 @@ struct TopBarView: View {
         ForEach(tabs) { tab in
             let isSelected = activeTab == tab
             let unread = store.unreadCount(for: tab)
+            let isDnd = store.isDnd(for: tab)
             TopBarTabButton(
                 tab: tab,
                 isSelected: isSelected,
                 unreadCount: unread,
+                isDnd: isDnd,
                 label: store.label(for: tab),
                 colorKey: store.accountColor(for: tab),
                 onSelect: {
                     store.selectTab(tab)
+                },
+                onToggleDnd: {
+                    store.toggleDnd(for: tab)
                 },
                 controller: store.controller(for: tab),
                 reloadURL: store.urlString(for: tab),
@@ -148,9 +163,11 @@ private struct TopBarTabButton: View {
     let tab: SidebarTab
     let isSelected: Bool
     let unreadCount: Int
+    let isDnd: Bool
     let label: String
     let colorKey: AccountColorKey
     let onSelect: () -> Void
+    let onToggleDnd: () -> Void
     let controller: IsolatedWebController?
     let reloadURL: String
     let canSuspend: Bool
@@ -164,7 +181,7 @@ private struct TopBarTabButton: View {
                 ZStack(alignment: .topTrailing) {
                     BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 22)
 
-                    if unreadCount > 0 {
+                    if unreadCount > 0 && !isDnd {
                         Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
                             .font(.system(size: 8.5, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -186,6 +203,13 @@ private struct TopBarTabButton: View {
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
                     .lineLimit(1)
+
+                if isDnd {
+                    Image(systemName: "bell.slash.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color(red: 1.0, green: 0.624, blue: 0.039))
+                        .help("No molestar activo")
+                }
             }
             .padding(.horizontal, 9)
             .frame(height: 34)
@@ -217,9 +241,13 @@ private struct TopBarTabButton: View {
         .onHover { hovering in
             isHovered = hovering
         }
-        .help(label)
+        .help(isDnd ? "\(label) (No molestar activo)" : label)
         .contextMenu {
+            Button(isDnd ? "Activar notificaciones" : "Silenciar notificaciones (No molestar)") {
+                onToggleDnd()
+            }
             if let controller {
+                Divider()
                 Button("Recargar \(label)") {
                     controller.reload()
                 }

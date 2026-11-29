@@ -124,3 +124,37 @@ export function SettingsAppIcon({
     </MacTile>
   );
 }
+
+export function PrivacyAppIcon({
+  className,
+  active = false,
+}: IconProps & {active?: boolean}) {
+  const id = useId();
+  return (
+    <MacTile
+      id={id}
+      topColor={active ? '#D17FF9' : '#586073'}
+      bottomColor={active ? '#8E32C9' : '#323743'}
+      className={className}
+    >
+      <path
+        d="M8.5 16C10.2 12.6 12.9 11 16 11C19.1 11 21.8 12.6 23.5 16C21.8 19.4 19.1 21 16 21C12.9 21 10.2 19.4 8.5 16Z"
+        stroke="#FFFFFF"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="16" cy="16" r="2.2" fill="#FFFFFF" />
+      {active && (
+        <line
+          x1="9.6"
+          y1="22.4"
+          x2="22.4"
+          y2="9.6"
+          stroke="#FFFFFF"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      )}
+    </MacTile>
+  );
+}

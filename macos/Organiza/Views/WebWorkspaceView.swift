@@ -39,6 +39,8 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published var popupWebView: WKWebView? = nil
     @Published private(set) var isLoadedInMemory = false
     @Published private(set) var isSuspended = false
+    @Published private(set) var isPrivacyModeEnabled = false
+    @Published private(set) var isDndEnabled = false
     private(set) var lastAccessedAt: Date = Date()
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
@@ -61,10 +63,11 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private static let notificationBridgeScript = """
     (function() {
       try {
+        window.__organizaDndMuted = window.__organizaDndMuted || false;
         const OriginalNotification = window.Notification;
         function OrganizaNotification(title, options) {
           const body = (options && options.body) ? String(options.body) : '';
-          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.organizaNotify) {
+          if (!window.__organizaDndMuted && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.organizaNotify) {
             window.webkit.messageHandlers.organizaNotify.postMessage({
               title: String(title || ''),
               body: body
@@ -83,6 +86,22 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           OrganizaNotification.maxActions = OriginalNotification.maxActions || 2;
         }
         window.Notification = OrganizaNotification;
+
+        if (!window.__organizaDndAudioHooked && window.HTMLMediaElement) {
+          window.__organizaDndAudioHooked = true;
+          const origPlay = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function() {
+            try {
+              if (window.__organizaDndMuted) {
+                const isExplicitPlayer = Boolean(this.controls || (this.closest && this.closest('[data-testid="audio-player"], [data-testid="ptt-player"], [data-testid="media-viewer"]')));
+                if (!isExplicitPlayer) {
+                  return Promise.resolve();
+                }
+              }
+            } catch (e) {}
+            return origPlay.apply(this, arguments);
+          };
+        }
       } catch (e) {}
     })();
     """
@@ -272,6 +291,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             forMainFrameOnly: true
         )
         contentController.addUserScript(waTicksScript)
+
+        let privacyScript = WKUserScript(
+            source: Self.privacyBlurBridgeScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
+        contentController.addUserScript(privacyScript)
         config.userContentController = contentController
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -326,6 +352,28 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     func markAccessed() {
         lastAccessedAt = Date()
+    }
+
+    func setPrivacyMode(_ enabled: Bool) {
+        isPrivacyModeEnabled = enabled
+        applyPrivacyAndDndStateToPage()
+    }
+
+    func setDnd(_ enabled: Bool) {
+        isDndEnabled = enabled
+        applyPrivacyAndDndStateToPage()
+    }
+
+    private func applyPrivacyAndDndStateToPage() {
+        let privLiteral = isPrivacyModeEnabled ? "true" : "false"
+        let dndLiteral = isDndEnabled ? "true" : "false"
+        let js = """
+        window.__organizaDndMuted = \(dndLiteral);
+        if (window.__organizaSetPrivacyMode) {
+          window.__organizaSetPrivacyMode(\(privLiteral));
+        }
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     func ensureLoaded() {
@@ -520,6 +568,58 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     })();
     """
 
+    private static let privacyBlurBridgeScript = """
+    (function() {
+      if (window.__organizaPrivacyInstalled) return;
+      window.__organizaPrivacyInstalled = true;
+
+      const styleId = 'organiza-privacy-blur-style';
+      function ensureStyle() {
+        if (document.getElementById(styleId)) return;
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          html.organiza-privacy-mode #pane-side [role="row"],
+          html.organiza-privacy-mode #pane-side [data-testid="cell-frame-container"],
+          html.organiza-privacy-mode #main header,
+          html.organiza-privacy-mode #main [data-id],
+          html.organiza-privacy-mode #main [data-testid="msg-container"],
+          html.organiza-privacy-mode #main .message-in,
+          html.organiza-privacy-mode #main .message-out,
+          html.organiza-privacy-mode #main img,
+          html.organiza-privacy-mode #main video,
+          html.organiza-privacy-mode #pane-side img {
+            filter: blur(7px) !important;
+            transition: filter 0.16s ease !important;
+          }
+          html.organiza-privacy-mode #pane-side [role="row"]:hover,
+          html.organiza-privacy-mode #pane-side [data-testid="cell-frame-container"]:hover,
+          html.organiza-privacy-mode #main header:hover,
+          html.organiza-privacy-mode #main [data-id]:hover,
+          html.organiza-privacy-mode #main [data-testid="msg-container"]:hover,
+          html.organiza-privacy-mode #main .message-in:hover,
+          html.organiza-privacy-mode #main .message-out:hover,
+          html.organiza-privacy-mode #main img:hover,
+          html.organiza-privacy-mode #main video:hover,
+          html.organiza-privacy-mode #pane-side img:hover,
+          html.organiza-privacy-mode #pane-side [role="row"]:hover img,
+          html.organiza-privacy-mode #main header:hover img,
+          html.organiza-privacy-mode #main [data-id]:hover img,
+          html.organiza-privacy-mode #main [data-id]:hover video {
+            filter: none !important;
+          }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+      }
+
+      window.__organizaSetPrivacyMode = function(enabled) {
+        ensureStyle();
+        document.documentElement.classList.toggle('organiza-privacy-mode', Boolean(enabled));
+      };
+      ensureStyle();
+    })();
+    """
+
     // MARK: - WKScriptMessageHandler
 
     nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -664,6 +764,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             currentURLString = url
         }
         parseUnreadFromTitle(webView.title ?? "")
+        applyPrivacyAndDndStateToPage()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

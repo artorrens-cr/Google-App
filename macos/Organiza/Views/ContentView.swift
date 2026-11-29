@@ -103,7 +103,7 @@ struct ContentView: View {
                 .fill(store.accountColor(for: store.selectedTab).accentColor)
                 .frame(height: 2.5)
 
-            ZStack {
+            ZStack(alignment: .top) {
                 ForEach(webTabs) { tab in
                     if let controller = store.controller(for: tab),
                        let sessionId = store.webSessionUUIDs[tab] {
@@ -120,6 +120,31 @@ struct ContentView: View {
                         .allowsHitTesting(store.selectedTab == tab)
                         .zIndex(store.selectedTab == tab ? 1 : 0)
                     }
+                }
+
+                if store.isPrivacyModeEnabled {
+                    HStack(spacing: 8) {
+                        Image(systemName: "eye.slash.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.820, green: 0.498, blue: 0.976))
+
+                        Text("Modo Privacidad activo · Pasa el cursor para revelar")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+
+                        Button("Desactivar") {
+                            store.setPrivacyMode(false)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color(red: 0.749, green: 0.353, blue: 0.949).opacity(0.45), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+                    .padding(.top, 10)
+                    .zIndex(10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

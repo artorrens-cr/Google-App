@@ -37,6 +37,16 @@ struct OrganizaApp: App {
                     }
                 }
                 Divider()
+                Button(store.isPrivacyModeEnabled ? "Desactivar Modo Privacidad (Blur)" : "Activar Modo Privacidad (Blur)") {
+                    store.togglePrivacyMode()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Button(store.isDnd(for: store.selectedTab) ? "Activar notificaciones de cuenta actual" : "Silenciar cuenta actual (No molestar)") {
+                    store.toggleDnd(for: store.selectedTab)
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+
                 Button("Recargar cuenta actual") {
                     store.controller(for: store.selectedTab)?.reload()
                 }

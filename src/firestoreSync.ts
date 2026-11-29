@@ -61,6 +61,9 @@ export async function ensureUserBootstrap(
         whatsapp3Color: isValidAccountColor(fallbackSettings.whatsapp3Color)
           ? fallbackSettings.whatsapp3Color
           : 'amber',
+        whatsapp1Dnd: Boolean(fallbackSettings.whatsapp1Dnd),
+        whatsapp2Dnd: Boolean(fallbackSettings.whatsapp2Dnd),
+        whatsapp3Dnd: Boolean(fallbackSettings.whatsapp3Dnd),
         updatedAt: serverTimestamp(),
       });
     }
@@ -106,6 +109,9 @@ export function subscribeWorkspace(
           whatsapp3Color: isValidAccountColor(d.whatsapp3Color)
             ? d.whatsapp3Color
             : 'amber',
+          whatsapp1Dnd: Boolean(d.whatsapp1Dnd),
+          whatsapp2Dnd: Boolean(d.whatsapp2Dnd),
+          whatsapp3Dnd: Boolean(d.whatsapp3Dnd),
         });
       },
       (error) => handleFirestoreError(error, OperationType.GET, settingsPath),
@@ -136,6 +142,9 @@ export async function saveSettingsRemote(
       whatsapp3Color: isValidAccountColor(settings.whatsapp3Color)
         ? settings.whatsapp3Color
         : 'amber',
+      whatsapp1Dnd: Boolean(settings.whatsapp1Dnd),
+      whatsapp2Dnd: Boolean(settings.whatsapp2Dnd),
+      whatsapp3Dnd: Boolean(settings.whatsapp3Dnd),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

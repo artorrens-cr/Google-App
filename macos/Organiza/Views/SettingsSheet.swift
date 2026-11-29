@@ -11,6 +11,9 @@ struct SettingsSheet: View {
     @State private var whatsapp1Color: AccountColorKey = .green
     @State private var whatsapp2Color: AccountColorKey = .blue
     @State private var whatsapp3Color: AccountColorKey = .amber
+    @State private var whatsapp1Dnd = false
+    @State private var whatsapp2Dnd = false
+    @State private var whatsapp3Dnd = false
     @State private var syncCodeInput = ""
     @State private var ramStatusMessage = ""
 
@@ -207,26 +210,29 @@ struct SettingsSheet: View {
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
-                    // WhatsApp labels & identifying colors
+                    // WhatsApp labels, identifying colors & DND
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Nombre y color identificador de cada cuenta")
+                        Text("Nombre, color y No molestar por cuenta")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textPrimary)
 
                         AccountCustomizationRow(
                             placeholder: "WhatsApp 1",
                             label: $whatsapp1Label,
-                            selectedColor: $whatsapp1Color
+                            selectedColor: $whatsapp1Color,
+                            isDnd: $whatsapp1Dnd
                         )
                         AccountCustomizationRow(
                             placeholder: "WhatsApp 2",
                             label: $whatsapp2Label,
-                            selectedColor: $whatsapp2Color
+                            selectedColor: $whatsapp2Color,
+                            isDnd: $whatsapp2Dnd
                         )
                         AccountCustomizationRow(
                             placeholder: "WhatsApp 3",
                             label: $whatsapp3Label,
-                            selectedColor: $whatsapp3Color
+                            selectedColor: $whatsapp3Color,
+                            isDnd: $whatsapp3Dnd
                         )
                     }
                     .padding(14)
@@ -256,7 +262,10 @@ struct SettingsSheet: View {
                         whatsapp3Label: whatsapp3Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 3" : whatsapp3Label,
                         whatsapp1Color: whatsapp1Color,
                         whatsapp2Color: whatsapp2Color,
-                        whatsapp3Color: whatsapp3Color
+                        whatsapp3Color: whatsapp3Color,
+                        whatsapp1Dnd: whatsapp1Dnd,
+                        whatsapp2Dnd: whatsapp2Dnd,
+                        whatsapp3Dnd: whatsapp3Dnd
                     )
                     store.updateSettings(updated)
                     dismiss()
@@ -278,6 +287,9 @@ struct SettingsSheet: View {
             whatsapp1Color = store.settings.whatsapp1Color
             whatsapp2Color = store.settings.whatsapp2Color
             whatsapp3Color = store.settings.whatsapp3Color
+            whatsapp1Dnd = store.settings.whatsapp1Dnd
+            whatsapp2Dnd = store.settings.whatsapp2Dnd
+            whatsapp3Dnd = store.settings.whatsapp3Dnd
         }
     }
 }
@@ -286,6 +298,7 @@ private struct AccountCustomizationRow: View {
     let placeholder: String
     @Binding var label: String
     @Binding var selectedColor: AccountColorKey
+    @Binding var isDnd: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -317,6 +330,21 @@ private struct AccountCustomizationRow: View {
                     .help(option.displayName)
                 }
             }
+
+            Button {
+                isDnd.toggle()
+            } label: {
+                Image(systemName: isDnd ? "bell.slash.fill" : "bell.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(isDnd ? Color(red: 1.0, green: 0.624, blue: 0.039) : OrganizaTheme.textSecondary)
+                    .frame(width: 28, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isDnd ? Color(red: 1.0, green: 0.624, blue: 0.039).opacity(0.16) : OrganizaTheme.elevatedBg)
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(isDnd ? "No molestar activado (clic para activar notificaciones)" : "Silenciar notificaciones de esta cuenta")
         }
     }
 }

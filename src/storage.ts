@@ -11,7 +11,11 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
     whatsapp1Color: 'green',
     whatsapp2Color: 'blue',
     whatsapp3Color: 'amber',
+    whatsapp1Dnd: false,
+    whatsapp2Dnd: false,
+    whatsapp3Dnd: false,
   },
+  privacyMode: false,
 };
 
 function sanitizeSettings(raw: Partial<WorkspaceState> | null): WorkspaceState {
@@ -39,7 +43,11 @@ function sanitizeSettings(raw: Partial<WorkspaceState> | null): WorkspaceState {
       whatsapp3Color: isValidAccountColor(s?.whatsapp3Color)
         ? s.whatsapp3Color
         : DEFAULT_WORKSPACE.settings.whatsapp3Color,
+      whatsapp1Dnd: Boolean(s?.whatsapp1Dnd),
+      whatsapp2Dnd: Boolean(s?.whatsapp2Dnd),
+      whatsapp3Dnd: Boolean(s?.whatsapp3Dnd),
     },
+    privacyMode: Boolean(raw?.privacyMode),
   };
 }
 

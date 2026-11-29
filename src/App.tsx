@@ -2,16 +2,19 @@ import {useEffect, useRef, useState} from 'react';
 import {onAuthStateChanged, signOut, User} from 'firebase/auth';
 import {
   Bell,
+  BellOff,
   Check,
   Copy,
   Download,
   ExternalLink,
+  EyeOff,
   LogOut,
   Menu,
   X,
 } from 'lucide-react';
 import {
   CloudSyncAppIcon,
+  PrivacyAppIcon,
   SettingsAppIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
@@ -84,10 +87,19 @@ export default function App() {
   const [draftSettings, setDraftSettings] = useState<WorkspaceSettings>(workspace.settings);
 
   useEffect(() => {
-    if (!user) {
-      saveWorkspace(workspace);
-    }
-  }, [workspace, user]);
+    saveWorkspace(workspace);
+  }, [workspace]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        setWorkspace((prev) => ({...prev, privacyMode: !prev.privacyMode}));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
@@ -160,6 +172,17 @@ export default function App() {
     }
   };
 
+  const tabDnd = (id: TabId): boolean => {
+    switch (id) {
+      case 'whatsapp1':
+        return Boolean(workspace.settings.whatsapp1Dnd);
+      case 'whatsapp2':
+        return Boolean(workspace.settings.whatsapp2Dnd);
+      case 'whatsapp3':
+        return Boolean(workspace.settings.whatsapp3Dnd);
+    }
+  };
+
   const tabSlotNumber = (id: TabId): string => {
     switch (id) {
       case 'whatsapp1':
@@ -214,7 +237,7 @@ export default function App() {
       ...(tab === 'whatsapp2' ? {whatsapp2Label: nextValue} : {}),
       ...(tab === 'whatsapp3' ? {whatsapp3Label: nextValue} : {}),
     };
-    setWorkspace({settings: nextSettings});
+    setWorkspace((prev) => ({...prev, settings: nextSettings}));
     if (user) {
       void saveSettingsRemote(user.uid, nextSettings);
     }
@@ -227,10 +250,28 @@ export default function App() {
       ...(tab === 'whatsapp2' ? {whatsapp2Color: color} : {}),
       ...(tab === 'whatsapp3' ? {whatsapp3Color: color} : {}),
     };
-    setWorkspace({settings: nextSettings});
+    setWorkspace((prev) => ({...prev, settings: nextSettings}));
     if (user) {
       void saveSettingsRemote(user.uid, nextSettings);
     }
+  };
+
+  const toggleAccountDnd = (tab: TabId) => {
+    const nextDnd = !tabDnd(tab);
+    const nextSettings: WorkspaceSettings = {
+      ...workspace.settings,
+      ...(tab === 'whatsapp1' ? {whatsapp1Dnd: nextDnd} : {}),
+      ...(tab === 'whatsapp2' ? {whatsapp2Dnd: nextDnd} : {}),
+      ...(tab === 'whatsapp3' ? {whatsapp3Dnd: nextDnd} : {}),
+    };
+    setWorkspace((prev) => ({...prev, settings: nextSettings}));
+    if (user) {
+      void saveSettingsRemote(user.uid, nextSettings);
+    }
+  };
+
+  const togglePrivacyMode = () => {
+    setWorkspace((prev) => ({...prev, privacyMode: !prev.privacyMode}));
   };
 
   const saveSettings = (e: React.FormEvent) => {
@@ -245,8 +286,11 @@ export default function App() {
       whatsapp1Color: draftSettings.whatsapp1Color || 'green',
       whatsapp2Color: draftSettings.whatsapp2Color || 'blue',
       whatsapp3Color: draftSettings.whatsapp3Color || 'amber',
+      whatsapp1Dnd: Boolean(draftSettings.whatsapp1Dnd),
+      whatsapp2Dnd: Boolean(draftSettings.whatsapp2Dnd),
+      whatsapp3Dnd: Boolean(draftSettings.whatsapp3Dnd),
     };
-    setWorkspace({settings: cleaned});
+    setWorkspace((prev) => ({...prev, settings: cleaned}));
     if (user) {
       void saveSettingsRemote(user.uid, cleaned);
     }
@@ -279,7 +323,7 @@ export default function App() {
           <img
             src="/whatsapp-plus-icon.png"
             alt="WhatsApp +"
-            className="mx-auto mb-4 h-14 w-14 rounded-2xl object-cover"
+            className="mx-auto mb-4 h-16 w-16 object-contain drop-shadow-lg"
           />
           <h1 className="text-lg font-semibold">Conectar WhatsApp + en tu Mac</h1>
           <p className="mt-1.5 text-[13px] text-[#98989f]">
@@ -318,6 +362,7 @@ export default function App() {
   const renderWhatsAppButton = (tab: TabId) => {
     const selected = activeTab === tab;
     const unread = unreadCounts[tab] ?? 0;
+    const isMuted = tabDnd(tab);
     const label = tabLabel(tab);
     const colorKey = tabColor(tab);
     const colorMeta = getAccountColorMeta(colorKey);
@@ -325,7 +370,7 @@ export default function App() {
       <button
         key={tab}
         type="button"
-        title={label}
+        title={isMuted ? `${label} (No molestar activo)` : label}
         onClick={() => setActiveTab(tab)}
         className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1 transition-all ${
           selected
@@ -335,7 +380,7 @@ export default function App() {
       >
         <div className="relative flex items-center justify-center">
           <WhatsAppAppIcon className="h-6 w-6" colorKey={colorKey} />
-          {unread > 0 && (
+          {unread > 0 && !isMuted && (
             <span className="absolute -right-1.5 -top-1 rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold leading-[14px] text-white tabular-nums ring-1 ring-[#16171a]">
               {unread > 99 ? '99+' : unread}
             </span>
@@ -345,9 +390,19 @@ export default function App() {
           className="h-2 w-2 shrink-0 rounded-full"
           style={{backgroundColor: colorMeta.hex}}
         />
-        <span className="max-w-[140px] truncate text-[12px] font-medium">
+        <span
+          className={`max-w-[140px] truncate text-[12px] font-medium transition-[filter] duration-150 ${
+            workspace.privacyMode ? 'blur-[4px] hover:blur-none' : ''
+          }`}
+        >
           {label}
         </span>
+        {isMuted && (
+          <BellOff
+            className="h-3.5 w-3.5 shrink-0 text-[#98989f]"
+            aria-label="No molestar activo"
+          />
+        )}
         {selected && (
           <span
             className="absolute -bottom-1 left-1/2 h-[2.5px] w-5 -translate-x-1/2 rounded-full"
@@ -362,6 +417,8 @@ export default function App() {
     const label = tabLabel(tab);
     const slot = tabSlotNumber(tab);
     const unread = unreadCounts[tab] ?? 0;
+    const isMuted = tabDnd(tab);
+    const privacy = workspace.privacyMode;
     const sessionUUID = SESSION_UUIDS[tab];
     const colorKey = tabColor(tab);
     const colorMeta = getAccountColorMeta(colorKey);
@@ -370,6 +427,24 @@ export default function App() {
       <div className="flex h-full flex-col overflow-y-auto bg-[#16171a]">
         <div className="h-[3px] w-full shrink-0" style={{backgroundColor: colorMeta.hex}} />
         <div className="mx-auto w-full max-w-2xl space-y-5 p-6 lg:p-8">
+          {privacy && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-purple-400/25 bg-purple-500/10 px-4 py-2.5 text-[12px] text-purple-200">
+              <div className="flex items-center gap-2">
+                <EyeOff className="h-4 w-4 shrink-0 text-purple-300" />
+                <span>
+                  <strong>Modo Privacidad activo:</strong> pasa el cursor sobre un elemento difuminado para verlo temporalmente.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={togglePrivacyMode}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-purple-300/25 bg-purple-500/20 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-purple-500/30"
+              >
+                Desactivar
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#1d1f23] p-5">
             <div className="flex items-center gap-3.5">
               <WhatsAppAppIcon className="h-11 w-11 shrink-0" colorKey={colorKey} />
@@ -379,9 +454,19 @@ export default function App() {
                     className="h-2.5 w-2.5 rounded-full"
                     style={{backgroundColor: colorMeta.hex}}
                   />
-                  <h2 className="text-[17px] font-semibold tracking-tight text-[#f5f5f7]">
+                  <h2
+                    className={`text-[17px] font-semibold tracking-tight text-[#f5f5f7] transition-[filter] duration-150 ${
+                      privacy ? 'blur-[6px] hover:blur-none' : ''
+                    }`}
+                  >
                     {label}
                   </h2>
+                  {isMuted && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                      <BellOff className="h-3 w-3" />
+                      No molestar
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-[#98989f]">
                   Cuenta #{slot} · Color {colorMeta.label} · Sesión persistente en macOS
@@ -418,7 +503,9 @@ export default function App() {
                   }
                 }}
                 placeholder={`WhatsApp ${slot}`}
-                className="mt-2 w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-white/30"
+                className={`mt-2 w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none transition-[filter] duration-150 focus:border-white/30 ${
+                  privacy ? 'blur-[5px] focus:blur-none hover:blur-none' : ''
+                }`}
               />
               <div className="mt-3 flex items-center gap-2">
                 {ACCOUNT_COLOR_OPTIONS.map((option) => {
@@ -447,17 +534,36 @@ export default function App() {
             <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
               <div className="flex items-center justify-between">
                 <span className="text-[11.5px] font-medium text-[#98989f]">
-                  Notificaciones sin leer
+                  Notificaciones y No molestar
                 </span>
                 <span className="font-mono text-[13px] font-semibold text-[#f5f5f7] tabular-nums">
-                  {unread}
+                  {isMuted ? 'Silenciada' : `${unread} sin leer`}
                 </span>
               </div>
-              <div className="mt-3 flex items-center gap-2">
+
+              <button
+                type="button"
+                onClick={() => toggleAccountDnd(tab)}
+                className={`mt-2.5 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors ${
+                  isMuted
+                    ? 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/20'
+                    : 'border-white/10 bg-[#16171a] text-[#d1d1d6] hover:bg-white/[0.06]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {isMuted ? <BellOff className="h-3.5 w-3.5 text-amber-300" /> : <Bell className="h-3.5 w-3.5 text-[#25D366]" />}
+                  {isMuted ? 'No molestar activado' : 'Notificaciones activas'}
+                </span>
+                <span className="text-[11px] opacity-80">
+                  {isMuted ? 'Activar' : 'Silenciar'}
+                </span>
+              </button>
+
+              <div className="mt-2.5 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => simulateUnreadMessage(tab)}
-                  className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-3 py-2 text-[12px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
+                  className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-3 py-1.5 text-[12px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
                 >
                   <Bell className="h-3.5 w-3.5" style={{color: colorMeta.hex}} />
                   Probar badge
@@ -466,25 +572,34 @@ export default function App() {
                   type="button"
                   onClick={() => clearUnreadMessages(tab)}
                   disabled={unread === 0}
-                  className="whitespace-nowrap rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[12px] text-[#98989f] transition-colors hover:text-[#f5f5f7] disabled:opacity-40"
+                  className="whitespace-nowrap rounded-lg border border-white/10 bg-[#16171a] px-3 py-1.5 text-[12px] text-[#98989f] transition-colors hover:text-[#f5f5f7] disabled:opacity-40"
                 >
                   Limpiar
                 </button>
               </div>
               <p className="mt-2 text-[11.5px] text-[#98989f]">
-                En macOS también verás el total y acceso directo desde la barra de menú superior.
+                Cuando silencias una cuenta, macOS pausa sus alertas, sonidos y conteo en el Dock.
               </p>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
-              <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#f5f5f7]">
-                <Menu className="h-4 w-4 text-[#3FB9FF]" />
-                Barra de menú de macOS
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#f5f5f7]">
+                  <EyeOff className="h-4 w-4 text-[#D17FF9]" />
+                  Modo Privacidad (Blur)
+                </div>
+                <button
+                  type="button"
+                  onClick={togglePrivacyMode}
+                  className="rounded-md border border-white/10 bg-[#2a2d33] px-2 py-0.5 text-[11px] text-[#f5f5f7] hover:bg-white/15"
+                >
+                  {privacy ? 'Desactivar' : 'Probar'}
+                </button>
               </div>
               <p className="mt-1.5 text-[12px] leading-relaxed text-[#98989f]">
-                Cambia rápido entre tus 3 cuentas de WhatsApp desde el ícono superior junto al reloj, incluso con la ventana cerrada.
+                En macOS difumina la lista de chats, mensajes y fotos en WhatsApp Web (<span className="font-mono text-[11px] text-[#d1d1d6]">⌘⇧P</span>) y los revela al pasar el cursor.
               </p>
             </div>
 
@@ -500,17 +615,28 @@ export default function App() {
           </div>
 
           <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
-            <div className="grid gap-3 text-[12px] sm:grid-cols-2">
+            <div className="grid gap-3 text-[12px] sm:grid-cols-3">
               <div>
-                <div className="text-[#98989f]">Almacenamiento aislado (WKWebsiteDataStore)</div>
-                <div className="mt-1 truncate font-mono text-[11.5px] text-[#d1d1d6]">
+                <div className="text-[#98989f]">Barra de menú macOS</div>
+                <div className="mt-1 flex items-center gap-1.5 text-[#d1d1d6]">
+                  <Menu className="h-3.5 w-3.5 text-[#3FB9FF]" />
+                  Acceso rápido superior
+                </div>
+              </div>
+              <div>
+                <div className="text-[#98989f]">Almacenamiento aislado</div>
+                <div
+                  className={`mt-1 truncate font-mono text-[11.5px] text-[#d1d1d6] transition-[filter] duration-150 ${
+                    privacy ? 'blur-[4px] hover:blur-none' : ''
+                  }`}
+                >
                   {sessionUUID}
                 </div>
               </div>
               <div>
                 <div className="text-[#98989f]">Funciones activas en Mac</div>
                 <div className="mt-1 text-[#d1d1d6]">
-                  Ticks de lectura, ahorro de RAM y color por cuenta
+                  Privacidad, No molestar y ahorro RAM
                 </div>
               </div>
             </div>
@@ -529,7 +655,7 @@ export default function App() {
             <img
               src="/whatsapp-plus-icon.png"
               alt="WhatsApp +"
-              className="h-7 w-7 shrink-0 rounded-lg object-cover"
+              className="h-7 w-7 shrink-0 object-contain"
             />
             <div className="leading-tight">
               <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#f5f5f7]">
@@ -550,6 +676,26 @@ export default function App() {
 
         {/* Right Utility Actions */}
         <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={togglePrivacyMode}
+            title={
+              workspace.privacyMode
+                ? 'Desactivar Modo Privacidad (⌘⇧P)'
+                : 'Activar Modo Privacidad / Blur (⌘⇧P)'
+            }
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg p-1.5 text-[12px] transition-colors ${
+              workspace.privacyMode
+                ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
+                : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
+            }`}
+          >
+            <PrivacyAppIcon className="h-5 w-5" active={workspace.privacyMode} />
+            {workspace.privacyMode && (
+              <span className="hidden pr-1 md:inline">Privacidad</span>
+            )}
+          </button>
+
           {user ? (
             <button
               type="button"
@@ -658,23 +804,26 @@ export default function App() {
 
               <div className="space-y-3">
                 <div className="text-[12.5px] font-medium text-[#d1d1d6]">
-                  Nombre y color de las 3 cuentas
+                  Nombre, color y No molestar por cuenta
                 </div>
 
                 {([
                   {
                     labelKey: 'whatsapp1Label',
                     colorKey: 'whatsapp1Color',
+                    dndKey: 'whatsapp1Dnd',
                     placeholder: 'WhatsApp 1',
                   },
                   {
                     labelKey: 'whatsapp2Label',
                     colorKey: 'whatsapp2Color',
+                    dndKey: 'whatsapp2Dnd',
                     placeholder: 'WhatsApp 2',
                   },
                   {
                     labelKey: 'whatsapp3Label',
                     colorKey: 'whatsapp3Color',
+                    dndKey: 'whatsapp3Dnd',
                     placeholder: 'WhatsApp 3',
                   },
                 ] as const).map((slot) => (
@@ -721,6 +870,31 @@ export default function App() {
                         );
                       })}
                     </div>
+                    <button
+                      type="button"
+                      title={
+                        draftSettings[slot.dndKey]
+                          ? 'No molestar activado (clic para activar alertas)'
+                          : 'Silenciar notificaciones de esta cuenta'
+                      }
+                      onClick={() =>
+                        setDraftSettings((s) => ({
+                          ...s,
+                          [slot.dndKey]: !s[slot.dndKey],
+                        }))
+                      }
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        draftSettings[slot.dndKey]
+                          ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
+                          : 'border-white/10 bg-[#1d1f23] text-[#98989f] hover:text-[#f5f5f7]'
+                      }`}
+                    >
+                      {draftSettings[slot.dndKey] ? (
+                        <BellOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Bell className="h-3.5 w-3.5" />
+                      )}
+                    </button>
                   </div>
                 ))}
               </div>

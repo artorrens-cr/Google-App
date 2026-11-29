@@ -89,6 +89,7 @@ private struct WhatsAppTileIcon: View {
 }
 
 enum UtilityBarAction {
+    case privacyMode
     case downloads
     case cloudSync
     case settings
@@ -101,6 +102,18 @@ struct UtilityBarTileIcon: View {
 
     var body: some View {
         switch action {
+        case .privacyMode:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.820, green: 0.498, blue: 0.976)
+                    : Color(red: 0.345, green: 0.376, blue: 0.451),
+                bottomColor: isActive
+                    ? Color(red: 0.557, green: 0.196, blue: 0.788)
+                    : Color(red: 0.196, green: 0.216, blue: 0.263),
+                symbolName: isActive ? "eye.slash.fill" : "eye.fill",
+                symbolScale: 0.50
+            )
         case .downloads:
             GradientSymbolTileIcon(
                 size: size,

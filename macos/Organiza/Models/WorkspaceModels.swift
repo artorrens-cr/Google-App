@@ -128,6 +128,9 @@ struct WorkspaceSettings: Codable, Equatable {
     var whatsapp1Color: AccountColorKey
     var whatsapp2Color: AccountColorKey
     var whatsapp3Color: AccountColorKey
+    var whatsapp1Dnd: Bool
+    var whatsapp2Dnd: Bool
+    var whatsapp3Dnd: Bool
 
     init(
         whatsapp1Label: String = "WhatsApp 1",
@@ -135,7 +138,10 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp3Label: String = "WhatsApp 3",
         whatsapp1Color: AccountColorKey = .green,
         whatsapp2Color: AccountColorKey = .blue,
-        whatsapp3Color: AccountColorKey = .amber
+        whatsapp3Color: AccountColorKey = .amber,
+        whatsapp1Dnd: Bool = false,
+        whatsapp2Dnd: Bool = false,
+        whatsapp3Dnd: Bool = false
     ) {
         self.whatsapp1Label = whatsapp1Label
         self.whatsapp2Label = whatsapp2Label
@@ -143,11 +149,15 @@ struct WorkspaceSettings: Codable, Equatable {
         self.whatsapp1Color = whatsapp1Color
         self.whatsapp2Color = whatsapp2Color
         self.whatsapp3Color = whatsapp3Color
+        self.whatsapp1Dnd = whatsapp1Dnd
+        self.whatsapp2Dnd = whatsapp2Dnd
+        self.whatsapp3Dnd = whatsapp3Dnd
     }
 
     enum CodingKeys: String, CodingKey {
         case whatsapp1Label, whatsapp2Label, whatsapp3Label
         case whatsapp1Color, whatsapp2Color, whatsapp3Color
+        case whatsapp1Dnd, whatsapp2Dnd, whatsapp3Dnd
     }
 
     init(from decoder: Decoder) throws {
@@ -158,6 +168,9 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp1Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp1Color) ?? .green
         whatsapp2Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp2Color) ?? .blue
         whatsapp3Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp3Color) ?? .amber
+        whatsapp1Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp1Dnd) ?? false
+        whatsapp2Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp2Dnd) ?? false
+        whatsapp3Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp3Dnd) ?? false
     }
 
     static let defaults = WorkspaceSettings(
@@ -166,7 +179,10 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp3Label: "WhatsApp 3",
         whatsapp1Color: .green,
         whatsapp2Color: .blue,
-        whatsapp3Color: .amber
+        whatsapp3Color: .amber,
+        whatsapp1Dnd: false,
+        whatsapp2Dnd: false,
+        whatsapp3Dnd: false
     )
 }
 

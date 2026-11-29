@@ -67,12 +67,14 @@ service cloud.firestore {
                 'ownerId',
                 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
                 'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+                'whatsapp1Dnd', 'whatsapp2Dnd', 'whatsapp3Dnd',
                 'updatedAt'
               ]
             : [
                 'ownerId', 'odooURL', 'teamsURL',
                 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
                 'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+                'whatsapp1Dnd', 'whatsapp2Dnd', 'whatsapp3Dnd',
                 'updatedAt'
               ]
         )
@@ -88,6 +90,9 @@ service cloud.firestore {
         && (!('whatsapp1Color' in data) || isValidAccountColor(data.whatsapp1Color))
         && (!('whatsapp2Color' in data) || isValidAccountColor(data.whatsapp2Color))
         && (!('whatsapp3Color' in data) || isValidAccountColor(data.whatsapp3Color))
+        && (!('whatsapp1Dnd' in data) || data.whatsapp1Dnd is bool)
+        && (!('whatsapp2Dnd' in data) || data.whatsapp2Dnd is bool)
+        && (!('whatsapp3Dnd' in data) || data.whatsapp3Dnd is bool)
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -124,6 +129,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
             'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+            'whatsapp1Dnd', 'whatsapp2Dnd', 'whatsapp3Dnd',
             'updatedAt'
           ]);
         allow delete: if false;

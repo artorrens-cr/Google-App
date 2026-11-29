@@ -29,10 +29,12 @@ final class WorkspaceStore: ObservableObject {
     @Published var selectedTab: SidebarTab = .whatsapp1
     @Published var unreadCounts: [SidebarTab: Int] = [:]
     @Published var downloadHistory: [DownloadHistoryItem] = []
+    @Published var isPrivacyModeEnabled: Bool = false
 
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
     private let preloadPrefsDefaultsKey = "organiza_web_preload_prefs_v1"
+    private let privacyModeDefaultsKey = "organiza_privacy_mode_v1"
 
     @Published var isSyncing = false
     @Published var syncError: String? = nil
@@ -73,6 +75,7 @@ final class WorkspaceStore: ObservableObject {
         loadSyncQueue()
         loadDownloadHistory()
         loadPreloadPreferences()
+        isPrivacyModeEnabled = UserDefaults.standard.bool(forKey: privacyModeDefaultsKey)
         setupControllers()
         setupNotifications()
         setupSyncLifecycle()
@@ -87,7 +90,9 @@ final class WorkspaceStore: ObservableObject {
     }
 
     var totalUnreadCount: Int {
-        unreadCounts.values.reduce(0, +)
+        unreadCounts.reduce(0) { sum, entry in
+            isDnd(for: entry.key) ? sum : (sum + entry.value)
+        }
     }
 
     func label(for tab: SidebarTab) -> String {
@@ -104,6 +109,48 @@ final class WorkspaceStore: ObservableObject {
         case .whatsapp2: return settings.whatsapp2Color
         case .whatsapp3: return settings.whatsapp3Color
         }
+    }
+
+    func isDnd(for tab: SidebarTab) -> Bool {
+        switch tab {
+        case .whatsapp1: return settings.whatsapp1Dnd
+        case .whatsapp2: return settings.whatsapp2Dnd
+        case .whatsapp3: return settings.whatsapp3Dnd
+        }
+    }
+
+    func setDnd(_ enabled: Bool, for tab: SidebarTab) {
+        var updated = settings
+        switch tab {
+        case .whatsapp1: updated.whatsapp1Dnd = enabled
+        case .whatsapp2: updated.whatsapp2Dnd = enabled
+        case .whatsapp3: updated.whatsapp3Dnd = enabled
+        }
+        updateSettings(updated)
+    }
+
+    func toggleDnd(for tab: SidebarTab) {
+        setDnd(!isDnd(for: tab), for: tab)
+    }
+
+    func togglePrivacyMode() {
+        setPrivacyMode(!isPrivacyModeEnabled)
+    }
+
+    func setPrivacyMode(_ enabled: Bool) {
+        isPrivacyModeEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: privacyModeDefaultsKey)
+        for controller in webControllers.values {
+            controller.setPrivacyMode(enabled)
+        }
+    }
+
+    private func applyAccountStatesToControllers() {
+        for (tab, controller) in webControllers {
+            controller.setDnd(isDnd(for: tab))
+            controller.setPrivacyMode(isPrivacyModeEnabled)
+        }
+        notificationManager.updateDockBadge(totalUnread: totalUnreadCount)
     }
 
     func urlString(for tab: SidebarTab) -> String {
@@ -130,6 +177,7 @@ final class WorkspaceStore: ObservableObject {
             }
             controller.onWebNotification = { [weak self] sourceTab, title, body in
                 guard let self else { return }
+                guard !self.isDnd(for: sourceTab) else { return }
                 let prefix = self.label(for: sourceTab)
                 let finalTitle = title.isEmpty ? prefix : "\(prefix) · \(title)"
                 self.notificationManager.sendNativeNotification(
@@ -145,6 +193,7 @@ final class WorkspaceStore: ObservableObject {
             controller.onDownloadRecorded = { [weak self] sourceTab, fileURL in
                 guard let self else { return }
                 self.recordDownload(tab: sourceTab, fileURL: fileURL)
+                guard !self.isDnd(for: sourceTab) else { return }
                 self.notificationManager.sendNativeNotification(
                     tab: sourceTab,
                     colorKey: self.accountColor(for: sourceTab),
@@ -153,6 +202,8 @@ final class WorkspaceStore: ObservableObject {
                     body: fileURL.lastPathComponent
                 )
             }
+            controller.setDnd(isDnd(for: tab))
+            controller.setPrivacyMode(isPrivacyModeEnabled)
             webControllers[tab] = controller
         }
 
@@ -472,6 +523,7 @@ final class WorkspaceStore: ObservableObject {
             self.lastSyncedAt = Date()
             if changed {
                 saveLocal()
+                applyAccountStatesToControllers()
             }
         } catch {
             self.syncError = error.localizedDescription
@@ -483,6 +535,7 @@ final class WorkspaceStore: ObservableObject {
     func updateSettings(_ updated: WorkspaceSettings) {
         settings = updated
         saveLocal()
+        applyAccountStatesToControllers()
         syncQueue.pendingSettingsUpsert = true
         syncQueue.pendingSettingsUpdatedAt = Date()
         saveSyncQueue()

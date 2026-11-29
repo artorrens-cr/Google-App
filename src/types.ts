@@ -84,8 +84,12 @@ export interface WorkspaceSettings {
   whatsapp1Color: AccountColorKey;
   whatsapp2Color: AccountColorKey;
   whatsapp3Color: AccountColorKey;
+  whatsapp1Dnd: boolean;
+  whatsapp2Dnd: boolean;
+  whatsapp3Dnd: boolean;
 }
 
 export interface WorkspaceState {
   settings: WorkspaceSettings;
+  privacyMode: boolean;
 }
