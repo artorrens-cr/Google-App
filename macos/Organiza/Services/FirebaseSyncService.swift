@@ -234,8 +234,6 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         if try await getDocument(path: "users/\(uid)/settings/workspace") == nil {
             let fields: [String: Any] = [
                 "ownerId": ["stringValue": uid],
-                "odooURL": ["stringValue": String(settings.odooURL.prefix(500))],
-                "teamsURL": ["stringValue": String(settings.teamsURL.prefix(500))],
                 "whatsapp1Label": ["stringValue": String(settings.whatsapp1Label.prefix(60))],
                 "whatsapp2Label": ["stringValue": String(settings.whatsapp2Label.prefix(60))],
                 "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))]
@@ -252,7 +250,15 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         }
     }
 
-    func fetchAll() async throws -> (WorkspaceSettings?, [TaskItem], [NoteItem], [MaintenanceJob]) {
+    struct RemoteWorkspaceData {
+        let settings: WorkspaceSettings?
+        let tasks: [TaskItem]
+        let noteFolders: [NoteFolder]
+        let notes: [NoteItem]
+        let maintenanceJobs: [MaintenanceJob]
+    }
+
+    func fetchAll() async throws -> RemoteWorkspaceData {
         guard let session else { throw FirebaseSyncError.notSignedIn }
         let uid = session.uid
 
@@ -260,8 +266,6 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         if let settingsDoc = try await getDocument(path: "users/\(uid)/settings/workspace"),
            let fields = settingsDoc["fields"] as? [String: Any] {
             fetchedSettings = WorkspaceSettings(
-                odooURL: stringField(fields, "odooURL", default: "https://www.odoo.com"),
-                teamsURL: stringField(fields, "teamsURL", default: "https://teams.microsoft.com"),
                 whatsapp1Label: stringField(fields, "whatsapp1Label", default: "WhatsApp 1"),
                 whatsapp2Label: stringField(fields, "whatsapp2Label", default: "WhatsApp 2"),
                 whatsapp3Label: stringField(fields, "whatsapp3Label", default: "WhatsApp 3")
@@ -289,17 +293,45 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             )
         }
 
+        let folderDocs = try await runOwnerQuery(uid: uid, collectionId: "noteFolders")
+        let noteFolders: [NoteFolder] = folderDocs.compactMap { doc in
+            guard let name = doc["name"] as? String,
+                  let id = name.split(separator: "/").last.map(String.init),
+                  let fields = doc["fields"] as? [String: Any] else { return nil }
+            let colorRaw = stringField(fields, "color", default: "blue")
+            let created = timestampField(fields, "createdAt")
+            let updated = timestampField(fields, "updatedAt", fallback: created)
+            return NoteFolder(
+                id: id,
+                name: stringField(fields, "name", default: "Carpeta"),
+                parentId: stringField(fields, "parentId"),
+                color: NoteFolderColor(rawValue: colorRaw) ?? .blue,
+                icon: stringField(fields, "icon", default: "folder"),
+                sortOrder: intField(fields, "sortOrder"),
+                createdAt: created,
+                updatedAt: updated
+            )
+        }
+
         let noteDocs = try await runOwnerQuery(uid: uid, collectionId: "notes")
         let notes: [NoteItem] = noteDocs.compactMap { doc in
             guard let name = doc["name"] as? String,
                   let id = name.split(separator: "/").last.map(String.init),
                   let fields = doc["fields"] as? [String: Any] else { return nil }
+            let updated = timestampField(fields, "updatedAt")
+            let created = timestampField(fields, "createdAt", fallback: updated)
             return NoteItem(
                 id: id,
                 title: stringField(fields, "title"),
                 content: stringField(fields, "content"),
                 isPinned: boolField(fields, "isPinned"),
-                updatedAt: timestampField(fields, "updatedAt")
+                folderId: stringField(fields, "folderId"),
+                tags: stringArrayField(fields, "tags"),
+                isTrashed: boolField(fields, "isTrashed"),
+                trashedAt: stringField(fields, "trashedAt"),
+                isLocked: boolField(fields, "isLocked"),
+                createdAt: created,
+                updatedAt: updated
             )
         }
 
@@ -323,15 +355,19 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             )
         }
 
-        return (fetchedSettings, tasks, notes, jobs)
+        return RemoteWorkspaceData(
+            settings: fetchedSettings,
+            tasks: tasks,
+            noteFolders: noteFolders,
+            notes: notes,
+            maintenanceJobs: jobs
+        )
     }
 
     func saveSettings(_ settings: WorkspaceSettings) async throws {
         guard let session else { throw FirebaseSyncError.notSignedIn }
         let uid = session.uid
         let updateFields: [String: Any] = [
-            "odooURL": ["stringValue": String(settings.odooURL.prefix(500))],
-            "teamsURL": ["stringValue": String(settings.teamsURL.prefix(500))],
             "whatsapp1Label": ["stringValue": String(settings.whatsapp1Label.prefix(60))],
             "whatsapp2Label": ["stringValue": String(settings.whatsapp2Label.prefix(60))],
             "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))]
@@ -343,7 +379,7 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                     fields: updateFields,
                     serverTimestampFields: ["updatedAt"],
                     existsPrecondition: true,
-                    updateMaskFields: ["odooURL", "teamsURL", "whatsapp1Label", "whatsapp2Label", "whatsapp3Label"]
+                    updateMaskFields: ["whatsapp1Label", "whatsapp2Label", "whatsapp3Label"]
                 )
             ])
         } catch let FirebaseSyncError.httpError(code, _) where code == 404 || code == 400 {
@@ -413,14 +449,17 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         try await deleteDocument(path: "users/\(session.uid)/tasks/\(id)")
     }
 
-    func upsertNote(_ note: NoteItem) async throws {
+    func upsertNoteFolder(_ folder: NoteFolder) async throws {
         guard let session else { throw FirebaseSyncError.notSignedIn }
         let uid = session.uid
-        let path = "users/\(uid)/notes/\(note.id)"
+        let path = "users/\(uid)/noteFolders/\(folder.id)"
+        let cleanName = String(folder.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         let updateFields: [String: Any] = [
-            "title": ["stringValue": String(note.title.prefix(200))],
-            "content": ["stringValue": String(note.content.prefix(50000))],
-            "isPinned": ["booleanValue": note.isPinned]
+            "name": ["stringValue": cleanName.isEmpty ? "Carpeta" : cleanName],
+            "parentId": ["stringValue": String(folder.parentId.prefix(128))],
+            "color": ["stringValue": folder.color.rawValue],
+            "icon": ["stringValue": String(folder.icon.prefix(40))],
+            "sortOrder": ["integerValue": String(max(0, min(100000, folder.sortOrder)))]
         ]
         do {
             try await commitWrites([
@@ -429,7 +468,55 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                     fields: updateFields,
                     serverTimestampFields: ["updatedAt"],
                     existsPrecondition: true,
-                    updateMaskFields: ["title", "content", "isPinned"]
+                    updateMaskFields: ["name", "parentId", "color", "icon", "sortOrder"]
+                )
+            ])
+        } catch let FirebaseSyncError.httpError(code, msg) where code == 404 || (code == 400 && msg.contains("NOT_FOUND")) {
+            var createFields = updateFields
+            createFields["ownerId"] = ["stringValue": uid]
+            try await commitWrites([
+                makeWrite(
+                    docPath: path,
+                    fields: createFields,
+                    serverTimestampFields: ["createdAt", "updatedAt"],
+                    existsPrecondition: false,
+                    updateMaskFields: nil
+                )
+            ])
+        }
+    }
+
+    func deleteNoteFolder(_ id: String) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        try await deleteDocument(path: "users/\(session.uid)/noteFolders/\(id)")
+    }
+
+    func upsertNote(_ note: NoteItem) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        let uid = session.uid
+        let path = "users/\(uid)/notes/\(note.id)"
+        let cleanTags = note.tags
+            .map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
+            .filter { !$0.isEmpty }
+        let tagValues: [[String: Any]] = Array(cleanTags.prefix(20)).map { ["stringValue": $0] }
+        let updateFields: [String: Any] = [
+            "title": ["stringValue": String(note.title.prefix(200))],
+            "content": ["stringValue": String(note.content.prefix(50000))],
+            "isPinned": ["booleanValue": note.isPinned],
+            "folderId": ["stringValue": String(note.folderId.prefix(128))],
+            "tags": ["arrayValue": ["values": tagValues]],
+            "isTrashed": ["booleanValue": note.isTrashed],
+            "trashedAt": ["stringValue": String(note.trashedAt.prefix(32))],
+            "isLocked": ["booleanValue": note.isLocked]
+        ]
+        do {
+            try await commitWrites([
+                makeWrite(
+                    docPath: path,
+                    fields: updateFields,
+                    serverTimestampFields: ["updatedAt"],
+                    existsPrecondition: true,
+                    updateMaskFields: ["title", "content", "isPinned", "folderId", "tags", "isTrashed", "trashedAt", "isLocked"]
                 )
             ])
         } catch let FirebaseSyncError.httpError(code, msg) where code == 404 || (code == 400 && msg.contains("NOT_FOUND")) {
@@ -654,6 +741,24 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     private func boolField(_ fields: [String: Any], _ key: String, default fallback: Bool = false) -> Bool {
         (fields[key] as? [String: Any])?["booleanValue"] as? Bool ?? fallback
+    }
+
+    private func intField(_ fields: [String: Any], _ key: String, default fallback: Int = 0) -> Int {
+        if let str = (fields[key] as? [String: Any])?["integerValue"] as? String, let val = Int(str) {
+            return val
+        }
+        if let num = (fields[key] as? [String: Any])?["integerValue"] as? Int {
+            return num
+        }
+        return fallback
+    }
+
+    private func stringArrayField(_ fields: [String: Any], _ key: String) -> [String] {
+        guard let arrayValue = (fields[key] as? [String: Any])?["arrayValue"] as? [String: Any],
+              let values = arrayValue["values"] as? [[String: Any]] else {
+            return []
+        }
+        return values.compactMap { $0["stringValue"] as? String }
     }
 
     private func timestampField(_ fields: [String: Any], _ key: String, fallback: Date = Date()) -> Date {

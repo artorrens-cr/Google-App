@@ -7,18 +7,52 @@ private struct SyncQueueState: Codable {
     var pendingSettingsUpdatedAt: Date? = nil
     var pendingTaskUpserts: Set<String> = []
     var pendingTaskDeletes: Set<String> = []
+    var pendingFolderUpserts: Set<String> = []
+    var pendingFolderDeletes: Set<String> = []
     var pendingNoteUpserts: Set<String> = []
     var pendingNoteDeletes: Set<String> = []
     var pendingMaintenanceUpserts: Set<String> = []
     var pendingMaintenanceDeletes: Set<String> = []
     var syncedTaskIDs: Set<String> = []
+    var syncedFolderIDs: Set<String> = []
     var syncedNoteIDs: Set<String> = []
     var syncedMaintenanceIDs: Set<String> = []
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case pendingSettingsUpsert, pendingSettingsUpdatedAt
+        case pendingTaskUpserts, pendingTaskDeletes
+        case pendingFolderUpserts, pendingFolderDeletes
+        case pendingNoteUpserts, pendingNoteDeletes
+        case pendingMaintenanceUpserts, pendingMaintenanceDeletes
+        case syncedTaskIDs, syncedFolderIDs, syncedNoteIDs, syncedMaintenanceIDs
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pendingSettingsUpsert = try c.decodeIfPresent(Bool.self, forKey: .pendingSettingsUpsert) ?? false
+        pendingSettingsUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .pendingSettingsUpdatedAt)
+        pendingTaskUpserts = try c.decodeIfPresent(Set<String>.self, forKey: .pendingTaskUpserts) ?? []
+        pendingTaskDeletes = try c.decodeIfPresent(Set<String>.self, forKey: .pendingTaskDeletes) ?? []
+        pendingFolderUpserts = try c.decodeIfPresent(Set<String>.self, forKey: .pendingFolderUpserts) ?? []
+        pendingFolderDeletes = try c.decodeIfPresent(Set<String>.self, forKey: .pendingFolderDeletes) ?? []
+        pendingNoteUpserts = try c.decodeIfPresent(Set<String>.self, forKey: .pendingNoteUpserts) ?? []
+        pendingNoteDeletes = try c.decodeIfPresent(Set<String>.self, forKey: .pendingNoteDeletes) ?? []
+        pendingMaintenanceUpserts = try c.decodeIfPresent(Set<String>.self, forKey: .pendingMaintenanceUpserts) ?? []
+        pendingMaintenanceDeletes = try c.decodeIfPresent(Set<String>.self, forKey: .pendingMaintenanceDeletes) ?? []
+        syncedTaskIDs = try c.decodeIfPresent(Set<String>.self, forKey: .syncedTaskIDs) ?? []
+        syncedFolderIDs = try c.decodeIfPresent(Set<String>.self, forKey: .syncedFolderIDs) ?? []
+        syncedNoteIDs = try c.decodeIfPresent(Set<String>.self, forKey: .syncedNoteIDs) ?? []
+        syncedMaintenanceIDs = try c.decodeIfPresent(Set<String>.self, forKey: .syncedMaintenanceIDs) ?? []
+    }
 
     var totalPendingCount: Int {
         (pendingSettingsUpsert ? 1 : 0)
             + pendingTaskUpserts.count
             + pendingTaskDeletes.count
+            + pendingFolderUpserts.count
+            + pendingFolderDeletes.count
             + pendingNoteUpserts.count
             + pendingNoteDeletes.count
             + pendingMaintenanceUpserts.count
@@ -30,7 +64,7 @@ private struct SyncQueueState: Codable {
 final class WorkspaceStore: ObservableObject {
     @Published var settings: WorkspaceSettings = .defaults
     @Published var selectedTab: SidebarTab = .tasks
-    @Published var secondaryTab: SidebarTab = .teams
+    @Published var secondaryTab: SidebarTab = .whatsapp1
     @Published var isSecondMonitorOpen = false
     @Published var webHostRefreshNonce: Int = 0
     @Published var showYouTubeMusicBrowser = false
@@ -38,7 +72,9 @@ final class WorkspaceStore: ObservableObject {
     @Published var musicState = YouTubeMusicState()
 
     @Published var tasks: [TaskItem] = []
+    @Published var noteFolders: [NoteFolder] = []
     @Published var notes: [NoteItem] = []
+    @Published var unlockedNoteIDs: Set<String> = []
     @Published var maintenanceJobs: [MaintenanceJob] = []
     @Published var unreadCounts: [SidebarTab: Int] = [:]
 
@@ -56,8 +92,6 @@ final class WorkspaceStore: ObservableObject {
 
     // Deterministic UUIDs per web slot so WKWebsiteDataStore persists sessions independently across launches
     let webSessionUUIDs: [SidebarTab: UUID] = [
-        .odoo: UUID(uuidString: "A0000001-0000-0000-0000-000000000001")!,
-        .teams: UUID(uuidString: "A0000001-0000-0000-0000-000000000002")!,
         .whatsapp1: UUID(uuidString: "A0000001-0000-0000-0000-000000000003")!,
         .whatsapp2: UUID(uuidString: "A0000001-0000-0000-0000-000000000004")!,
         .whatsapp3: UUID(uuidString: "A0000001-0000-0000-0000-000000000005")!,
@@ -70,7 +104,8 @@ final class WorkspaceStore: ObservableObject {
     private let syncQueueURL: URL
     private var syncQueue = SyncQueueState()
     private var syncTimer: Timer?
-    private var noteDebounceTask: Task<Void, Never>?
+    private var noteDebounceTasks: [String: Task<Void, Never>] = [:]
+    private var localSaveDebounceTask: Task<Void, Never>?
     private var activeObserver: NSObjectProtocol?
 
     private weak var primaryWindow: NSWindow?
@@ -114,10 +149,35 @@ final class WorkspaceStore: ObservableObject {
     }
 
     var sortedNotes: [NoteItem] {
-        notes.sorted { lhs, rhs in
-            if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
-            return lhs.updatedAt > rhs.updatedAt
+        notes
+            .filter { !$0.isTrashed }
+            .sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
+                return lhs.updatedAt > rhs.updatedAt
+            }
+    }
+
+    var trashedNotes: [NoteItem] {
+        notes
+            .filter { $0.isTrashed }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var sortedNoteFolders: [NoteFolder] {
+        noteFolders.sorted { lhs, rhs in
+            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    var allNoteTags: [String] {
+        var counts: [String: Int] = [:]
+        for note in notes where !note.isTrashed {
+            for tag in NoteMarkdownHelper.mergedTags(for: note) {
+                counts[tag, default: 0] += 1
+            }
+        }
+        return counts.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var sortedMaintenanceJobs: [MaintenanceJob] {
@@ -135,8 +195,6 @@ final class WorkspaceStore: ObservableObject {
 
     func urlString(for tab: SidebarTab) -> String {
         switch tab {
-        case .odoo: return settings.odooURL
-        case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
         case .tasks, .notes, .maintenance: return ""
@@ -152,7 +210,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     private func setupControllers() {
-        let webTabs: [SidebarTab] = [.odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic]
+        let webTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic]
         for tab in webTabs {
             guard let uuid = webSessionUUIDs[tab] else { continue }
             let controller = IsolatedWebController(tab: tab, sessionUUID: uuid, initialURL: urlString(for: tab))
@@ -189,7 +247,7 @@ final class WorkspaceStore: ObservableObject {
         }
 
         // Stagger configured background preload tabs gently so WebKit doesn't choke on simultaneous SPA launches
-        let preferredOrder: [SidebarTab] = [.whatsapp1, .teams, .whatsapp2, .whatsapp3, .odoo, .youtubeMusic]
+        let preferredOrder: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic]
         let backgroundPreloadTabs = preferredOrder.filter { preloadPrefs.preloadTabs.contains($0) }
         Task { @MainActor [weak self] in
             for (idx, tab) in backgroundPreloadTabs.enumerated() {
@@ -313,7 +371,7 @@ final class WorkspaceStore: ObservableObject {
         // Ensure the newly opened window does not collide on the same hosted WebView tab
         if otherRole == .secondary {
             if selectedTab.usesHostedWebViews && secondaryTab == selectedTab {
-                secondaryTab = (selectedTab == .teams) ? .whatsapp1 : .teams
+                secondaryTab = (selectedTab == .whatsapp1) ? .whatsapp2 : .whatsapp1
             }
         } else {
             if secondaryTab.usesHostedWebViews && selectedTab == secondaryTab {
@@ -330,7 +388,7 @@ final class WorkspaceStore: ObservableObject {
         if isSecondMonitorOpen && tab.usesHostedWebViews && secondaryTab == tab {
             let previous = selectedTab
             selectedTab = tab
-            secondaryTab = (previous != tab) ? previous : (tab == .teams ? .whatsapp1 : .teams)
+            secondaryTab = (previous != tab) ? previous : (tab == .whatsapp1 ? .whatsapp2 : .whatsapp1)
             scheduleWebHostRefresh()
         } else {
             selectedTab = tab
@@ -586,6 +644,30 @@ final class WorkspaceStore: ObservableObject {
             }
         }
 
+        for id in Array(syncQueue.pendingFolderDeletes) {
+            do {
+                try await firebaseSync.deleteNoteFolder(id)
+                syncQueue.pendingFolderDeletes.remove(id)
+                syncQueue.syncedFolderIDs.remove(id)
+            } catch {
+                hadFailure = true
+            }
+        }
+
+        for id in Array(syncQueue.pendingFolderUpserts) {
+            guard let folder = noteFolders.first(where: { $0.id == id }) else {
+                syncQueue.pendingFolderUpserts.remove(id)
+                continue
+            }
+            do {
+                try await firebaseSync.upsertNoteFolder(folder)
+                syncQueue.pendingFolderUpserts.remove(id)
+                syncQueue.syncedFolderIDs.insert(id)
+            } catch {
+                hadFailure = true
+            }
+        }
+
         for id in Array(syncQueue.pendingNoteDeletes) {
             do {
                 try await firebaseSync.deleteNote(id)
@@ -649,17 +731,17 @@ final class WorkspaceStore: ObservableObject {
             try await firebaseSync.ensureUserBootstrap(settings: settings)
             _ = await flushPendingMutations()
 
-            let (remoteSettings, remoteTasks, remoteNotes, remoteJobs) = try await firebaseSync.fetchAll()
+            let remote = try await firebaseSync.fetchAll()
             var changed = false
 
-            if !syncQueue.pendingSettingsUpsert, let remoteSettings, self.settings != remoteSettings {
+            if !syncQueue.pendingSettingsUpsert, let remoteSettings = remote.settings, self.settings != remoteSettings {
                 self.settings = remoteSettings
                 changed = true
             }
 
             let taskMerge = mergeItems(
                 local: self.tasks,
-                remote: remoteTasks,
+                remote: remote.tasks,
                 pendingUpserts: syncQueue.pendingTaskUpserts,
                 pendingDeletes: syncQueue.pendingTaskDeletes,
                 previouslySyncedIDs: syncQueue.syncedTaskIDs,
@@ -673,9 +755,25 @@ final class WorkspaceStore: ObservableObject {
                 changed = true
             }
 
+            let folderMerge = mergeItems(
+                local: self.noteFolders,
+                remote: remote.noteFolders,
+                pendingUpserts: syncQueue.pendingFolderUpserts,
+                pendingDeletes: syncQueue.pendingFolderDeletes,
+                previouslySyncedIDs: syncQueue.syncedFolderIDs,
+                idOf: \.id,
+                updatedAtOf: \.updatedAt
+            )
+            syncQueue.pendingFolderUpserts = folderMerge.pendingUpserts
+            syncQueue.syncedFolderIDs = folderMerge.syncedIDs
+            if folderMerge.items != self.noteFolders {
+                self.noteFolders = folderMerge.items
+                changed = true
+            }
+
             let noteMerge = mergeItems(
                 local: self.notes,
-                remote: remoteNotes,
+                remote: remote.notes,
                 pendingUpserts: syncQueue.pendingNoteUpserts,
                 pendingDeletes: syncQueue.pendingNoteDeletes,
                 previouslySyncedIDs: syncQueue.syncedNoteIDs,
@@ -691,7 +789,7 @@ final class WorkspaceStore: ObservableObject {
 
             let jobMerge = mergeItems(
                 local: self.maintenanceJobs,
-                remote: remoteJobs,
+                remote: remote.maintenanceJobs,
                 pendingUpserts: syncQueue.pendingMaintenanceUpserts,
                 pendingDeletes: syncQueue.pendingMaintenanceDeletes,
                 previouslySyncedIDs: syncQueue.syncedMaintenanceIDs,
@@ -890,15 +988,133 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    // MARK: - Note Folders
+
+    @discardableResult
+    func createNoteFolder(
+        name: String,
+        parentId: String = "",
+        color: NoteFolderColor = .blue,
+        icon: String = "folder"
+    ) -> NoteFolder? {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !trimmed.isEmpty else { return nil }
+        let now = Date()
+        let nextOrder = (noteFolders.map(\.sortOrder).max() ?? -1) + 1
+        let folder = NoteFolder(
+            id: "folder_\(UUID().uuidString)",
+            name: trimmed,
+            parentId: String(parentId.prefix(128)),
+            color: color,
+            icon: String(icon.prefix(40)),
+            sortOrder: nextOrder,
+            createdAt: now,
+            updatedAt: now
+        )
+        noteFolders.append(folder)
+        saveLocal()
+        syncQueue.pendingFolderDeletes.remove(folder.id)
+        syncQueue.pendingFolderUpserts.insert(folder.id)
+        saveSyncQueue()
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.upsertNoteFolder(folder)
+                    syncQueue.pendingFolderUpserts.remove(folder.id)
+                    syncQueue.syncedFolderIDs.insert(folder.id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue
+                }
+            }
+        }
+        return folder
+    }
+
+    func updateNoteFolder(_ updated: NoteFolder) {
+        guard let idx = noteFolders.firstIndex(where: { $0.id == updated.id }) else { return }
+        var copy = updated
+        let clean = String(copy.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        copy.name = clean.isEmpty ? "Carpeta" : clean
+        copy.updatedAt = Date()
+        noteFolders[idx] = copy
+        saveLocal()
+        syncQueue.pendingFolderDeletes.remove(copy.id)
+        syncQueue.pendingFolderUpserts.insert(copy.id)
+        saveSyncQueue()
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.upsertNoteFolder(copy)
+                    syncQueue.pendingFolderUpserts.remove(copy.id)
+                    syncQueue.syncedFolderIDs.insert(copy.id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue
+                }
+            }
+        }
+    }
+
+    func deleteNoteFolder(_ id: String) {
+        let childFolderIDs = noteFolders.filter { $0.parentId == id }.map(\.id)
+        for childId in childFolderIDs {
+            if let idx = noteFolders.firstIndex(where: { $0.id == childId }) {
+                noteFolders[idx].parentId = ""
+                noteFolders[idx].updatedAt = Date()
+                syncQueue.pendingFolderUpserts.insert(childId)
+            }
+        }
+        for i in notes.indices where notes[i].folderId == id {
+            notes[i].folderId = ""
+            notes[i].updatedAt = Date()
+            syncQueue.pendingNoteUpserts.insert(notes[i].id)
+        }
+        noteFolders.removeAll { $0.id == id }
+        saveLocal()
+        let wasQueuedOnlyLocally = syncQueue.pendingFolderUpserts.remove(id) != nil && !syncQueue.syncedFolderIDs.contains(id)
+        if !wasQueuedOnlyLocally {
+            syncQueue.pendingFolderDeletes.insert(id)
+        }
+        saveSyncQueue()
+        if firebaseSync.isSignedIn {
+            Task {
+                if !wasQueuedOnlyLocally {
+                    do {
+                        try await firebaseSync.deleteNoteFolder(id)
+                        syncQueue.pendingFolderDeletes.remove(id)
+                        syncQueue.syncedFolderIDs.remove(id)
+                        saveSyncQueue()
+                    } catch {
+                        // Kept in queue
+                    }
+                }
+                _ = await flushPendingMutations()
+            }
+        }
+    }
+
     // MARK: - Notes
 
-    func createNote(title: String = "Nueva nota", content: String = "") -> NoteItem {
+    func createNote(
+        title: String = "Nueva nota",
+        content: String = "",
+        folderId: String = "",
+        tags: [String] = []
+    ) -> NoteItem {
+        let now = Date()
         let note = NoteItem(
             id: "note_\(UUID().uuidString)",
             title: String(title.prefix(200)),
             content: String(content.prefix(50000)),
             isPinned: false,
-            updatedAt: Date()
+            folderId: String(folderId.prefix(128)),
+            tags: Array(tags.prefix(20)),
+            isTrashed: false,
+            trashedAt: "",
+            isLocked: false,
+            createdAt: now,
+            updatedAt: now
         )
         notes.insert(note, at: 0)
         saveLocal()
@@ -920,38 +1136,142 @@ final class WorkspaceStore: ObservableObject {
         return note
     }
 
-    func updateNote(_ updated: NoteItem) {
+    func updateNote(_ updated: NoteItem, immediateRemote: Bool = false) {
         guard let idx = notes.firstIndex(where: { $0.id == updated.id }) else { return }
         var copy = updated
         copy.title = String(copy.title.prefix(200))
         copy.content = String(copy.content.prefix(50000))
+        copy.folderId = String(copy.folderId.prefix(128))
+        copy.tags = Array(copy.tags.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }.filter { !$0.isEmpty }.prefix(20))
         copy.updatedAt = Date()
         notes[idx] = copy
-        saveLocal()
+        if immediateRemote {
+            saveLocal()
+        } else {
+            scheduleLocalSave()
+        }
         syncQueue.pendingNoteDeletes.remove(copy.id)
         syncQueue.pendingNoteUpserts.insert(copy.id)
         saveSyncQueue()
 
         if firebaseSync.isSignedIn {
-            noteDebounceTask?.cancel()
-            noteDebounceTask = Task {
-                try? await Task.sleep(nanoseconds: 550_000_000)
-                if !Task.isCancelled {
-                    do {
-                        try await firebaseSync.upsertNote(copy)
-                        syncQueue.pendingNoteUpserts.remove(copy.id)
-                        syncQueue.syncedNoteIDs.insert(copy.id)
-                        saveSyncQueue()
-                    } catch {
-                        // Kept in queue for automatic retry
-                    }
+            noteDebounceTasks[copy.id]?.cancel()
+            let noteId = copy.id
+            let delayNs: UInt64 = immediateRemote ? 0 : 550_000_000
+            noteDebounceTasks[noteId] = Task {
+                if delayNs > 0 {
+                    try? await Task.sleep(nanoseconds: delayNs)
+                }
+                guard !Task.isCancelled else { return }
+                guard let latest = self.notes.first(where: { $0.id == noteId }) else { return }
+                do {
+                    try await firebaseSync.upsertNote(latest)
+                    syncQueue.pendingNoteUpserts.remove(noteId)
+                    syncQueue.syncedNoteIDs.insert(noteId)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue for automatic retry
                 }
             }
         }
     }
 
+    func toggleNotePin(_ id: String) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.isPinned.toggle()
+        updateNote(note, immediateRemote: true)
+    }
+
+    func moveNote(_ id: String, toFolderId folderId: String) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.folderId = folderId
+        updateNote(note, immediateRemote: true)
+    }
+
+    func addTag(_ rawTag: String, toNoteId id: String) {
+        let clean = String(rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+            .lowercased()
+            .prefix(40))
+        guard !clean.isEmpty, var note = notes.first(where: { $0.id == id }) else { return }
+        if !note.tags.contains(where: { $0.lowercased() == clean }) {
+            note.tags.append(clean)
+            updateNote(note, immediateRemote: true)
+        }
+    }
+
+    func removeTag(_ tag: String, fromNoteId id: String) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.tags.removeAll { $0.lowercased() == tag.lowercased() }
+        updateNote(note, immediateRemote: true)
+    }
+
+    func moveNoteToTrash(_ id: String) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.isTrashed = true
+        note.isPinned = false
+        note.trashedAt = ISO8601DateFormatter().string(from: Date())
+        unlockedNoteIDs.remove(id)
+        updateNote(note, immediateRemote: true)
+    }
+
+    func restoreNoteFromTrash(_ id: String) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.isTrashed = false
+        note.trashedAt = ""
+        updateNote(note, immediateRemote: true)
+    }
+
+    func duplicateNote(_ id: String) -> NoteItem? {
+        guard let src = notes.first(where: { $0.id == id }) else { return nil }
+        let title = src.title.isEmpty ? "Copia de nota" : "\(src.title) (copia)"
+        return createNote(
+            title: title,
+            content: src.content,
+            folderId: src.folderId,
+            tags: src.tags
+        )
+    }
+
+    func toggleNoteLock(_ id: String) async -> Bool {
+        guard var note = notes.first(where: { $0.id == id }) else { return false }
+        if note.isLocked {
+            let ok = await NoteBiometricAuth.unlock(reason: "Desbloquear y quitar protección de \"\(note.title.isEmpty ? "nota" : note.title)\"")
+            guard ok else { return false }
+            note.isLocked = false
+            unlockedNoteIDs.remove(id)
+            updateNote(note, immediateRemote: true)
+            return true
+        } else {
+            note.isLocked = true
+            unlockedNoteIDs.insert(id)
+            updateNote(note, immediateRemote: true)
+            return true
+        }
+    }
+
+    func authenticateAndUnlockNote(_ id: String) async -> Bool {
+        guard let note = notes.first(where: { $0.id == id }) else { return false }
+        if !note.isLocked || unlockedNoteIDs.contains(id) {
+            return true
+        }
+        let ok = await NoteBiometricAuth.unlock(reason: "Desbloquear \"\(note.title.isEmpty ? "Nota protegida" : note.title)\"")
+        if ok {
+            unlockedNoteIDs.insert(id)
+        }
+        return ok
+    }
+
+    func lockNoteSession(_ id: String) {
+        unlockedNoteIDs.remove(id)
+    }
+
     func deleteNote(_ id: String) {
+        noteDebounceTasks[id]?.cancel()
+        noteDebounceTasks.removeValue(forKey: id)
+        unlockedNoteIDs.remove(id)
         notes.removeAll { $0.id == id }
+        NoteAttachmentManager.deleteAllAttachments(for: id)
         saveLocal()
         let wasQueuedOnlyLocally = syncQueue.pendingNoteUpserts.remove(id) != nil && !syncQueue.syncedNoteIDs.contains(id)
         if !wasQueuedOnlyLocally {
@@ -970,6 +1290,30 @@ final class WorkspaceStore: ObservableObject {
                 }
             }
         }
+    }
+
+    func emptyNotesTrash() {
+        let ids = trashedNotes.map(\.id)
+        for id in ids {
+            deleteNote(id)
+        }
+    }
+
+    func createTaskFromNote(title: String, details: String, priority: TaskPriority = .medium) {
+        addTask(title: title, details: details, priority: priority, dueDate: "")
+    }
+
+    func createMaintenanceFromNote(title: String, assetName: String, notes: String) {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        addMaintenanceJob(
+            title: title,
+            assetName: assetName,
+            type: .preventive,
+            assignee: "Sin asignar",
+            scheduledDate: df.string(from: Date()),
+            notes: notes
+        )
     }
 
     // MARK: - Maintenance
@@ -1079,10 +1423,21 @@ final class WorkspaceStore: ObservableObject {
 
     // MARK: - Local JSON Cache
 
+    private func scheduleLocalSave() {
+        localSaveDebounceTask?.cancel()
+        localSaveDebounceTask = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            self.saveLocal()
+        }
+    }
+
     private func saveLocal() {
+        localSaveDebounceTask?.cancel()
         let snapshot = WorkspaceSnapshot(
             settings: settings,
             tasks: tasks,
+            noteFolders: noteFolders,
             notes: notes,
             maintenanceJobs: maintenanceJobs
         )
@@ -1109,6 +1464,7 @@ final class WorkspaceStore: ObservableObject {
             let snapshot = try decoder.decode(WorkspaceSnapshot.self, from: data)
             self.settings = snapshot.settings
             self.tasks = snapshot.tasks
+            self.noteFolders = snapshot.noteFolders
             self.notes = snapshot.notes
             self.maintenanceJobs = snapshot.maintenanceJobs
         } catch {
@@ -1120,7 +1476,7 @@ final class WorkspaceStore: ObservableObject {
         self.tasks = [
             TaskItem(
                 id: "task_\(UUID().uuidString)",
-                title: "Revisar órdenes pendientes en Odoo",
+                title: "Revisar pendientes de la semana",
                 details: "Validar aprobaciones de la semana.",
                 priority: .high,
                 status: .inProgress,

@@ -26,7 +26,7 @@
     },
     "WorkspaceSettings": {
       "title": "WorkspaceSettings",
-      "description": "Synced configuration for Odoo, Microsoft Teams, and 3 WhatsApp labels.",
+      "description": "Synced configuration for 3 WhatsApp account labels.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -34,16 +34,6 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Owner Firebase UID."
-        },
-        "odooURL": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Configured Odoo URL."
-        },
-        "teamsURL": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Configured Microsoft Teams URL."
         },
         "whatsapp1Label": {
           "type": "string",
@@ -68,8 +58,6 @@
       },
       "required": [
         "ownerId",
-        "odooURL",
-        "teamsURL",
         "whatsapp1Label",
         "whatsapp2Label",
         "whatsapp3Label",
@@ -135,6 +123,66 @@
         "updatedAt"
       ]
     },
+    "NoteFolder": {
+      "title": "NoteFolder",
+      "description": "Custom folder (with optional parent subfolder) for organizing personal notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Folder display name."
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional parent folder ID or empty string for top-level."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["slate", "blue", "amber", "emerald", "purple", "rose"],
+          "description": "Accent color key."
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "SF Symbol / logical folder icon identifier."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Display order index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "parentId",
+        "color",
+        "icon",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "NoteItem": {
       "title": "NoteItem",
       "description": "Personal note synced across Mac and Web devices.",
@@ -154,11 +202,38 @@
         "content": {
           "type": "string",
           "maxLength": 50000,
-          "description": "Note body."
+          "description": "Note body in rich Markdown."
         },
         "isPinned": {
           "type": "boolean",
           "description": "Whether the note is pinned."
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional NoteFolder ID or empty string."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "Assigned note tags."
+        },
+        "isTrashed": {
+          "type": "boolean",
+          "description": "Soft-delete trash flag."
+        },
+        "trashedAt": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "ISO timestamp when moved to trash, or empty string."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "description": "Whether the note is protected behind Touch ID / lock screen."
         },
         "createdAt": {
           "type": "string",
@@ -171,7 +246,19 @@
           "description": "Last update timestamp."
         }
       },
-      "required": ["ownerId", "title", "content", "isPinned", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "title",
+        "content",
+        "isPinned",
+        "folderId",
+        "tags",
+        "isTrashed",
+        "trashedAt",
+        "isLocked",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "MaintenanceJob": {
       "title": "MaintenanceJob",
@@ -257,6 +344,10 @@
     "/users/{userId}/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/TaskItem" },
       "description": "User tasks collection."
+    },
+    "/users/{userId}/noteFolders/{folderId}": {
+      "schema": { "$ref": "#/entities/NoteFolder" },
+      "description": "User note folders collection."
     },
     "/users/{userId}/notes/{noteId}": {
       "schema": { "$ref": "#/entities/NoteItem" },

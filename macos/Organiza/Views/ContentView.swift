@@ -91,7 +91,7 @@ struct ContentView: View {
     @State private var showingSettingsSheet = false
     @State private var isFullScreen = false
 
-    private let webTabs: [SidebarTab] = [.odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
+    private let webTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     private var currentTab: SidebarTab {
         store.activeTab(for: role)
@@ -154,18 +154,10 @@ struct ContentView: View {
                                 title: store.label(for: tab),
                                 configuredURL: store.urlString(for: tab),
                                 sessionUUID: sessionId,
-                                isConfigurableURL: (tab == .odoo || tab == .teams),
+                                isConfigurableURL: false,
                                 isActive: currentTab == tab,
                                 refreshNonce: store.webHostRefreshNonce,
-                                onUpdateConfiguredURL: { newURL in
-                                    var updated = store.settings
-                                    if tab == .odoo {
-                                        updated.odooURL = newURL
-                                    } else if tab == .teams {
-                                        updated.teamsURL = newURL
-                                    }
-                                    store.updateSettings(updated)
-                                }
+                                onUpdateConfiguredURL: { _ in }
                             )
                             .opacity(currentTab == tab ? 1 : 0)
                             .allowsHitTesting(currentTab == tab)

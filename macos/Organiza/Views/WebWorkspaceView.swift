@@ -464,7 +464,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     private func parseUnreadFromTitle(_ title: String) {
         guard tab.supportsUnreadBadge, !isSuspended, hasStartedInitialLoad else { return }
-        // Matches leading "(3) WhatsApp" or "(12) Chat | Microsoft Teams"
+        // Matches leading "(3) WhatsApp"
         let pattern = #"^\((\d+)\)"#
         if let regex = try? NSRegularExpression(pattern: pattern),
            let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
@@ -899,24 +899,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             host.contains("whatsapp.com") ||
             host.contains("whatsapp.net") ||
             host.contains("fbcdn.net") ||
-            host.contains("login.microsoftonline.com") ||
-            host.contains("login.live.com") ||
-            host.contains("teams.microsoft.com") ||
-            host.contains("microsoft.com") ||
-            host.contains("sharepoint.com") ||
-            host.contains("svc.ms") ||
-            host.contains("1drv.ms") ||
-            host.contains("onedrive.live.com") ||
-            host.contains("officeapps.live.com") ||
-            host.contains("cdn.office.net") ||
-            host.contains("blob.core.windows.net") ||
             host.contains("accounts.google.com") ||
             host.contains("googleusercontent.com") ||
             host.contains("appleid.apple.com") ||
             host.contains("idmsa.apple.com") ||
             host.contains("s3.amazonaws.com") ||
-            host.contains("youtube.com") ||
-            host.contains("odoo")
+            host.contains("youtube.com")
     }
 
     func webView(

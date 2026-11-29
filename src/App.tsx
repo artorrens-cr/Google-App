@@ -8,7 +8,6 @@ import {
   Copy,
   ExternalLink,
   LogOut,
-  Pin,
   Plus,
   Search,
   Trash2,
@@ -20,14 +19,13 @@ import {
   DualMonitorAppIcon,
   MaintenanceAppIcon,
   NotesAppIcon,
-  OdooLogoIcon,
   SettingsAppIcon,
   TasksAppIcon,
-  TeamsLogoIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
+import {NotesWorkspace} from './components/NotesWorkspace';
 import {YouTubeMusicMiniPlayer} from './components/YouTubeMusicMiniPlayer';
 import {
   auth,
@@ -35,9 +33,11 @@ import {
 } from './firebase';
 import {
   createMaintenanceRemote,
+  createNoteFolderRemote,
   createNoteRemote,
   createTaskRemote,
   deleteMaintenanceRemote,
+  deleteNoteFolderRemote,
   deleteNoteRemote,
   deleteTaskRemote,
   ensureUserBootstrap,
@@ -45,6 +45,7 @@ import {
   saveSettingsRemote,
   subscribeWorkspace,
   updateMaintenanceStatusRemote,
+  updateNoteFolderRemote,
   updateNoteRemote,
   updateTaskStatusRemote,
 } from './firestoreSync';
@@ -53,6 +54,8 @@ import {
   MaintenanceJob,
   MaintenanceStatus,
   MaintenanceType,
+  NoteFolder,
+  NoteFolderColor,
   NoteItem,
   TabId,
   TaskItem,
@@ -72,9 +75,7 @@ const MAINTENANCE_STATUSES: MaintenanceStatus[] = [
   'Pospuesto',
 ];
 
-const SESSION_UUIDS: Record<'odoo' | 'teams' | 'whatsapp1' | 'whatsapp2' | 'whatsapp3', string> = {
-  odoo: 'A0000001-0000-0000-0000-000000000001',
-  teams: 'A0000001-0000-0000-0000-000000000002',
+const SESSION_UUIDS: Record<'whatsapp1' | 'whatsapp2' | 'whatsapp3', string> = {
   whatsapp1: 'A0000001-0000-0000-0000-000000000003',
   whatsapp2: 'A0000001-0000-0000-0000-000000000004',
   whatsapp3: 'A0000001-0000-0000-0000-000000000005',
@@ -106,13 +107,12 @@ export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
   const [activeTab, setActiveTab] = useState<TabId>('tasks');
   const [dualMonitorMode, setDualMonitorMode] = useState(false);
-  const [secondaryTab, setSecondaryTab] = useState<TabId>('teams');
+  const [secondaryTab, setSecondaryTab] = useState<TabId>('whatsapp1');
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [codemagicOpen, setCodemagicOpen] = useState(false);
 
-  // Unread badges for Teams & 3 WhatsApp accounts
+  // Unread badges for 3 WhatsApp accounts
   const [unreadCounts, setUnreadCounts] = useState<Partial<Record<TabId, number>>>({
-    teams: 2,
     whatsapp1: 3,
     whatsapp2: 1,
     whatsapp3: 0,
@@ -140,7 +140,6 @@ export default function App() {
   const [newTaskDueDate, setNewTaskDueDate] = useState('2026-11-30');
 
   // Notes UI state
-  const [noteSearch, setNoteSearch] = useState('');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const noteSaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -189,6 +188,9 @@ export default function App() {
         onTasks: (tasks) => {
           setWorkspace((prev) => ({...prev, tasks}));
         },
+        onNoteFolders: (noteFolders) => {
+          setWorkspace((prev) => ({...prev, noteFolders}));
+        },
         onNotes: (notes) => {
           setWorkspace((prev) => ({...prev, notes}));
         },
@@ -223,10 +225,12 @@ export default function App() {
   }, [isMacAuthMode, authReady, user]);
 
   const sortedNotes = useMemo(() => {
-    return [...workspace.notes].sort((a, b) => {
-      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-      return b.updatedAt.localeCompare(a.updatedAt);
-    });
+    return [...workspace.notes]
+      .filter((n) => !n.isTrashed)
+      .sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
   }, [workspace.notes]);
 
   const sortedMaintenance = useMemo(() => {
@@ -236,10 +240,12 @@ export default function App() {
   }, [workspace.maintenanceJobs]);
 
   useEffect(() => {
-    if (!selectedNoteId || !sortedNotes.some((n) => n.id === selectedNoteId)) {
+    if (selectedNoteId && !workspace.notes.some((n) => n.id === selectedNoteId)) {
       setSelectedNoteId(sortedNotes[0]?.id ?? null);
+    } else if (!selectedNoteId && sortedNotes.length > 0 && activeTab !== 'notes') {
+      setSelectedNoteId(sortedNotes[0].id);
     }
-  }, [sortedNotes, selectedNoteId]);
+  }, [workspace.notes, sortedNotes, selectedNoteId, activeTab]);
 
   const filteredTasks = useMemo(() => {
     return workspace.tasks.filter((t) => {
@@ -251,18 +257,9 @@ export default function App() {
     });
   }, [workspace.tasks, taskFilter, taskSearch]);
 
-  const filteredNotes = useMemo(() => {
-    const q = noteSearch.trim().toLowerCase();
-    return sortedNotes.filter(
-      (n) => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q),
-    );
-  }, [sortedNotes, noteSearch]);
-
   const filteredMaintenance = useMemo(() => {
     return sortedMaintenance.filter((m) => maintFilter === 'Todos' || m.status === maintFilter);
   }, [sortedMaintenance, maintFilter]);
-
-  const selectedNote = sortedNotes.find((n) => n.id === selectedNoteId) ?? null;
 
   // Auth Actions
   const handleSignIn = async () => {
@@ -388,31 +385,127 @@ export default function App() {
     }
   };
 
-  const handleCreateNote = async () => {
-    const id = generateFirestoreId('note');
+  const handleCreateNoteFolder = async (input: {
+    name: string;
+    parentId: string;
+    color: NoteFolderColor;
+  }): Promise<NoteFolder | null> => {
+    const cleanName = input.name.trim().slice(0, LIMITS.FOLDER_NAME_MAX);
+    if (!cleanName) return null;
+    const id = generateFirestoreId('folder');
+    const now = new Date().toISOString();
+    const nextOrder =
+      workspace.noteFolders.reduce((max, f) => Math.max(max, f.sortOrder), -1) + 1;
+    const folder: NoteFolder = {
+      id,
+      name: cleanName,
+      parentId: input.parentId,
+      color: input.color,
+      icon: 'folder',
+      sortOrder: nextOrder,
+      createdAt: now,
+      updatedAt: now,
+    };
     if (user) {
-      await createNoteRemote(user.uid, id, {
-        title: 'Nueva nota',
-        content: '',
-        isPinned: false,
+      await createNoteFolderRemote(user.uid, id, {
+        name: cleanName,
+        parentId: input.parentId,
+        color: input.color,
+        icon: 'folder',
+        sortOrder: nextOrder,
       });
-      setSelectedNoteId(id);
-      setActiveTab('notes');
     } else {
-      const note: NoteItem = {
-        id,
-        title: 'Nueva nota',
-        content: '',
-        isPinned: false,
-        updatedAt: new Date().toISOString(),
-      };
-      setWorkspace((prev) => ({...prev, notes: [note, ...prev.notes]}));
-      setSelectedNoteId(note.id);
-      setActiveTab('notes');
+      setWorkspace((prev) => ({...prev, noteFolders: [...prev.noteFolders, folder]}));
+    }
+    return folder;
+  };
+
+  const handleUpdateNoteFolder = async (
+    id: string,
+    patch: Partial<Pick<NoteFolder, 'name' | 'color'>>,
+  ) => {
+    if (user) {
+      await updateNoteFolderRemote(user.uid, id, patch);
+    } else {
+      setWorkspace((prev) => ({
+        ...prev,
+        noteFolders: prev.noteFolders.map((f) =>
+          f.id === id ? {...f, ...patch, updatedAt: new Date().toISOString()} : f,
+        ),
+      }));
     }
   };
 
-  const handleUpdateNote = (id: string, patch: Partial<NoteItem>) => {
+  const handleDeleteNoteFolder = async (id: string) => {
+    if (user) {
+      const impactedNotes = workspace.notes.filter((n) => n.folderId === id);
+      const childFolders = workspace.noteFolders.filter((f) => f.parentId === id);
+      await Promise.all([
+        ...impactedNotes.map((n) => updateNoteRemote(user.uid, n.id, {folderId: ''})),
+        ...childFolders.map((c) => updateNoteFolderRemote(user.uid, c.id, {parentId: ''})),
+      ]);
+      await deleteNoteFolderRemote(user.uid, id);
+    } else {
+      setWorkspace((prev) => ({
+        ...prev,
+        noteFolders: prev.noteFolders
+          .filter((f) => f.id !== id)
+          .map((f) => (f.parentId === id ? {...f, parentId: ''} : f)),
+        notes: prev.notes.map((n) => (n.folderId === id ? {...n, folderId: ''} : n)),
+      }));
+    }
+  };
+
+  const handleCreateNote = async (input?: {
+    title?: string;
+    content?: string;
+    folderId?: string;
+    tags?: string[];
+  }): Promise<NoteItem | null> => {
+    const id = generateFirestoreId('note');
+    const now = new Date().toISOString();
+    const note: NoteItem = {
+      id,
+      title: (input?.title ?? 'Nueva nota').slice(0, LIMITS.TITLE_MAX),
+      content: (input?.content ?? '').slice(0, LIMITS.CONTENT_MAX),
+      isPinned: false,
+      folderId: (input?.folderId ?? '').slice(0, LIMITS.ID_MAX),
+      tags: (input?.tags ?? []).slice(0, LIMITS.TAGS_MAX_COUNT),
+      isTrashed: false,
+      trashedAt: '',
+      isLocked: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (user) {
+      await createNoteRemote(user.uid, id, {
+        title: note.title,
+        content: note.content,
+        isPinned: false,
+        folderId: note.folderId,
+        tags: note.tags,
+        isTrashed: false,
+        trashedAt: '',
+        isLocked: false,
+      });
+    } else {
+      setWorkspace((prev) => ({...prev, notes: [note, ...prev.notes]}));
+    }
+    setSelectedNoteId(note.id);
+    setActiveTab('notes');
+    return note;
+  };
+
+  const handleUpdateNote = (
+    id: string,
+    patch: Partial<
+      Pick<
+        NoteItem,
+        'title' | 'content' | 'isPinned' | 'folderId' | 'tags' | 'isTrashed' | 'trashedAt' | 'isLocked'
+      >
+    >,
+    immediate = false,
+  ) => {
     const clampedPatch: Partial<NoteItem> = {...patch};
     if (clampedPatch.title !== undefined) {
       clampedPatch.title = clampedPatch.title.slice(0, LIMITS.TITLE_MAX);
@@ -432,7 +525,7 @@ export default function App() {
       if (noteSaveTimersRef.current[id]) {
         clearTimeout(noteSaveTimersRef.current[id]);
       }
-      if (clampedPatch.isPinned !== undefined && Object.keys(clampedPatch).length === 1) {
+      if (immediate) {
         void updateNoteRemote(user.uid, id, clampedPatch);
       } else {
         noteSaveTimersRef.current[id] = setTimeout(() => {
@@ -451,6 +544,60 @@ export default function App() {
         ...prev,
         notes: prev.notes.filter((n) => n.id !== id),
       }));
+    }
+  };
+
+  const handleCreateTaskFromNote = async (title: string, details: string) => {
+    const cleanTitle = title.trim().slice(0, LIMITS.TITLE_MAX);
+    if (!cleanTitle) return;
+    const id = generateFirestoreId('task');
+    if (user) {
+      await createTaskRemote(user.uid, id, {
+        title: cleanTitle,
+        details,
+        priority: 'Media',
+        dueDate: '',
+      });
+    } else {
+      const item: TaskItem = {
+        id,
+        title: cleanTitle,
+        details: details.trim().slice(0, LIMITS.DETAILS_MAX),
+        priority: 'Media',
+        status: 'Pendiente',
+        dueDate: '',
+        createdAt: new Date().toISOString(),
+      };
+      setWorkspace((prev) => ({...prev, tasks: [item, ...prev.tasks]}));
+    }
+  };
+
+  const handleCreateMaintFromNote = async (title: string, assetName: string, notes: string) => {
+    const cleanTitle = title.trim().slice(0, LIMITS.TITLE_MAX);
+    if (!cleanTitle) return;
+    const id = generateFirestoreId('job');
+    const today = new Date().toISOString().slice(0, 10);
+    if (user) {
+      await createMaintenanceRemote(user.uid, id, {
+        title: cleanTitle,
+        assetName: assetName || 'General',
+        type: 'Preventivo',
+        assignee: 'Sin asignar',
+        scheduledDate: today,
+        notes,
+      });
+    } else {
+      const job: MaintenanceJob = {
+        id,
+        title: cleanTitle,
+        assetName: (assetName || 'General').slice(0, LIMITS.ASSET_MAX),
+        type: 'Preventivo',
+        status: 'Programado',
+        assignee: 'Sin asignar',
+        scheduledDate: today,
+        notes: notes.slice(0, LIMITS.DETAILS_MAX),
+      };
+      setWorkspace((prev) => ({...prev, maintenanceJobs: [...prev.maintenanceJobs, job]}));
     }
   };
 
@@ -519,8 +666,6 @@ export default function App() {
 
   const persistSettings = async (next: WorkspaceSettings) => {
     const clean: WorkspaceSettings = {
-      odooURL: (next.odooURL.trim() || 'https://www.odoo.com').slice(0, LIMITS.URL_MAX),
-      teamsURL: (next.teamsURL.trim() || 'https://teams.microsoft.com').slice(0, LIMITS.URL_MAX),
       whatsapp1Label: (next.whatsapp1Label.trim() || 'WhatsApp 1').slice(0, LIMITS.LABEL_MAX),
       whatsapp2Label: (next.whatsapp2Label.trim() || 'WhatsApp 2').slice(0, LIMITS.LABEL_MAX),
       whatsapp3Label: (next.whatsapp3Label.trim() || 'WhatsApp 3').slice(0, LIMITS.LABEL_MAX),
@@ -749,126 +894,20 @@ export default function App() {
 
     if (tabToRender === 'notes') {
       return (
-        <div className="flex h-full min-h-[500px]">
-          <div className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
-              <h1 className="text-sm font-semibold text-slate-100">Notas</h1>
-              <button
-                type="button"
-                onClick={handleCreateNote}
-                className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Nueva
-              </button>
-            </div>
-            <div className="border-b border-slate-800 p-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={noteSearch}
-                  onChange={(e) => setNoteSearch(e.target.value)}
-                  placeholder="Buscar notas..."
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 py-1.5 pr-2.5 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex-1 divide-y divide-slate-800/80 overflow-y-auto">
-              {filteredNotes.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">Sin notas.</div>
-              ) : (
-                filteredNotes.map((note) => (
-                  <button
-                    key={note.id}
-                    type="button"
-                    onClick={() => setSelectedNoteId(note.id)}
-                    className={`w-full px-4 py-3 text-left transition-colors ${
-                      selectedNoteId === note.id
-                        ? 'bg-slate-800 text-slate-100'
-                        : 'hover:bg-slate-800/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      {note.isPinned && <Pin className="h-3 w-3 shrink-0 text-amber-400" />}
-                      <span className="truncate text-sm font-medium text-slate-100">
-                        {note.title || 'Sin título'}
-                      </span>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-400">
-                      {note.content || 'Nota vacía'}
-                    </p>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-1 flex-col bg-slate-950">
-            {selectedNote ? (
-              <>
-                <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-6 py-4">
-                  <input
-                    type="text"
-                    maxLength={LIMITS.TITLE_MAX}
-                    value={selectedNote.title}
-                    onChange={(e) =>
-                      handleUpdateNote(selectedNote.id, {title: e.target.value})
-                    }
-                    placeholder="Título de la nota"
-                    className="w-full bg-transparent text-lg font-semibold text-slate-100 focus:outline-none"
-                  />
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateNote(selectedNote.id, {isPinned: !selectedNote.isPinned})
-                      }
-                      className={`rounded-md p-2 text-xs transition-colors ${
-                        selectedNote.isPinned
-                          ? 'bg-amber-500/15 text-amber-400'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-                      }`}
-                      title={selectedNote.isPinned ? 'Desfijar nota' : 'Fijar nota'}
-                    >
-                      <Pin className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteNote(selectedNote.id)}
-                      className="rounded-md p-2 text-slate-400 hover:bg-red-950/60 hover:text-red-400"
-                      title="Eliminar nota"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                <textarea
-                  maxLength={LIMITS.CONTENT_MAX}
-                  value={selectedNote.content}
-                  onChange={(e) =>
-                    handleUpdateNote(selectedNote.id, {content: e.target.value})
-                  }
-                  placeholder="Escribe aquí tus notas..."
-                  className="flex-1 resize-none bg-transparent p-6 text-sm leading-relaxed text-slate-200 placeholder:text-slate-600 focus:outline-none"
-                />
-              </>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                <p className="text-sm font-medium text-slate-100">Selecciona o crea una nota</p>
-                <button
-                  type="button"
-                  onClick={handleCreateNote}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Nueva nota
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <NotesWorkspace
+          notes={workspace.notes}
+          folders={workspace.noteFolders}
+          selectedNoteId={selectedNoteId}
+          onSelectNote={setSelectedNoteId}
+          onCreateNote={handleCreateNote}
+          onUpdateNote={handleUpdateNote}
+          onDeleteNotePermanently={handleDeleteNote}
+          onCreateFolder={handleCreateNoteFolder}
+          onUpdateFolder={handleUpdateNoteFolder}
+          onDeleteFolder={handleDeleteNoteFolder}
+          onCreateTaskFromNote={handleCreateTaskFromNote}
+          onCreateMaintFromNote={handleCreateMaintFromNote}
+        />
       );
     }
 
@@ -1062,22 +1101,6 @@ export default function App() {
             <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
             <TopIconButton
-              active={activeTab === 'odoo'}
-              onClick={() => setActiveTab('odoo')}
-              icon={<OdooLogoIcon className="h-[22px] w-[22px]" />}
-              label="Odoo"
-            />
-            <TopIconButton
-              active={activeTab === 'teams'}
-              onClick={() => setActiveTab('teams')}
-              icon={<TeamsLogoIcon className="h-[22px] w-[22px]" />}
-              label="Teams"
-              unreadCount={unreadCounts.teams ?? 0}
-            />
-
-            <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
-
-            <TopIconButton
               active={activeTab === 'whatsapp1'}
               onClick={() => setActiveTab('whatsapp1')}
               icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
@@ -1211,19 +1234,6 @@ export default function App() {
                     label="Mantenimiento"
                   />
                   <TopIconButton
-                    active={secondaryTab === 'odoo'}
-                    onClick={() => setSecondaryTab('odoo')}
-                    icon={<OdooLogoIcon className="h-[19px] w-[19px]" />}
-                    label="Odoo"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'teams'}
-                    onClick={() => setSecondaryTab('teams')}
-                    icon={<TeamsLogoIcon className="h-[19px] w-[19px]" />}
-                    label="Teams"
-                    unreadCount={unreadCounts.teams ?? 0}
-                  />
-                  <TopIconButton
                     active={secondaryTab === 'whatsapp1'}
                     onClick={() => setSecondaryTab('whatsapp1')}
                     icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
@@ -1282,7 +1292,7 @@ export default function App() {
                   maxLength={LIMITS.TITLE_MAX}
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Ej. Aprobar factura en Odoo"
+                  placeholder="Ej. Revisar presupuesto mensual"
                   className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
                 />
               </div>
@@ -1539,32 +1549,6 @@ export default function App() {
                 )}
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">URL de Odoo</label>
-                <input
-                  type="text"
-                  maxLength={LIMITS.URL_MAX}
-                  value={draftSettings.odooURL}
-                  onChange={(e) =>
-                    setDraftSettings((s) => ({...s, odooURL: e.target.value}))
-                  }
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  URL de Microsoft Teams
-                </label>
-                <input
-                  type="text"
-                  maxLength={LIMITS.URL_MAX}
-                  value={draftSettings.teamsURL}
-                  onChange={(e) =>
-                    setDraftSettings((s) => ({...s, teamsURL: e.target.value}))
-                  }
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">WhatsApp 1</label>
@@ -1777,7 +1761,7 @@ function TopUtilityButton({
 }
 
 interface WebIntegrationPanelProps {
-  tab: 'odoo' | 'teams' | 'whatsapp1' | 'whatsapp2' | 'whatsapp3';
+  tab: 'whatsapp1' | 'whatsapp2' | 'whatsapp3';
   settings: WorkspaceSettings;
   sessionUUID: string;
   unreadCount: number;
@@ -1795,32 +1779,14 @@ function WebIntegrationPanel({
   onSimulateNotification,
   onClearUnread,
 }: WebIntegrationPanelProps) {
-  const isWhatsApp = tab === 'whatsapp1' || tab === 'whatsapp2' || tab === 'whatsapp3';
-  const supportsNotifications = isWhatsApp || tab === 'teams';
-
-  const currentURL =
-    tab === 'odoo'
-      ? settings.odooURL
-      : tab === 'teams'
-        ? settings.teamsURL
-        : 'https://web.whatsapp.com';
-
-  const [urlInput, setUrlInput] = useState(currentURL);
-
-  useEffect(() => {
-    setUrlInput(currentURL);
-  }, [currentURL, tab]);
+  const currentURL = 'https://web.whatsapp.com';
 
   const title =
-    tab === 'odoo'
-      ? 'Odoo'
-      : tab === 'teams'
-        ? 'Microsoft Teams'
-        : tab === 'whatsapp1'
-          ? settings.whatsapp1Label
-          : tab === 'whatsapp2'
-            ? settings.whatsapp2Label
-            : settings.whatsapp3Label;
+    tab === 'whatsapp1'
+      ? settings.whatsapp1Label
+      : tab === 'whatsapp2'
+        ? settings.whatsapp2Label
+        : settings.whatsapp3Label;
 
   return (
     <div className="mx-auto max-w-3xl p-8">
@@ -1845,89 +1811,59 @@ function WebIntegrationPanel({
 
         <div className="mt-5 space-y-4 text-sm text-slate-300">
           <p>
-            {isWhatsApp
-              ? 'En la aplicación nativa de macOS (/macos), WhatsApp Web carga directamente dentro de su WKWebView aislado, detecta automáticamente los mensajes no leídos para el globo rojo y envía notificaciones nativas de macOS.'
-              : 'En la aplicación nativa de macOS (/macos), Odoo y Microsoft Teams cargan directamente dentro de WKWebView con cookies persistentes, permisos de cámara/micrófono y notificaciones nativas de macOS.'}
+            En la aplicación nativa de macOS (/macos), WhatsApp Web carga directamente dentro de su
+            WKWebView aislado, detecta automáticamente los mensajes no leídos para el globo rojo y
+            envía notificaciones nativas de macOS.
           </p>
 
-          {supportsNotifications && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950 p-3.5">
-              <span className="text-xs text-slate-300 tabular-nums">
-                Globos sin leer en esta pestaña: <strong>{unreadCount}</strong>
-              </span>
-              <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950 p-3.5">
+            <span className="text-xs text-slate-300 tabular-nums">
+              Globos sin leer en esta pestaña: <strong>{unreadCount}</strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSimulateNotification(title)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              >
+                <Bell className="h-3.5 w-3.5 text-amber-400" />
+                Probar notificación
+              </button>
+              {unreadCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => onSimulateNotification(title)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  onClick={onClearUnread}
+                  className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
                 >
-                  <Bell className="h-3.5 w-3.5 text-amber-400" />
-                  Probar notificación
+                  Marcar leído
                 </button>
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={onClearUnread}
-                    className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-                  >
-                    Marcar leído
-                  </button>
-                )}
-              </div>
+              )}
             </div>
-          )}
+          </div>
 
-          {(tab === 'odoo' || tab === 'teams') && (
-            <div className="pt-2">
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                URL configurada
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  maxLength={LIMITS.URL_MAX}
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  className="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings(tab === 'odoo' ? {odooURL: urlInput} : {teamsURL: urlInput})
-                  }
-                  className="whitespace-nowrap shrink-0 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-                >
-                  Guardar URL
-                </button>
-              </div>
-            </div>
-          )}
-
-          {isWhatsApp && (
-            <div className="pt-2">
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                Nombre o etiqueta (tooltip)
-              </label>
-              <input
-                type="text"
-                maxLength={LIMITS.LABEL_MAX}
-                value={
-                  tab === 'whatsapp1'
-                    ? settings.whatsapp1Label
-                    : tab === 'whatsapp2'
-                      ? settings.whatsapp2Label
-                      : settings.whatsapp3Label
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (tab === 'whatsapp1') onUpdateSettings({whatsapp1Label: val});
-                  if (tab === 'whatsapp2') onUpdateSettings({whatsapp2Label: val});
-                  if (tab === 'whatsapp3') onUpdateSettings({whatsapp3Label: val});
-                }}
-                className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-              />
-            </div>
-          )}
+          <div className="pt-2">
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              Nombre o etiqueta (tooltip)
+            </label>
+            <input
+              type="text"
+              maxLength={LIMITS.LABEL_MAX}
+              value={
+                tab === 'whatsapp1'
+                  ? settings.whatsapp1Label
+                  : tab === 'whatsapp2'
+                    ? settings.whatsapp2Label
+                    : settings.whatsapp3Label
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                if (tab === 'whatsapp1') onUpdateSettings({whatsapp1Label: val});
+                if (tab === 'whatsapp2') onUpdateSettings({whatsapp2Label: val});
+                if (tab === 'whatsapp3') onUpdateSettings({whatsapp3Label: val});
+              }}
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -20,10 +20,6 @@ struct BrandTabIcon: View {
                 symbolName: "wrench.and.screwdriver.fill",
                 symbolScale: 0.50
             )
-        case .odoo:
-            OdooTileIcon(size: size)
-        case .teams:
-            TeamsTileIcon(size: size)
         case .whatsapp1, .whatsapp2, .whatsapp3:
             WhatsAppTileIcon(size: size)
         case .youtubeMusic:
@@ -153,59 +149,6 @@ private struct AppleNotesTileIcon: View {
         }
         .frame(width: size, height: size)
         .shadow(color: Color.black.opacity(0.30), radius: 1.8, x: 0, y: 1)
-    }
-}
-
-private struct OdooTileIcon: View {
-    let size: CGFloat
-
-    var body: some View {
-        MacTileSurface(
-            size: size,
-            topColor: Color(red: 0.690, green: 0.388, blue: 0.635),
-            bottomColor: Color(red: 0.443, green: 0.255, blue: 0.412)
-        ) {
-            Circle()
-                .stroke(.white, lineWidth: size * 0.14)
-                .frame(width: size * 0.46, height: size * 0.46)
-                .shadow(color: Color.black.opacity(0.18), radius: 0.8, y: 0.5)
-        }
-    }
-}
-
-private struct TeamsTileIcon: View {
-    let size: CGFloat
-
-    var body: some View {
-        MacTileSurface(
-            size: size,
-            topColor: Color(red: 0.451, green: 0.478, blue: 0.945),
-            bottomColor: Color(red: 0.278, green: 0.255, blue: 0.765)
-        ) {
-            ZStack {
-                // Subtle back person silhouette
-                VStack(spacing: size * 0.02) {
-                    Circle()
-                        .fill(Color.white.opacity(0.60))
-                        .frame(width: size * 0.17, height: size * 0.17)
-                    RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
-                        .fill(Color.white.opacity(0.55))
-                        .frame(width: size * 0.24, height: size * 0.24)
-                }
-                .offset(x: size * 0.16, y: size * 0.02)
-
-                // Front rounded T badge
-                RoundedRectangle(cornerRadius: size * 0.09, style: .continuous)
-                    .fill(.white)
-                    .frame(width: size * 0.42, height: size * 0.42)
-                    .overlay(
-                        Text("T")
-                            .font(.system(size: size * 0.28, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color(red: 0.314, green: 0.310, blue: 0.788))
-                    )
-                    .offset(x: -size * 0.10, y: size * 0.02)
-            }
-        }
     }
 }
 

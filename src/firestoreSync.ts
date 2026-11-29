@@ -18,6 +18,8 @@ import {
   MaintenanceJob,
   MaintenanceStatus,
   MaintenanceType,
+  NoteFolder,
+  NoteFolderColor,
   NoteItem,
   TaskItem,
   TaskPriority,
@@ -28,7 +30,6 @@ import {
 // Blueprint-synchronized bounds (firebase-blueprint.json)
 export const LIMITS = {
   DISPLAY_NAME_MAX: 120,
-  URL_MAX: 500,
   LABEL_MAX: 60,
   TITLE_MAX: 200,
   DETAILS_MAX: 2000,
@@ -36,6 +37,11 @@ export const LIMITS = {
   ASSET_MAX: 160,
   ASSIGNEE_MAX: 120,
   DATE_MAX: 32,
+  FOLDER_NAME_MAX: 80,
+  FOLDER_ICON_MAX: 40,
+  ID_MAX: 128,
+  TAG_MAX: 40,
+  TAGS_MAX_COUNT: 20,
 } as const;
 
 function clamp(value: string, max: number): string {
@@ -77,8 +83,6 @@ export async function ensureUserBootstrap(
     if (!settingsSnap.exists()) {
       await setDoc(settingsRef, {
         ownerId: user.uid,
-        odooURL: clamp(fallbackSettings.odooURL || 'https://www.odoo.com', LIMITS.URL_MAX),
-        teamsURL: clamp(fallbackSettings.teamsURL || 'https://teams.microsoft.com', LIMITS.URL_MAX),
         whatsapp1Label: clamp(fallbackSettings.whatsapp1Label || 'WhatsApp 1', LIMITS.LABEL_MAX),
         whatsapp2Label: clamp(fallbackSettings.whatsapp2Label || 'WhatsApp 2', LIMITS.LABEL_MAX),
         whatsapp3Label: clamp(fallbackSettings.whatsapp3Label || 'WhatsApp 3', LIMITS.LABEL_MAX),
@@ -95,6 +99,7 @@ export function subscribeWorkspace(
   callbacks: {
     onSettings: (settings: WorkspaceSettings) => void;
     onTasks: (tasks: TaskItem[]) => void;
+    onNoteFolders: (folders: NoteFolder[]) => void;
     onNotes: (notes: NoteItem[]) => void;
     onMaintenance: (jobs: MaintenanceJob[]) => void;
   },
@@ -109,8 +114,6 @@ export function subscribeWorkspace(
         if (!snap.exists()) return;
         const d = snap.data();
         callbacks.onSettings({
-          odooURL: typeof d.odooURL === 'string' ? d.odooURL : 'https://www.odoo.com',
-          teamsURL: typeof d.teamsURL === 'string' ? d.teamsURL : 'https://teams.microsoft.com',
           whatsapp1Label: typeof d.whatsapp1Label === 'string' ? d.whatsapp1Label : 'WhatsApp 1',
           whatsapp2Label: typeof d.whatsapp2Label === 'string' ? d.whatsapp2Label : 'WhatsApp 2',
           whatsapp3Label: typeof d.whatsapp3Label === 'string' ? d.whatsapp3Label : 'WhatsApp 3',
@@ -144,6 +147,31 @@ export function subscribeWorkspace(
     ),
   );
 
+  const foldersPath = `users/${uid}/noteFolders`;
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'users', uid, 'noteFolders'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: NoteFolder[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            name: String(d.name ?? 'Carpeta'),
+            parentId: String(d.parentId ?? ''),
+            color: (d.color as NoteFolderColor) ?? 'blue',
+            icon: String(d.icon ?? 'folder'),
+            sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : 0,
+            createdAt: toIsoString(d.createdAt),
+            updatedAt: toIsoString(d.updatedAt ?? d.createdAt),
+          };
+        });
+        list.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+        callbacks.onNoteFolders(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, foldersPath),
+    ),
+  );
+
   const notesPath = `users/${uid}/notes`;
   unsubs.push(
     onSnapshot(
@@ -151,12 +179,20 @@ export function subscribeWorkspace(
       (snap) => {
         const list: NoteItem[] = snap.docs.map((docSnap) => {
           const d = docSnap.data();
+          const updatedAt = toIsoString(d.updatedAt);
+          const createdAt = d.createdAt ? toIsoString(d.createdAt) : updatedAt;
           return {
             id: docSnap.id,
             title: String(d.title ?? ''),
             content: String(d.content ?? ''),
             isPinned: Boolean(d.isPinned),
-            updatedAt: toIsoString(d.updatedAt),
+            folderId: String(d.folderId ?? ''),
+            tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
+            isTrashed: Boolean(d.isTrashed),
+            trashedAt: String(d.trashedAt ?? ''),
+            isLocked: Boolean(d.isLocked),
+            createdAt,
+            updatedAt,
           };
         });
         callbacks.onNotes(list);
@@ -198,8 +234,6 @@ export async function saveSettingsRemote(uid: string, settings: WorkspaceSetting
   const path = `users/${uid}/settings/workspace`;
   try {
     await updateDoc(doc(db, 'users', uid, 'settings', 'workspace'), {
-      odooURL: clamp(settings.odooURL.trim() || 'https://www.odoo.com', LIMITS.URL_MAX),
-      teamsURL: clamp(settings.teamsURL.trim() || 'https://teams.microsoft.com', LIMITS.URL_MAX),
       whatsapp1Label: clamp(settings.whatsapp1Label.trim() || 'WhatsApp 1', LIMITS.LABEL_MAX),
       whatsapp2Label: clamp(settings.whatsapp2Label.trim() || 'WhatsApp 2', LIMITS.LABEL_MAX),
       whatsapp3Label: clamp(settings.whatsapp3Label.trim() || 'WhatsApp 3', LIMITS.LABEL_MAX),
@@ -259,10 +293,91 @@ export async function deleteTaskRemote(uid: string, taskId: string): Promise<voi
   }
 }
 
+function sanitizeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const clean = clamp(raw.trim().replace(/^#+/, '').toLowerCase(), LIMITS.TAG_MAX);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= LIMITS.TAGS_MAX_COUNT) break;
+    }
+  }
+  return out;
+}
+
+export async function createNoteFolderRemote(
+  uid: string,
+  folderId: string,
+  input: {name: string; parentId: string; color: NoteFolderColor; icon: string; sortOrder: number},
+): Promise<void> {
+  const path = `users/${uid}/noteFolders/${folderId}`;
+  const cleanName = clamp(input.name.trim(), LIMITS.FOLDER_NAME_MAX);
+  if (!cleanName) return;
+  try {
+    await setDoc(doc(db, 'users', uid, 'noteFolders', folderId), {
+      ownerId: uid,
+      name: cleanName,
+      parentId: clamp(input.parentId, LIMITS.ID_MAX),
+      color: input.color,
+      icon: clamp(input.icon || 'folder', LIMITS.FOLDER_ICON_MAX),
+      sortOrder: Math.max(0, Math.min(100000, Math.round(input.sortOrder))),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateNoteFolderRemote(
+  uid: string,
+  folderId: string,
+  patch: Partial<Pick<NoteFolder, 'name' | 'parentId' | 'color' | 'icon' | 'sortOrder'>>,
+): Promise<void> {
+  const path = `users/${uid}/noteFolders/${folderId}`;
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.name !== undefined) {
+    payload.name = clamp(patch.name.trim() || 'Carpeta', LIMITS.FOLDER_NAME_MAX);
+  }
+  if (patch.parentId !== undefined) payload.parentId = clamp(patch.parentId, LIMITS.ID_MAX);
+  if (patch.color !== undefined) payload.color = patch.color;
+  if (patch.icon !== undefined) payload.icon = clamp(patch.icon || 'folder', LIMITS.FOLDER_ICON_MAX);
+  if (patch.sortOrder !== undefined) {
+    payload.sortOrder = Math.max(0, Math.min(100000, Math.round(patch.sortOrder)));
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid, 'noteFolders', folderId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteNoteFolderRemote(uid: string, folderId: string): Promise<void> {
+  const path = `users/${uid}/noteFolders/${folderId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'noteFolders', folderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function createNoteRemote(
   uid: string,
   noteId: string,
-  input: {title: string; content: string; isPinned: boolean},
+  input: {
+    title: string;
+    content: string;
+    isPinned: boolean;
+    folderId?: string;
+    tags?: string[];
+    isTrashed?: boolean;
+    trashedAt?: string;
+    isLocked?: boolean;
+  },
 ): Promise<void> {
   const path = `users/${uid}/notes/${noteId}`;
   try {
@@ -270,7 +385,12 @@ export async function createNoteRemote(
       ownerId: uid,
       title: clamp(input.title, LIMITS.TITLE_MAX),
       content: clamp(input.content, LIMITS.CONTENT_MAX),
-      isPinned: input.isPinned,
+      isPinned: Boolean(input.isPinned),
+      folderId: clamp(input.folderId ?? '', LIMITS.ID_MAX),
+      tags: sanitizeTags(input.tags ?? []),
+      isTrashed: Boolean(input.isTrashed),
+      trashedAt: clamp(input.trashedAt ?? '', LIMITS.DATE_MAX),
+      isLocked: Boolean(input.isLocked),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -282,7 +402,12 @@ export async function createNoteRemote(
 export async function updateNoteRemote(
   uid: string,
   noteId: string,
-  patch: Partial<Pick<NoteItem, 'title' | 'content' | 'isPinned'>>,
+  patch: Partial<
+    Pick<
+      NoteItem,
+      'title' | 'content' | 'isPinned' | 'folderId' | 'tags' | 'isTrashed' | 'trashedAt' | 'isLocked'
+    >
+  >,
 ): Promise<void> {
   const path = `users/${uid}/notes/${noteId}`;
   const payload: Record<string, unknown> = {
@@ -291,6 +416,11 @@ export async function updateNoteRemote(
   if (patch.title !== undefined) payload.title = clamp(patch.title, LIMITS.TITLE_MAX);
   if (patch.content !== undefined) payload.content = clamp(patch.content, LIMITS.CONTENT_MAX);
   if (patch.isPinned !== undefined) payload.isPinned = patch.isPinned;
+  if (patch.folderId !== undefined) payload.folderId = clamp(patch.folderId, LIMITS.ID_MAX);
+  if (patch.tags !== undefined) payload.tags = sanitizeTags(patch.tags);
+  if (patch.isTrashed !== undefined) payload.isTrashed = patch.isTrashed;
+  if (patch.trashedAt !== undefined) payload.trashedAt = clamp(patch.trashedAt, LIMITS.DATE_MAX);
+  if (patch.isLocked !== undefined) payload.isLocked = patch.isLocked;
 
   try {
     await updateDoc(doc(db, 'users', uid, 'notes', noteId), payload);

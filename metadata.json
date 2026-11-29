@@ -1,6 +1,6 @@
 {
   "name": "Organiza",
-  "description": "Entorno de organizaciones para macOS con tareas, notas, mantenimiento, Odoo, Microsoft Teams y 3 cuentas activas de WhatsApp.",
+  "description": "Entorno de organizaciones para macOS con tareas, notas, mantenimiento y 3 cuentas activas de WhatsApp.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

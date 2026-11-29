@@ -55,5 +55,15 @@ struct OrganizaApp: App {
         }
         .defaultSize(width: 1360, height: 860)
         .windowStyle(.hiddenTitleBar)
+
+        WindowGroup("Nota", id: "note-window", for: String.self) { $noteId in
+            if let noteId {
+                StandaloneNoteWindowView(noteId: noteId)
+                    .environmentObject(store)
+                    .preferredColorScheme(.dark)
+                    .frame(minWidth: 520, minHeight: 460)
+            }
+        }
+        .defaultSize(width: 720, height: 640)
     }
 }

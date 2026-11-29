@@ -23,8 +23,6 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case tasks
     case notes
     case maintenance
-    case odoo
-    case teams
     case whatsapp1
     case whatsapp2
     case whatsapp3
@@ -33,7 +31,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     static var mainBarTabs: [SidebarTab] {
-        [.tasks, .notes, .maintenance, .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3]
+        [.tasks, .notes, .maintenance, .whatsapp1, .whatsapp2, .whatsapp3]
     }
 
     var defaultTitle: String {
@@ -41,8 +39,6 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .tasks: return "Tareas"
         case .notes: return "Notas"
         case .maintenance: return "Mantenimiento"
-        case .odoo: return "Odoo"
-        case .teams: return "Teams"
         case .whatsapp1: return "WhatsApp 1"
         case .whatsapp2: return "WhatsApp 2"
         case .whatsapp3: return "WhatsApp 3"
@@ -55,8 +51,6 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .tasks: return "checklist"
         case .notes: return "note.text"
         case .maintenance: return "wrench.and.screwdriver.fill"
-        case .odoo: return "building.2.fill"
-        case .teams: return "video.fill"
         case .whatsapp1, .whatsapp2, .whatsapp3: return "message.fill"
         case .youtubeMusic: return "music.note"
         }
@@ -73,7 +67,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
 
     var isWebTab: Bool {
         switch self {
-        case .odoo, .teams, .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic:
+        case .whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic:
             return true
         case .tasks, .notes, .maintenance:
             return false
@@ -86,7 +80,7 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
 
     var supportsUnreadBadge: Bool {
         switch self {
-        case .teams, .whatsapp1, .whatsapp2, .whatsapp3:
+        case .whatsapp1, .whatsapp2, .whatsapp3:
             return true
         default:
             return false
@@ -129,15 +123,32 @@ enum MaintenanceStatus: String, CaseIterable, Codable, Identifiable {
 }
 
 struct WorkspaceSettings: Codable, Equatable {
-    var odooURL: String
-    var teamsURL: String
     var whatsapp1Label: String
     var whatsapp2Label: String
     var whatsapp3Label: String
 
+    init(
+        whatsapp1Label: String = "WhatsApp 1",
+        whatsapp2Label: String = "WhatsApp 2",
+        whatsapp3Label: String = "WhatsApp 3"
+    ) {
+        self.whatsapp1Label = whatsapp1Label
+        self.whatsapp2Label = whatsapp2Label
+        self.whatsapp3Label = whatsapp3Label
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case whatsapp1Label, whatsapp2Label, whatsapp3Label
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        whatsapp1Label = try c.decodeIfPresent(String.self, forKey: .whatsapp1Label) ?? "WhatsApp 1"
+        whatsapp2Label = try c.decodeIfPresent(String.self, forKey: .whatsapp2Label) ?? "WhatsApp 2"
+        whatsapp3Label = try c.decodeIfPresent(String.self, forKey: .whatsapp3Label) ?? "WhatsApp 3"
+    }
+
     static let defaults = WorkspaceSettings(
-        odooURL: "https://www.odoo.com",
-        teamsURL: "https://teams.microsoft.com",
         whatsapp1Label: "WhatsApp 1",
         whatsapp2Label: "WhatsApp 2",
         whatsapp3Label: "WhatsApp 3"
@@ -192,12 +203,154 @@ struct TaskItem: Identifiable, Codable, Equatable {
     }
 }
 
+enum NoteFolderColor: String, CaseIterable, Codable, Identifiable {
+    case slate
+    case blue
+    case amber
+    case emerald
+    case purple
+    case rose
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .slate: return "Grafito"
+        case .blue: return "Azul"
+        case .amber: return "Ámbar"
+        case .emerald: return "Esmeralda"
+        case .purple: return "Morado"
+        case .rose: return "Rosa"
+        }
+    }
+
+    var swiftUIColor: Color {
+        switch self {
+        case .slate: return Color(red: 0.596, green: 0.596, blue: 0.624)
+        case .blue: return Color(red: 0.039, green: 0.518, blue: 1.000)
+        case .amber: return Color(red: 0.984, green: 0.749, blue: 0.141)
+        case .emerald: return Color(red: 0.204, green: 0.827, blue: 0.600)
+        case .purple: return Color(red: 0.686, green: 0.322, blue: 0.871)
+        case .rose: return Color(red: 0.973, green: 0.443, blue: 0.443)
+        }
+    }
+}
+
+enum NoteSortOption: String, CaseIterable, Identifiable {
+    case updatedDesc = "Editadas recientemente"
+    case updatedAsc = "Editadas más antiguas"
+    case createdDesc = "Creación más reciente"
+    case titleAsc = "Título (A–Z)"
+
+    var id: String { rawValue }
+}
+
+struct NoteFolder: Identifiable, Codable, Equatable {
+    var id: String
+    var name: String
+    var parentId: String
+    var color: NoteFolderColor
+    var icon: String
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: String,
+        name: String,
+        parentId: String = "",
+        color: NoteFolderColor = .blue,
+        icon: String = "folder",
+        sortOrder: Int = 0,
+        createdAt: Date = Date(),
+        updatedAt: Date? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.parentId = parentId
+        self.color = color
+        self.icon = icon
+        self.sortOrder = sortOrder
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, parentId, color, icon, sortOrder, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        parentId = try c.decodeIfPresent(String.self, forKey: .parentId) ?? ""
+        color = try c.decodeIfPresent(NoteFolderColor.self, forKey: .color) ?? .blue
+        icon = try c.decodeIfPresent(String.self, forKey: .icon) ?? "folder"
+        sortOrder = try c.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        let created = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        createdAt = created
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? created
+    }
+}
+
 struct NoteItem: Identifiable, Codable, Equatable {
     var id: String
     var title: String
     var content: String
     var isPinned: Bool
+    var folderId: String
+    var tags: [String]
+    var isTrashed: Bool
+    var trashedAt: String
+    var isLocked: Bool
+    var createdAt: Date
     var updatedAt: Date
+
+    init(
+        id: String,
+        title: String,
+        content: String,
+        isPinned: Bool = false,
+        folderId: String = "",
+        tags: [String] = [],
+        isTrashed: Bool = false,
+        trashedAt: String = "",
+        isLocked: Bool = false,
+        createdAt: Date? = nil,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.content = content
+        self.isPinned = isPinned
+        self.folderId = folderId
+        self.tags = tags
+        self.isTrashed = isTrashed
+        self.trashedAt = trashedAt
+        self.isLocked = isLocked
+        self.createdAt = createdAt ?? updatedAt
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, content, isPinned, folderId, tags, isTrashed, trashedAt, isLocked, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        folderId = try c.decodeIfPresent(String.self, forKey: .folderId) ?? ""
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        isTrashed = try c.decodeIfPresent(Bool.self, forKey: .isTrashed) ?? false
+        trashedAt = try c.decodeIfPresent(String.self, forKey: .trashedAt) ?? ""
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        let updated = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        updatedAt = updated
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? updated
+    }
 }
 
 struct MaintenanceJob: Identifiable, Codable, Equatable {
@@ -254,20 +407,64 @@ struct MaintenanceJob: Identifiable, Codable, Equatable {
 struct WorkspaceSnapshot: Codable {
     var settings: WorkspaceSettings
     var tasks: [TaskItem]
+    var noteFolders: [NoteFolder]
     var notes: [NoteItem]
     var maintenanceJobs: [MaintenanceJob]
+
+    init(
+        settings: WorkspaceSettings,
+        tasks: [TaskItem],
+        noteFolders: [NoteFolder] = [],
+        notes: [NoteItem],
+        maintenanceJobs: [MaintenanceJob]
+    ) {
+        self.settings = settings
+        self.tasks = tasks
+        self.noteFolders = noteFolders
+        self.notes = notes
+        self.maintenanceJobs = maintenanceJobs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case settings, tasks, noteFolders, notes, maintenanceJobs
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        settings = try c.decode(WorkspaceSettings.self, forKey: .settings)
+        tasks = try c.decodeIfPresent([TaskItem].self, forKey: .tasks) ?? []
+        noteFolders = try c.decodeIfPresent([NoteFolder].self, forKey: .noteFolders) ?? []
+        notes = try c.decodeIfPresent([NoteItem].self, forKey: .notes) ?? []
+        maintenanceJobs = try c.decodeIfPresent([MaintenanceJob].self, forKey: .maintenanceJobs) ?? []
+    }
 }
 
 struct WebPreloadPreferences: Codable, Equatable {
     var preloadTabs: [SidebarTab]
     var autoSuspendMinutes: Int
 
+    init(preloadTabs: [SidebarTab], autoSuspendMinutes: Int) {
+        self.preloadTabs = preloadTabs
+        self.autoSuspendMinutes = autoSuspendMinutes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case preloadTabs, autoSuspendMinutes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawTabs = try c.decodeIfPresent([String].self, forKey: .preloadTabs) ?? []
+        preloadTabs = rawTabs.compactMap { SidebarTab(rawValue: $0) }
+        autoSuspendMinutes = try c.decodeIfPresent(Int.self, forKey: .autoSuspendMinutes) ?? 0
+    }
+
     static let defaults = WebPreloadPreferences(
-        preloadTabs: [.whatsapp1, .teams, .whatsapp2, .whatsapp3],
+        preloadTabs: [.whatsapp1, .whatsapp2, .whatsapp3],
         autoSuspendMinutes: 0
     )
 
-    static let configurableTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3, .teams, .odoo, .youtubeMusic]
+    static let configurableTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3, .youtubeMusic]
 }
 
 struct YouTubeMusicState: Equatable {

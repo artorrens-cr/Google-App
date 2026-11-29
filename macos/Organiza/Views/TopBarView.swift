@@ -22,7 +22,6 @@ struct TopBarView: View {
     @State private var showingCalculator = false
 
     private let managementTabs: [SidebarTab] = [.tasks, .notes, .maintenance]
-    private let integrationTabs: [SidebarTab] = [.odoo, .teams]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     private var appVersionLabel: String {
@@ -63,13 +62,6 @@ struct TopBarView: View {
 
                     HStack(spacing: 4) {
                         iconGroup(managementTabs)
-
-                        Rectangle()
-                            .fill(OrganizaTheme.border)
-                            .frame(width: 1, height: 18)
-                            .padding(.horizontal, 4)
-
-                        iconGroup(integrationTabs)
 
                         Rectangle()
                             .fill(OrganizaTheme.border)

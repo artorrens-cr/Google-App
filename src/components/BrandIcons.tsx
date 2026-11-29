@@ -108,63 +108,6 @@ export function MaintenanceAppIcon({className = 'h-5 w-5'}: IconProps) {
   );
 }
 
-export function OdooLogoIcon({className = 'h-5 w-5'}: IconProps) {
-  const uid = useId();
-  const bgId = `odoo-bg-${uid}`;
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
-      <defs>
-        <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#B063A2" />
-          <stop offset="100%" stopColor="#714169" />
-        </linearGradient>
-      </defs>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
-      <rect
-        x="1.85"
-        y="1.85"
-        width="20.3"
-        height="20.3"
-        rx="5.15"
-        stroke="white"
-        strokeOpacity="0.28"
-        strokeWidth="0.7"
-      />
-      <circle cx="12" cy="12" r="4.8" stroke="#FFFFFF" strokeWidth="3.1" />
-    </svg>
-  );
-}
-
-export function TeamsLogoIcon({className = 'h-5 w-5'}: IconProps) {
-  const uid = useId();
-  const bgId = `teams-bg-${uid}`;
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
-      <defs>
-        <linearGradient id={bgId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#737AF1" />
-          <stop offset="100%" stopColor="#4741C3" />
-        </linearGradient>
-      </defs>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill={`url(#${bgId})`} />
-      <rect
-        x="1.85"
-        y="1.85"
-        width="20.3"
-        height="20.3"
-        rx="5.15"
-        stroke="white"
-        strokeOpacity="0.28"
-        strokeWidth="0.7"
-      />
-      <circle cx="15.8" cy="9.2" r="1.8" fill="#FFFFFF" fillOpacity="0.62" />
-      <rect x="13.2" y="11.4" width="5.2" height="5.2" rx="1.8" fill="#FFFFFF" fillOpacity="0.56" />
-      <rect x="5.4" y="7.6" width="9.2" height="9.2" rx="2.1" fill="#FFFFFF" />
-      <path d="M7.6 10.1h4.8v1.3h-1.7v3.6H9.3v-3.6H7.6v-1.3Z" fill="#504FC9" />
-    </svg>
-  );
-}
-
 export function WhatsAppAppIcon({className = 'h-5 w-5'}: IconProps) {
   const uid = useId();
   const bgId = `wa-bg-${uid}`;

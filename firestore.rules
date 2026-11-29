@@ -53,21 +53,21 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    function isValidWorkspaceSettings(data, userId) {
+    function isValidWorkspaceSettings(data, userId, isCreate) {
       return data.keys().hasAll([
-          'ownerId', 'odooURL', 'teamsURL',
-          'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
+          'ownerId', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'ownerId', 'odooURL', 'teamsURL',
-          'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
-        ])
+        && data.keys().hasOnly(
+          isCreate
+            ? ['ownerId', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt']
+            : ['ownerId', 'odooURL', 'teamsURL', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt']
+        )
         && data.ownerId is string
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && isValidId(data.ownerId)
-        && data.odooURL is string && data.odooURL.size() <= 500
-        && data.teamsURL is string && data.teamsURL.size() <= 500
+        && (!('odooURL' in data) || (data.odooURL is string && data.odooURL.size() <= 500))
+        && (!('teamsURL' in data) || (data.teamsURL is string && data.teamsURL.size() <= 500))
         && data.whatsapp1Label is string && data.whatsapp1Label.size() <= 60
         && data.whatsapp2Label is string && data.whatsapp2Label.size() <= 60
         && data.whatsapp3Label is string && data.whatsapp3Label.size() <= 60
@@ -98,12 +98,37 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    function isValidNoteItem(data, userId) {
+    function isValidNoteFolder(data, userId) {
       return data.keys().hasAll([
-          'ownerId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'
+          'ownerId', 'name', 'parentId', 'color', 'icon', 'sortOrder', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'
+          'ownerId', 'name', 'parentId', 'color', 'icon', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.parentId is string && (data.parentId == '' || isValidId(data.parentId))
+        && data.color in ['slate', 'blue', 'amber', 'emerald', 'purple', 'rose']
+        && data.icon is string && data.icon.size() <= 40
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidNoteItem(data, userId, requireExtendedFields) {
+      return data.keys().hasAll(
+          requireExtendedFields
+            ? ['ownerId', 'title', 'content', 'isPinned', 'folderId', 'tags', 'isTrashed', 'trashedAt', 'isLocked', 'createdAt', 'updatedAt']
+            : ['ownerId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt']
+        )
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'content', 'isPinned',
+          'folderId', 'tags', 'isTrashed', 'trashedAt', 'isLocked',
+          'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
         && data.ownerId == userId
@@ -112,6 +137,15 @@ service cloud.firestore {
         && data.title is string && data.title.size() <= 200
         && data.content is string && data.content.size() <= 50000
         && data.isPinned is bool
+        && (!('folderId' in data) || (data.folderId is string && (data.folderId == '' || isValidId(data.folderId))))
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 20
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 40))
+        ))
+        && (!('isTrashed' in data) || data.isTrashed is bool)
+        && (!('trashedAt' in data) || (data.trashedAt is string && data.trashedAt.size() <= 32))
+        && (!('isLocked' in data) || data.isLocked is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
@@ -164,15 +198,15 @@ service cloud.firestore {
           && isValidId(userId)
           && isValidId(settingId)
           && settingId == 'workspace'
-          && isValidWorkspaceSettings(incoming(), userId);
+          && isValidWorkspaceSettings(incoming(), userId, true);
         allow update: if isVerifiedOwner(userId)
           && isValidId(userId)
           && isValidId(settingId)
           && settingId == 'workspace'
-          && isValidWorkspaceSettings(incoming(), userId)
+          && isValidWorkspaceSettings(incoming(), userId, false)
           && incoming().ownerId == existing().ownerId
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'odooURL', 'teamsURL', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
+            'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
           ]);
         allow delete: if false;
       }
@@ -198,24 +232,43 @@ service cloud.firestore {
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(taskId);
       }
 
+      match /noteFolders/{folderId} {
+        allow get: if isValidId(userId) && isValidId(folderId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(folderId)
+          && isValidNoteFolder(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(folderId)
+          && isValidNoteFolder(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'parentId', 'color', 'icon', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(folderId);
+      }
+
       match /notes/{noteId} {
         allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isVerifiedOwner(userId)
           && isValidId(userId)
           && isValidId(noteId)
-          && isValidNoteItem(incoming(), userId)
+          && isValidNoteItem(incoming(), userId, true)
           && incoming().createdAt == request.time;
         allow update: if isVerifiedOwner(userId)
           && isValidId(userId)
           && isValidId(noteId)
-          && isValidNoteItem(incoming(), userId)
+          && isValidNoteItem(incoming(), userId, false)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'isPinned', 'updatedAt'])
-          );
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'isPinned', 'folderId', 'tags', 'isTrashed', 'trashedAt', 'isLocked', 'updatedAt'
+          ]);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(noteId);
       }
 
