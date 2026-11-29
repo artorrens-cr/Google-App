@@ -109,6 +109,10 @@ struct ContentView: View {
                 showingSettingsSheet: $showingSettingsSheet
             )
 
+            Rectangle()
+                .fill(store.accountColor(for: currentTab).accentColor)
+                .frame(height: 2.5)
+
             ZStack {
                 ForEach(webTabs) { tab in
                     if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {
@@ -122,7 +126,7 @@ struct ContentView: View {
                                 store.selectTab(tab, for: role)
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(OrganizaTheme.whatsappGreen)
+                            .tint(store.accountColor(for: tab).accentColor)
                             .padding(.bottom, 40)
                         }
                     } else if !(store.isSecondMonitorOpen && otherTab == tab),

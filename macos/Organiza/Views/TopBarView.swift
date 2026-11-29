@@ -19,6 +19,7 @@ struct TopBarView: View {
     let role: WindowRole
     let isFullScreen: Bool
     @Binding var showingSettingsSheet: Bool
+    @State private var showingDownloadsPopover = false
 
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
@@ -33,7 +34,7 @@ struct TopBarView: View {
             WindowDragArea()
 
             HStack(spacing: 12) {
-                // Left Zone: WhatsApp + Brand + Divider + 3 WhatsApp Accounts
+                // Left Zone: WhatsApp + Brand + Divider + 3 Colored WhatsApp Accounts
                 HStack(spacing: 12) {
                     HStack(spacing: 7) {
                         Image("OrganizaMark")
@@ -75,6 +76,21 @@ struct TopBarView: View {
                         helpText: store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores"
                     ) {
                         store.toggleDualMonitor(from: role, openWindow: openWindow)
+                    }
+
+                    ToolbarIconButton(
+                        actionType: .downloads,
+                        isActive: showingDownloadsPopover,
+                        showsActiveIndicator: true,
+                        indicatorColor: OrganizaTheme.primaryBlue,
+                        badgeCount: store.downloadHistory.count,
+                        helpText: "Historial reciente de descargas"
+                    ) {
+                        showingDownloadsPopover.toggle()
+                    }
+                    .popover(isPresented: $showingDownloadsPopover, arrowEdge: .bottom) {
+                        DownloadsPopoverView()
+                            .environmentObject(store)
                     }
 
                     ToolbarIconButton(
@@ -125,6 +141,7 @@ struct TopBarView: View {
                 isSelected: isSelected,
                 unreadCount: unread,
                 label: store.label(for: tab),
+                colorKey: store.accountColor(for: tab),
                 onSelect: {
                     store.selectTab(tab, for: role)
                 },
@@ -144,6 +161,7 @@ private struct TopBarTabButton: View {
     let isSelected: Bool
     let unreadCount: Int
     let label: String
+    let colorKey: AccountColorKey
     let onSelect: () -> Void
     let controller: IsolatedWebController?
     let reloadURL: String
@@ -156,7 +174,7 @@ private struct TopBarTabButton: View {
         Button(action: onSelect) {
             HStack(spacing: 6) {
                 ZStack(alignment: .topTrailing) {
-                    BrandTabIcon(tab: tab, isSelected: isSelected, size: 22)
+                    BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 22)
 
                     if unreadCount > 0 {
                         Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
@@ -171,6 +189,10 @@ private struct TopBarTabButton: View {
                             .allowsHitTesting(false)
                     }
                 }
+
+                Circle()
+                    .fill(colorKey.accentColor)
+                    .frame(width: 6.5, height: 6.5)
 
                 Text(label)
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
@@ -189,13 +211,13 @@ private struct TopBarTabButton: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isSelected ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
+                    .strokeBorder(isSelected ? colorKey.accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
             )
             .overlay(alignment: .bottom) {
                 if isSelected {
                     Capsule()
-                        .fill(OrganizaTheme.whatsappGreen)
-                        .frame(width: 18, height: 2.5)
+                        .fill(colorKey.accentColor)
+                        .frame(width: 22, height: 2.5)
                         .offset(y: 4)
                 }
             }
@@ -237,6 +259,7 @@ private struct ToolbarIconButton: View {
     let isActive: Bool
     let showsActiveIndicator: Bool
     let indicatorColor: Color
+    var badgeCount: Int = 0
     let helpText: String
     let action: () -> Void
 
@@ -245,28 +268,43 @@ private struct ToolbarIconButton: View {
     var body: some View {
         let highlighted = showsActiveIndicator && isActive
         Button(action: action) {
-            VStack(spacing: 2) {
-                UtilityBarTileIcon(action: actionType, isActive: isActive, size: 22)
-            }
-            .frame(width: 34, height: 34)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        highlighted
-                            ? Color.white.opacity(0.13)
-                            : (isHovered ? Color.white.opacity(0.06) : Color.clear)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(highlighted ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
-            )
-            .overlay(alignment: .bottom) {
-                if highlighted {
-                    Capsule()
-                        .fill(indicatorColor)
-                        .frame(width: 12, height: 2.5)
-                        .offset(y: 4)
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 2) {
+                    UtilityBarTileIcon(action: actionType, isActive: isActive, size: 22)
+                }
+                .frame(width: 34, height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            highlighted
+                                ? Color.white.opacity(0.13)
+                                : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(highlighted ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
+                )
+                .overlay(alignment: .bottom) {
+                    if highlighted {
+                        Capsule()
+                            .fill(indicatorColor)
+                            .frame(width: 12, height: 2.5)
+                            .offset(y: 4)
+                    }
+                }
+
+                if badgeCount > 0 {
+                    Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3.5)
+                        .padding(.vertical, 0.5)
+                        .background(Capsule().fill(OrganizaTheme.primaryBlue))
+                        .overlay(Capsule().stroke(Color(red: 0.11, green: 0.12, blue: 0.14), lineWidth: 1))
+                        .offset(x: 3, y: -2)
+                        .allowsHitTesting(false)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

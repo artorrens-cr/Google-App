@@ -20,6 +20,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     func sendNativeNotification(
         tab: SidebarTab,
+        colorKey: AccountColorKey = .green,
         subtitle: String = "",
         title: String,
         body: String
@@ -33,7 +34,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         content.sound = .default
         content.userInfo = ["tab": tab.rawValue]
 
-        if let attachment = createSourceIconAttachment(tab: tab) {
+        if let attachment = createSourceIconAttachment(tab: tab, colorKey: colorKey) {
             content.attachments = [attachment]
         }
 
@@ -49,8 +50,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         NSApplication.shared.dockTile.badgeLabel = totalUnread > 0 ? "\(totalUnread)" : nil
     }
 
-    private func createSourceIconAttachment(tab: SidebarTab) -> UNNotificationAttachment? {
-        guard let pngData = renderedIconPNGData(tab: tab) else {
+    private func createSourceIconAttachment(tab: SidebarTab, colorKey: AccountColorKey) -> UNNotificationAttachment? {
+        guard let pngData = renderedIconPNGData(tab: tab, colorKey: colorKey) else {
             return nil
         }
 
@@ -72,14 +73,14 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
-    private func renderedIconPNGData(tab: SidebarTab) -> Data? {
-        let cacheKey = "tab-\(tab.rawValue)"
+    private func renderedIconPNGData(tab: SidebarTab, colorKey: AccountColorKey) -> Data? {
+        let cacheKey = "tab-\(tab.rawValue)-\(colorKey.rawValue)"
         if let cached = iconPNGCache[cacheKey] {
             return cached
         }
 
         let iconSize: CGFloat = 128
-        let viewToRender = BrandTabIcon(tab: tab, isSelected: true, size: iconSize)
+        let viewToRender = BrandTabIcon(tab: tab, isSelected: true, colorKey: colorKey, size: iconSize)
             .frame(width: iconSize, height: iconSize)
 
         let renderer = ImageRenderer(content: viewToRender)

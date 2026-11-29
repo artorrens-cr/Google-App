@@ -9,7 +9,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from './firebase';
-import {WorkspaceSettings} from './types';
+import {isValidAccountColor, WorkspaceSettings} from './types';
 
 // Blueprint-synchronized bounds (firebase-blueprint.json)
 export const LIMITS = {
@@ -52,6 +52,15 @@ export async function ensureUserBootstrap(
         whatsapp1Label: clamp(fallbackSettings.whatsapp1Label || 'WhatsApp 1', LIMITS.LABEL_MAX),
         whatsapp2Label: clamp(fallbackSettings.whatsapp2Label || 'WhatsApp 2', LIMITS.LABEL_MAX),
         whatsapp3Label: clamp(fallbackSettings.whatsapp3Label || 'WhatsApp 3', LIMITS.LABEL_MAX),
+        whatsapp1Color: isValidAccountColor(fallbackSettings.whatsapp1Color)
+          ? fallbackSettings.whatsapp1Color
+          : 'green',
+        whatsapp2Color: isValidAccountColor(fallbackSettings.whatsapp2Color)
+          ? fallbackSettings.whatsapp2Color
+          : 'blue',
+        whatsapp3Color: isValidAccountColor(fallbackSettings.whatsapp3Color)
+          ? fallbackSettings.whatsapp3Color
+          : 'amber',
         updatedAt: serverTimestamp(),
       });
     }
@@ -88,6 +97,15 @@ export function subscribeWorkspace(
             typeof d.whatsapp3Label === 'string' && d.whatsapp3Label.trim()
               ? d.whatsapp3Label
               : 'WhatsApp 3',
+          whatsapp1Color: isValidAccountColor(d.whatsapp1Color)
+            ? d.whatsapp1Color
+            : 'green',
+          whatsapp2Color: isValidAccountColor(d.whatsapp2Color)
+            ? d.whatsapp2Color
+            : 'blue',
+          whatsapp3Color: isValidAccountColor(d.whatsapp3Color)
+            ? d.whatsapp3Color
+            : 'amber',
         });
       },
       (error) => handleFirestoreError(error, OperationType.GET, settingsPath),
@@ -109,6 +127,15 @@ export async function saveSettingsRemote(
       whatsapp1Label: clamp(settings.whatsapp1Label.trim() || 'WhatsApp 1', LIMITS.LABEL_MAX),
       whatsapp2Label: clamp(settings.whatsapp2Label.trim() || 'WhatsApp 2', LIMITS.LABEL_MAX),
       whatsapp3Label: clamp(settings.whatsapp3Label.trim() || 'WhatsApp 3', LIMITS.LABEL_MAX),
+      whatsapp1Color: isValidAccountColor(settings.whatsapp1Color)
+        ? settings.whatsapp1Color
+        : 'green',
+      whatsapp2Color: isValidAccountColor(settings.whatsapp2Color)
+        ? settings.whatsapp2Color
+        : 'blue',
+      whatsapp3Color: isValidAccountColor(settings.whatsapp3Color)
+        ? settings.whatsapp3Color
+        : 'amber',
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

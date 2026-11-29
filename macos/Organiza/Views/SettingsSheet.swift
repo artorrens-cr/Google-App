@@ -8,6 +8,9 @@ struct SettingsSheet: View {
     @State private var whatsapp1Label = ""
     @State private var whatsapp2Label = ""
     @State private var whatsapp3Label = ""
+    @State private var whatsapp1Color: AccountColorKey = .green
+    @State private var whatsapp2Color: AccountColorKey = .blue
+    @State private var whatsapp3Color: AccountColorKey = .amber
     @State private var syncCodeInput = ""
     @State private var ramStatusMessage = ""
 
@@ -204,20 +207,27 @@ struct SettingsSheet: View {
                             .stroke(OrganizaTheme.border, lineWidth: 1)
                     )
 
-                    // WhatsApp labels
+                    // WhatsApp labels & identifying colors
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Nombres de las 3 cuentas de WhatsApp")
+                        Text("Nombre y color identificador de cada cuenta")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textPrimary)
 
-                        HStack(spacing: 10) {
-                            TextField("WhatsApp 1", text: $whatsapp1Label)
-                                .textFieldStyle(.roundedBorder)
-                            TextField("WhatsApp 2", text: $whatsapp2Label)
-                                .textFieldStyle(.roundedBorder)
-                            TextField("WhatsApp 3", text: $whatsapp3Label)
-                                .textFieldStyle(.roundedBorder)
-                        }
+                        AccountCustomizationRow(
+                            placeholder: "WhatsApp 1",
+                            label: $whatsapp1Label,
+                            selectedColor: $whatsapp1Color
+                        )
+                        AccountCustomizationRow(
+                            placeholder: "WhatsApp 2",
+                            label: $whatsapp2Label,
+                            selectedColor: $whatsapp2Color
+                        )
+                        AccountCustomizationRow(
+                            placeholder: "WhatsApp 3",
+                            label: $whatsapp3Label,
+                            selectedColor: $whatsapp3Color
+                        )
                     }
                     .padding(14)
                     .background(
@@ -243,7 +253,10 @@ struct SettingsSheet: View {
                     let updated = WorkspaceSettings(
                         whatsapp1Label: whatsapp1Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 1" : whatsapp1Label,
                         whatsapp2Label: whatsapp2Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 2" : whatsapp2Label,
-                        whatsapp3Label: whatsapp3Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 3" : whatsapp3Label
+                        whatsapp3Label: whatsapp3Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 3" : whatsapp3Label,
+                        whatsapp1Color: whatsapp1Color,
+                        whatsapp2Color: whatsapp2Color,
+                        whatsapp3Color: whatsapp3Color
                     )
                     store.updateSettings(updated)
                     dismiss()
@@ -254,7 +267,7 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 580, height: 540)
+        .frame(width: 580, height: 610)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             store.syncError = nil
@@ -262,6 +275,48 @@ struct SettingsSheet: View {
             whatsapp1Label = store.settings.whatsapp1Label
             whatsapp2Label = store.settings.whatsapp2Label
             whatsapp3Label = store.settings.whatsapp3Label
+            whatsapp1Color = store.settings.whatsapp1Color
+            whatsapp2Color = store.settings.whatsapp2Color
+            whatsapp3Color = store.settings.whatsapp3Color
+        }
+    }
+}
+
+private struct AccountCustomizationRow: View {
+    let placeholder: String
+    @Binding var label: String
+    @Binding var selectedColor: AccountColorKey
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(selectedColor.accentColor)
+                .frame(width: 10, height: 10)
+
+            TextField(placeholder, text: $label)
+                .textFieldStyle(.roundedBorder)
+
+            HStack(spacing: 6) {
+                ForEach(AccountColorKey.allCases) { option in
+                    Button {
+                        selectedColor = option
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(option.accentColor)
+                                .frame(width: 18, height: 18)
+
+                            if selectedColor == option {
+                                Circle()
+                                    .strokeBorder(.white, lineWidth: 2)
+                                    .frame(width: 18, height: 18)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(option.displayName)
+                }
+            }
         }
     }
 }

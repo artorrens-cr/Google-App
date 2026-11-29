@@ -7,7 +7,7 @@
 4. `updatedAt` MUST equal server `request.time`.
 5. All document IDs (`userId`, `settingId`) MUST satisfy `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars).
 6. All writes enforce strict `keys().hasAll(...) && keys().hasOnly(...)` on create and explicit `affectedKeys().hasOnly(...)` on update—no shadow/ghost fields permitted.
-7. All strings enforce strict `.size()` bounds matching `firebase-blueprint.json` (`displayName <= 120`, `whatsapp*Label <= 60`).
+7. All strings enforce strict `.size()` bounds matching `firebase-blueprint.json` (`displayName <= 120`, `whatsapp*Label <= 60`), and `whatsapp*Color` values must belong to `['green', 'blue', 'amber', 'purple', 'rose', 'cyan']`.
 
 ## 2. Attack Payloads (Must Return PERMISSION_DENIED)
 1. **Unauthenticated read/write:** Request without `request.auth` on `/users/u1/settings/workspace`.
@@ -19,6 +19,6 @@
 7. **Immutable field tampering (`ownerId`):** Updating `ownerId` from `"u1"` to `"u2"`.
 8. **Invalid settings document ID:** Writing `/users/u1/settings/other`.
 9. **Client timestamp forgery:** Creating or updating `settings/workspace` with client-forged `updatedAt` instead of `request.time`.
-10. **Oversized label poisoning:** Updating `whatsapp1Label` with 200 characters (`> 60` maxLength).
+10. **Oversized label or invalid color poisoning:** Updating `whatsapp1Label` with 200 characters or `whatsapp1Color` with `"#123456"` / `"orange"`.
 11. **Invalid user ID poisoning:** Reading or writing `/users/bad$id!`.
 12. **Blanket collection path bypass:** Reading or writing removed/undeclared paths like `/users/u1/tasks/t1` or `/admins/u1`.

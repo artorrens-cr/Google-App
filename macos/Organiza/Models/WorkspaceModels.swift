@@ -19,6 +19,61 @@ enum WindowRole: Equatable {
     case secondary
 }
 
+enum AccountColorKey: String, CaseIterable, Codable, Identifiable {
+    case green
+    case blue
+    case amber
+    case purple
+    case rose
+    case cyan
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .green: return "Verde"
+        case .blue: return "Azul"
+        case .amber: return "Ámbar"
+        case .purple: return "Morado"
+        case .rose: return "Rosa"
+        case .cyan: return "Turquesa"
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .green: return Color(red: 0.145, green: 0.827, blue: 0.400)
+        case .blue: return Color(red: 0.039, green: 0.518, blue: 1.000)
+        case .amber: return Color(red: 1.000, green: 0.624, blue: 0.039)
+        case .purple: return Color(red: 0.749, green: 0.353, blue: 0.949)
+        case .rose: return Color(red: 1.000, green: 0.216, blue: 0.373)
+        case .cyan: return Color(red: 0.196, green: 0.678, blue: 0.902)
+        }
+    }
+
+    var topColor: Color {
+        switch self {
+        case .green: return Color(red: 0.247, green: 0.875, blue: 0.475)
+        case .blue: return Color(red: 0.247, green: 0.725, blue: 1.000)
+        case .amber: return Color(red: 1.000, green: 0.702, blue: 0.251)
+        case .purple: return Color(red: 0.820, green: 0.498, blue: 0.976)
+        case .rose: return Color(red: 1.000, green: 0.392, blue: 0.510)
+        case .cyan: return Color(red: 0.392, green: 0.824, blue: 1.000)
+        }
+    }
+
+    var bottomColor: Color {
+        switch self {
+        case .green: return Color(red: 0.075, green: 0.651, blue: 0.290)
+        case .blue: return Color(red: 0.039, green: 0.455, blue: 0.902)
+        case .amber: return Color(red: 0.878, green: 0.478, blue: 0.000)
+        case .purple: return Color(red: 0.557, green: 0.196, blue: 0.788)
+        case .rose: return Color(red: 0.839, green: 0.122, blue: 0.271)
+        case .cyan: return Color(red: 0.059, green: 0.533, blue: 0.761)
+        }
+    }
+}
+
 enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     case whatsapp1
     case whatsapp2
@@ -35,6 +90,14 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
         case .whatsapp1: return "WhatsApp 1"
         case .whatsapp2: return "WhatsApp 2"
         case .whatsapp3: return "WhatsApp 3"
+        }
+    }
+
+    var defaultColor: AccountColorKey {
+        switch self {
+        case .whatsapp1: return .green
+        case .whatsapp2: return .blue
+        case .whatsapp3: return .amber
         }
     }
 
@@ -67,19 +130,29 @@ struct WorkspaceSettings: Codable, Equatable {
     var whatsapp1Label: String
     var whatsapp2Label: String
     var whatsapp3Label: String
+    var whatsapp1Color: AccountColorKey
+    var whatsapp2Color: AccountColorKey
+    var whatsapp3Color: AccountColorKey
 
     init(
         whatsapp1Label: String = "WhatsApp 1",
         whatsapp2Label: String = "WhatsApp 2",
-        whatsapp3Label: String = "WhatsApp 3"
+        whatsapp3Label: String = "WhatsApp 3",
+        whatsapp1Color: AccountColorKey = .green,
+        whatsapp2Color: AccountColorKey = .blue,
+        whatsapp3Color: AccountColorKey = .amber
     ) {
         self.whatsapp1Label = whatsapp1Label
         self.whatsapp2Label = whatsapp2Label
         self.whatsapp3Label = whatsapp3Label
+        self.whatsapp1Color = whatsapp1Color
+        self.whatsapp2Color = whatsapp2Color
+        self.whatsapp3Color = whatsapp3Color
     }
 
     enum CodingKeys: String, CodingKey {
         case whatsapp1Label, whatsapp2Label, whatsapp3Label
+        case whatsapp1Color, whatsapp2Color, whatsapp3Color
     }
 
     init(from decoder: Decoder) throws {
@@ -87,13 +160,41 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp1Label = try c.decodeIfPresent(String.self, forKey: .whatsapp1Label) ?? "WhatsApp 1"
         whatsapp2Label = try c.decodeIfPresent(String.self, forKey: .whatsapp2Label) ?? "WhatsApp 2"
         whatsapp3Label = try c.decodeIfPresent(String.self, forKey: .whatsapp3Label) ?? "WhatsApp 3"
+        whatsapp1Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp1Color) ?? .green
+        whatsapp2Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp2Color) ?? .blue
+        whatsapp3Color = try c.decodeIfPresent(AccountColorKey.self, forKey: .whatsapp3Color) ?? .amber
     }
 
     static let defaults = WorkspaceSettings(
         whatsapp1Label: "WhatsApp 1",
         whatsapp2Label: "WhatsApp 2",
-        whatsapp3Label: "WhatsApp 3"
+        whatsapp3Label: "WhatsApp 3",
+        whatsapp1Color: .green,
+        whatsapp2Color: .blue,
+        whatsapp3Color: .amber
     )
+}
+
+struct DownloadHistoryItem: Identifiable, Codable, Equatable {
+    var id: String
+    var tab: SidebarTab
+    var filename: String
+    var filePath: String
+    var fileSizeBytes: Int64
+    var downloadedAt: Date
+
+    var fileURL: URL {
+        URL(fileURLWithPath: filePath)
+    }
+
+    var fileExists: Bool {
+        FileManager.default.fileExists(atPath: filePath)
+    }
+
+    var formattedSize: String {
+        guard fileSizeBytes > 0 else { return "Archivo" }
+        return ByteCountFormatter.string(fromByteCount: fileSizeBytes, countStyle: .file)
+    }
 }
 
 struct WorkspaceSnapshot: Codable {

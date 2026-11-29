@@ -52,5 +52,20 @@ struct OrganizaApp: App {
         }
         .defaultSize(width: 1360, height: 860)
         .windowStyle(.hiddenTitleBar)
+
+        MenuBarExtra {
+            MenuBarExtraView()
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: store.totalUnreadCount > 0 ? "message.badge.filled.fill" : "message.fill")
+                if store.totalUnreadCount > 0 {
+                    Text("\(store.totalUnreadCount)")
+                        .monospacedDigit()
+                }
+            }
+        }
+        .menuBarExtraStyle(.window)
     }
 }

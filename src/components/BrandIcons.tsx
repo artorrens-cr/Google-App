@@ -1,4 +1,5 @@
 import React, {useId} from 'react';
+import {AccountColorKey, getAccountColorMeta} from '../types';
 
 interface IconProps {
   className?: string;
@@ -41,17 +42,21 @@ function MacTile({
   );
 }
 
-export function WhatsAppAppIcon({className}: IconProps) {
+export function WhatsAppAppIcon({
+  className,
+  colorKey = 'green',
+}: IconProps & {colorKey?: AccountColorKey}) {
   const id = useId();
+  const color = getAccountColorMeta(colorKey);
   return (
-    <MacTile id={id} topColor="#3FDF79" bottomColor="#13A64A" className={className}>
+    <MacTile id={id} topColor={color.topHex} bottomColor={color.bottomHex} className={className}>
       <path
         d="M16 7.4C11.35 7.4 7.6 11.02 7.6 15.49C7.6 17.27 8.2 18.91 9.21 20.24L8.12 24.06L12.11 22.99C13.3 23.62 14.61 23.96 16 23.96C20.65 23.96 24.4 20.34 24.4 15.87C24.4 11.4 20.65 7.4 16 7.4Z"
         fill="#FFFFFF"
       />
       <path
         d="M13.55 12.18C13.34 11.73 13.12 11.72 12.92 11.71L12.39 11.7C12.2 11.7 11.9 11.77 11.64 12.04C11.38 12.32 10.66 12.97 10.66 14.31C10.66 15.65 11.66 16.95 11.8 17.13C11.94 17.31 13.73 20.13 16.57 21.22C18.92 22.13 19.4 21.95 19.91 21.9C20.42 21.85 21.56 21.24 21.79 20.6C22.02 19.96 22.02 19.41 21.95 19.29C21.88 19.18 21.69 19.11 21.41 18.97C21.13 18.83 19.77 18.18 19.51 18.09C19.26 18 19.07 17.95 18.89 18.23C18.7 18.5 18.17 19.11 18.01 19.29C17.85 19.48 17.68 19.5 17.4 19.36C17.12 19.23 16.22 18.93 15.16 18.01C14.33 17.29 13.77 16.4 13.61 16.12C13.45 15.85 13.59 15.7 13.73 15.56C13.86 15.43 14.01 15.23 14.15 15.07C14.29 14.91 14.33 14.79 14.43 14.61C14.52 14.43 14.47 14.27 14.4 14.13C14.33 13.99 13.8 12.71 13.55 12.18Z"
-        fill="#159A46"
+        fill={color.bottomHex}
       />
     </MacTile>
   );

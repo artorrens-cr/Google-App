@@ -31,6 +31,7 @@ final class WorkspaceStore: ObservableObject {
     @Published var isSecondMonitorOpen = false
     @Published var webHostRefreshNonce: Int = 0
     @Published var unreadCounts: [SidebarTab: Int] = [:]
+    @Published var downloadHistory: [DownloadHistoryItem] = []
 
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
@@ -55,6 +56,7 @@ final class WorkspaceStore: ObservableObject {
 
     private let saveURL: URL
     private let syncQueueURL: URL
+    private let downloadsHistoryURL: URL
     private var syncQueue = SyncQueueState()
     private var syncTimer: Timer?
     private var activeObserver: NSObjectProtocol?
@@ -74,9 +76,11 @@ final class WorkspaceStore: ObservableObject {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.saveURL = folder.appendingPathComponent("workspace_v3.json")
         self.syncQueueURL = folder.appendingPathComponent("pending_sync_queue.json")
+        self.downloadsHistoryURL = folder.appendingPathComponent("download_history.json")
 
         loadLocal()
         loadSyncQueue()
+        loadDownloadHistory()
         loadPreloadPreferences()
         setupControllers()
         setupNotifications()
@@ -91,11 +95,23 @@ final class WorkspaceStore: ObservableObject {
         firebaseSync.session?.email ?? ""
     }
 
+    var totalUnreadCount: Int {
+        unreadCounts.values.reduce(0, +)
+    }
+
     func label(for tab: SidebarTab) -> String {
         switch tab {
         case .whatsapp1: return settings.whatsapp1Label
         case .whatsapp2: return settings.whatsapp2Label
         case .whatsapp3: return settings.whatsapp3Label
+        }
+    }
+
+    func accountColor(for tab: SidebarTab) -> AccountColorKey {
+        switch tab {
+        case .whatsapp1: return settings.whatsapp1Color
+        case .whatsapp2: return settings.whatsapp2Color
+        case .whatsapp3: return settings.whatsapp3Color
         }
     }
 
@@ -119,25 +135,31 @@ final class WorkspaceStore: ObservableObject {
             controller.onUnreadCountChange = { [weak self] sourceTab, count in
                 guard let self else { return }
                 self.unreadCounts[sourceTab] = count
-                let total = self.unreadCounts.values.reduce(0, +)
-                self.notificationManager.updateDockBadge(totalUnread: total)
+                self.notificationManager.updateDockBadge(totalUnread: self.totalUnreadCount)
             }
             controller.onWebNotification = { [weak self] sourceTab, title, body in
                 guard let self else { return }
                 let prefix = self.label(for: sourceTab)
                 let finalTitle = title.isEmpty ? prefix : "\(prefix) · \(title)"
-                self.notificationManager.sendNativeNotification(tab: sourceTab, title: finalTitle, body: body)
+                self.notificationManager.sendNativeNotification(
+                    tab: sourceTab,
+                    colorKey: self.accountColor(for: sourceTab),
+                    title: finalTitle,
+                    body: body
+                )
             }
             controller.onOpenExternalURL = { url in
                 NSWorkspace.shared.open(url)
             }
-            controller.onDownloadRecorded = { [weak self] filename in
+            controller.onDownloadRecorded = { [weak self] sourceTab, fileURL in
                 guard let self else { return }
+                self.recordDownload(tab: sourceTab, fileURL: fileURL)
                 self.notificationManager.sendNativeNotification(
-                    tab: tab,
-                    subtitle: self.label(for: tab),
+                    tab: sourceTab,
+                    colorKey: self.accountColor(for: sourceTab),
+                    subtitle: self.label(for: sourceTab),
                     title: "Descarga completada",
-                    body: filename
+                    body: fileURL.lastPathComponent
                 )
             }
             webControllers[tab] = controller
@@ -165,6 +187,69 @@ final class WorkspaceStore: ObservableObject {
             } else {
                 self.selectMainTab(tab)
             }
+        }
+    }
+
+    // MARK: - Download History
+
+    func recordDownload(tab: SidebarTab, fileURL: URL) {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        let item = DownloadHistoryItem(
+            id: "dl_\(UUID().uuidString)",
+            tab: tab,
+            filename: fileURL.lastPathComponent,
+            filePath: fileURL.path,
+            fileSizeBytes: size,
+            downloadedAt: Date()
+        )
+        downloadHistory.removeAll { $0.filePath == fileURL.path }
+        downloadHistory.insert(item, at: 0)
+        if downloadHistory.count > 50 {
+            downloadHistory = Array(downloadHistory.prefix(50))
+        }
+        saveDownloadHistory()
+    }
+
+    func removeDownloadHistoryItem(_ id: String) {
+        downloadHistory.removeAll { $0.id == id }
+        saveDownloadHistory()
+    }
+
+    func clearDownloadHistory() {
+        downloadHistory.removeAll()
+        saveDownloadHistory()
+    }
+
+    private func loadDownloadHistory() {
+        guard let data = try? Data(contentsOf: downloadsHistoryURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let decoded = try? decoder.decode([DownloadHistoryItem].self, from: data) {
+            downloadHistory = decoded
+        }
+    }
+
+    private func saveDownloadHistory() {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted]
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(downloadHistory) {
+            try? data.write(to: downloadsHistoryURL, options: .atomic)
+        }
+    }
+
+    // MARK: - Menu Bar Activation & Window Focus
+
+    func activateOrOpenMainWindow(openWindow: OpenWindowAction) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = primaryWindow ?? secondaryWindow {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: "main")
         }
     }
 

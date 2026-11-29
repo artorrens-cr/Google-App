@@ -26,7 +26,7 @@
     },
     "WorkspaceSettings": {
       "title": "WorkspaceSettings",
-      "description": "Synced configuration for 3 WhatsApp account labels.",
+      "description": "Synced configuration for 3 WhatsApp account labels and identifying colors.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -50,6 +50,21 @@
           "maxLength": 60,
           "description": "Label for WhatsApp account 3."
         },
+        "whatsapp1Color": {
+          "type": "string",
+          "enum": ["green", "blue", "amber", "purple", "rose", "cyan"],
+          "description": "Identifying color key for WhatsApp account 1."
+        },
+        "whatsapp2Color": {
+          "type": "string",
+          "enum": ["green", "blue", "amber", "purple", "rose", "cyan"],
+          "description": "Identifying color key for WhatsApp account 2."
+        },
+        "whatsapp3Color": {
+          "type": "string",
+          "enum": ["green", "blue", "amber", "purple", "rose", "cyan"],
+          "description": "Identifying color key for WhatsApp account 3."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -72,7 +87,7 @@
     },
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
-      "description": "Labels for the 3 WhatsApp accounts."
+      "description": "Labels and identifying colors for the 3 WhatsApp accounts."
     }
   }
 }

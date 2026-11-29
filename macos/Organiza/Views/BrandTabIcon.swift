@@ -4,10 +4,11 @@ import AppKit
 struct BrandTabIcon: View {
     let tab: SidebarTab
     let isSelected: Bool
+    var colorKey: AccountColorKey = .green
     var size: CGFloat = 24
 
     var body: some View {
-        WhatsAppTileIcon(size: size)
+        WhatsAppTileIcon(colorKey: colorKey, size: size)
     }
 }
 
@@ -64,13 +65,14 @@ private struct GradientSymbolTileIcon: View {
 }
 
 private struct WhatsAppTileIcon: View {
+    let colorKey: AccountColorKey
     let size: CGFloat
 
     var body: some View {
         MacTileSurface(
             size: size,
-            topColor: Color(red: 0.247, green: 0.875, blue: 0.475),
-            bottomColor: Color(red: 0.075, green: 0.651, blue: 0.290)
+            topColor: colorKey.topColor,
+            bottomColor: colorKey.bottomColor
         ) {
             ZStack {
                 Image(systemName: "bubble.left.fill")
@@ -78,7 +80,7 @@ private struct WhatsAppTileIcon: View {
                     .foregroundStyle(.white)
                 Image(systemName: "phone.fill")
                     .font(.system(size: size * 0.25, weight: .bold))
-                    .foregroundStyle(Color(red: 0.094, green: 0.690, blue: 0.318))
+                    .foregroundStyle(colorKey.bottomColor)
                     .offset(y: -size * 0.03)
             }
             .shadow(color: Color.black.opacity(0.16), radius: 0.8, y: 0.5)
@@ -88,6 +90,7 @@ private struct WhatsAppTileIcon: View {
 
 enum UtilityBarAction {
     case dualMonitor
+    case downloads
     case cloudSync
     case settings
 }
@@ -110,6 +113,18 @@ struct UtilityBarTileIcon: View {
                     : Color(red: 0.176, green: 0.212, blue: 0.278),
                 symbolName: "rectangle.split.2x1.fill",
                 symbolScale: 0.50
+            )
+        case .downloads:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.247, green: 0.729, blue: 1.000)
+                    : Color(red: 0.310, green: 0.380, blue: 0.480),
+                bottomColor: isActive
+                    ? Color(red: 0.039, green: 0.518, blue: 1.000)
+                    : Color(red: 0.165, green: 0.212, blue: 0.282),
+                symbolName: "arrow.down.circle.fill",
+                symbolScale: 0.54
             )
         case .cloudSync:
             GradientSymbolTileIcon(

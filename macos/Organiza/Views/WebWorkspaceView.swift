@@ -44,7 +44,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
-    var onDownloadRecorded: ((String) -> Void)?
+    var onDownloadRecorded: ((SidebarTab, URL) -> Void)?
 
     private(set) var initialURLString: String
     private(set) var hasStartedInitialLoad = false
@@ -558,7 +558,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     }
 
     private func recordCompletedDownload(url: URL) {
-        onDownloadRecorded?(url.lastPathComponent)
+        onDownloadRecorded?(tab, url)
         showDownloadToast(
             WebDownloadToast(
                 filename: url.lastPathComponent,

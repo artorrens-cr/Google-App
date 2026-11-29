@@ -30,6 +30,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidAccountColor(color) {
+      return color is string && color in ['green', 'blue', 'amber', 'purple', 'rose', 'cyan'];
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -59,8 +63,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly(
           isCreate
-            ? ['ownerId', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt']
-            : ['ownerId', 'odooURL', 'teamsURL', 'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt']
+            ? [
+                'ownerId',
+                'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
+                'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+                'updatedAt'
+              ]
+            : [
+                'ownerId', 'odooURL', 'teamsURL',
+                'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
+                'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+                'updatedAt'
+              ]
         )
         && data.ownerId is string
         && data.ownerId == userId
@@ -71,6 +85,9 @@ service cloud.firestore {
         && data.whatsapp1Label is string && data.whatsapp1Label.size() <= 60
         && data.whatsapp2Label is string && data.whatsapp2Label.size() <= 60
         && data.whatsapp3Label is string && data.whatsapp3Label.size() <= 60
+        && (!('whatsapp1Color' in data) || isValidAccountColor(data.whatsapp1Color))
+        && (!('whatsapp2Color' in data) || isValidAccountColor(data.whatsapp2Color))
+        && (!('whatsapp3Color' in data) || isValidAccountColor(data.whatsapp3Color))
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -105,7 +122,9 @@ service cloud.firestore {
           && isValidWorkspaceSettings(incoming(), userId, false)
           && incoming().ownerId == existing().ownerId
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label', 'updatedAt'
+            'whatsapp1Label', 'whatsapp2Label', 'whatsapp3Label',
+            'whatsapp1Color', 'whatsapp2Color', 'whatsapp3Color',
+            'updatedAt'
           ]);
         allow delete: if false;
       }

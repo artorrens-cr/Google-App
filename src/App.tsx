@@ -4,8 +4,10 @@ import {
   Bell,
   Check,
   Copy,
+  Download,
   ExternalLink,
   LogOut,
+  Menu,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +25,14 @@ import {
   subscribeWorkspace,
 } from './firestoreSync';
 import {loadWorkspace, saveWorkspace} from './storage';
-import {TabId, WorkspaceSettings, WorkspaceState} from './types';
+import {
+  ACCOUNT_COLOR_OPTIONS,
+  AccountColorKey,
+  getAccountColorMeta,
+  TabId,
+  WorkspaceSettings,
+  WorkspaceState,
+} from './types';
 
 const WHATSAPP_TABS: TabId[] = ['whatsapp1', 'whatsapp2', 'whatsapp3'];
 
@@ -143,6 +152,17 @@ export default function App() {
     }
   };
 
+  const tabColor = (id: TabId): AccountColorKey => {
+    switch (id) {
+      case 'whatsapp1':
+        return workspace.settings.whatsapp1Color || 'green';
+      case 'whatsapp2':
+        return workspace.settings.whatsapp2Color || 'blue';
+      case 'whatsapp3':
+        return workspace.settings.whatsapp3Color || 'amber';
+    }
+  };
+
   const tabSlotNumber = (id: TabId): string => {
     switch (id) {
       case 'whatsapp1':
@@ -230,6 +250,19 @@ export default function App() {
     }
   };
 
+  const updateAccountColor = (tab: TabId, color: AccountColorKey) => {
+    const nextSettings: WorkspaceSettings = {
+      ...workspace.settings,
+      ...(tab === 'whatsapp1' ? {whatsapp1Color: color} : {}),
+      ...(tab === 'whatsapp2' ? {whatsapp2Color: color} : {}),
+      ...(tab === 'whatsapp3' ? {whatsapp3Color: color} : {}),
+    };
+    setWorkspace({settings: nextSettings});
+    if (user) {
+      void saveSettingsRemote(user.uid, nextSettings);
+    }
+  };
+
   const saveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned: WorkspaceSettings = {
@@ -239,6 +272,9 @@ export default function App() {
         draftSettings.whatsapp2Label.trim().slice(0, LIMITS.LABEL_MAX) || 'WhatsApp 2',
       whatsapp3Label:
         draftSettings.whatsapp3Label.trim().slice(0, LIMITS.LABEL_MAX) || 'WhatsApp 3',
+      whatsapp1Color: draftSettings.whatsapp1Color || 'green',
+      whatsapp2Color: draftSettings.whatsapp2Color || 'blue',
+      whatsapp3Color: draftSettings.whatsapp3Color || 'amber',
     };
     setWorkspace({settings: cleaned});
     if (user) {
@@ -317,31 +353,40 @@ export default function App() {
   ) => {
     const unread = unreadCounts[tab] ?? 0;
     const label = tabLabel(tab);
+    const colorKey = tabColor(tab);
+    const colorMeta = getAccountColorMeta(colorKey);
     return (
       <button
         key={tab}
         type="button"
         title={label}
         onClick={() => onSelect(tab)}
-        className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1 transition-all ${
+        className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1 transition-all ${
           selected
             ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
             : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
         }`}
       >
         <div className="relative flex items-center justify-center">
-          <WhatsAppAppIcon className={compact ? 'h-5 w-5' : 'h-6 w-6'} />
+          <WhatsAppAppIcon className={compact ? 'h-5 w-5' : 'h-6 w-6'} colorKey={colorKey} />
           {unread > 0 && (
             <span className="absolute -right-1.5 -top-1 rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold leading-[14px] text-white tabular-nums ring-1 ring-[#16171a]">
               {unread > 99 ? '99+' : unread}
             </span>
           )}
         </div>
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{backgroundColor: colorMeta.hex}}
+        />
         <span className="max-w-[120px] truncate text-[12px] font-medium">
           {label}
         </span>
         {selected && (
-          <span className="absolute -bottom-1 left-1/2 h-[2.5px] w-4 -translate-x-1/2 rounded-full bg-[#25D366]" />
+          <span
+            className="absolute -bottom-1 left-1/2 h-[2.5px] w-5 -translate-x-1/2 rounded-full"
+            style={{backgroundColor: colorMeta.hex}}
+          />
         )}
       </button>
     );
@@ -352,15 +397,22 @@ export default function App() {
     const slot = tabSlotNumber(tab);
     const unread = unreadCounts[tab] ?? 0;
     const sessionUUID = SESSION_UUIDS[tab];
+    const colorKey = tabColor(tab);
+    const colorMeta = getAccountColorMeta(colorKey);
 
     return (
-      <div className="flex h-full flex-col justify-between overflow-y-auto bg-[#16171a] p-6 lg:p-8">
-        <div className="mx-auto w-full max-w-2xl space-y-5">
+      <div className="flex h-full flex-col overflow-y-auto bg-[#16171a]">
+        <div className="h-[3px] w-full shrink-0" style={{backgroundColor: colorMeta.hex}} />
+        <div className="mx-auto w-full max-w-2xl space-y-5 p-6 lg:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#1d1f23] p-5">
             <div className="flex items-center gap-3.5">
-              <WhatsAppAppIcon className="h-11 w-11 shrink-0" />
+              <WhatsAppAppIcon className="h-11 w-11 shrink-0" colorKey={colorKey} />
               <div>
                 <div className="flex items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{backgroundColor: colorMeta.hex}}
+                  />
                   <h2 className="text-[17px] font-semibold tracking-tight text-[#f5f5f7]">
                     {label}
                   </h2>
@@ -371,7 +423,7 @@ export default function App() {
                   )}
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-[#98989f]">
-                  Cuenta #{slot} · Sesión persistente independiente en WhatsApp + para macOS
+                  Cuenta #{slot} · Color {colorMeta.label} · Sesión persistente en macOS
                 </p>
               </div>
             </div>
@@ -380,7 +432,8 @@ export default function App() {
               href="https://web.whatsapp.com"
               target="_blank"
               rel="noreferrer"
-              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#25D366] px-3.5 py-2 text-[12.5px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90"
+              style={{backgroundColor: colorMeta.bottomHex}}
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Abrir WhatsApp Web
@@ -390,7 +443,7 @@ export default function App() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
               <div className="text-[11.5px] font-medium text-[#98989f]">
-                Nombre visible de la cuenta
+                Nombre y color identificador
               </div>
               <input
                 type="text"
@@ -404,9 +457,28 @@ export default function App() {
                   }
                 }}
                 placeholder={`WhatsApp ${slot}`}
-                className="mt-2 w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
+                className="mt-2 w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-white/30"
               />
-              <p className="mt-1.5 text-[11.5px] text-[#98989f]">
+              <div className="mt-3 flex items-center gap-2">
+                {ACCOUNT_COLOR_OPTIONS.map((option) => {
+                  const selected = option.key === colorKey;
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      title={option.label}
+                      onClick={() => updateAccountColor(tab, option.key)}
+                      className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
+                        selected ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#1d1f23]' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{backgroundColor: option.hex}}
+                    >
+                      {selected && <Check className="h-3.5 w-3.5 text-white drop-shadow" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11.5px] text-[#98989f]">
                 Se sincroniza entre tus Macs al conectar Firebase.
               </p>
             </div>
@@ -426,7 +498,7 @@ export default function App() {
                   onClick={() => simulateUnreadMessage(tab)}
                   className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-3 py-2 text-[12px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
                 >
-                  <Bell className="h-3.5 w-3.5 text-[#25D366]" />
+                  <Bell className="h-3.5 w-3.5" style={{color: colorMeta.hex}} />
                   Probar badge
                 </button>
                 <button
@@ -438,8 +510,30 @@ export default function App() {
                   Limpiar
                 </button>
               </div>
-              <p className="mt-1.5 text-[11.5px] text-[#98989f]">
-                En la app nativa macOS el contador y alertas llegan directo desde WhatsApp Web.
+              <p className="mt-2 text-[11.5px] text-[#98989f]">
+                En macOS también verás el total y acceso directo desde la barra de menú superior.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#f5f5f7]">
+                <Menu className="h-4 w-4 text-[#3FB9FF]" />
+                Barra de menú de macOS
+              </div>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[#98989f]">
+                Cambia rápido entre tus 3 cuentas de WhatsApp desde el ícono superior junto al reloj, incluso con la ventana cerrada.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#f5f5f7]">
+                <Download className="h-4 w-4 text-[#25D366]" />
+                Historial reciente de descargas
+              </div>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[#98989f]">
+                La app de Mac registra automáticamente los archivos recibidos en Descargas para abrirlos o ubicarlos en Finder con un clic.
               </p>
             </div>
           </div>
@@ -455,7 +549,7 @@ export default function App() {
               <div>
                 <div className="text-[#98989f]">Funciones activas en Mac</div>
                 <div className="mt-1 text-[#d1d1d6]">
-                  Ticks de lectura, descargas nativas y ahorro de RAM
+                  Ticks de lectura, ahorro de RAM y color por cuenta
                 </div>
               </div>
             </div>
@@ -642,40 +736,73 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="text-[12.5px] font-medium text-[#d1d1d6]">
-                  Nombres de las 3 cuentas de WhatsApp
+                  Nombre y color de las 3 cuentas
                 </div>
-                <input
-                  type="text"
-                  maxLength={LIMITS.LABEL_MAX}
-                  value={draftSettings.whatsapp1Label}
-                  onChange={(e) =>
-                    setDraftSettings((s) => ({...s, whatsapp1Label: e.target.value}))
-                  }
-                  placeholder="WhatsApp 1"
-                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
-                />
-                <input
-                  type="text"
-                  maxLength={LIMITS.LABEL_MAX}
-                  value={draftSettings.whatsapp2Label}
-                  onChange={(e) =>
-                    setDraftSettings((s) => ({...s, whatsapp2Label: e.target.value}))
-                  }
-                  placeholder="WhatsApp 2"
-                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
-                />
-                <input
-                  type="text"
-                  maxLength={LIMITS.LABEL_MAX}
-                  value={draftSettings.whatsapp3Label}
-                  onChange={(e) =>
-                    setDraftSettings((s) => ({...s, whatsapp3Label: e.target.value}))
-                  }
-                  placeholder="WhatsApp 3"
-                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
-                />
+
+                {([
+                  {
+                    labelKey: 'whatsapp1Label',
+                    colorKey: 'whatsapp1Color',
+                    placeholder: 'WhatsApp 1',
+                  },
+                  {
+                    labelKey: 'whatsapp2Label',
+                    colorKey: 'whatsapp2Color',
+                    placeholder: 'WhatsApp 2',
+                  },
+                  {
+                    labelKey: 'whatsapp3Label',
+                    colorKey: 'whatsapp3Color',
+                    placeholder: 'WhatsApp 3',
+                  },
+                ] as const).map((slot) => (
+                  <div
+                    key={slot.labelKey}
+                    className="flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#16171a] p-2.5"
+                  >
+                    <input
+                      type="text"
+                      maxLength={LIMITS.LABEL_MAX}
+                      value={draftSettings[slot.labelKey]}
+                      onChange={(e) =>
+                        setDraftSettings((s) => ({
+                          ...s,
+                          [slot.labelKey]: e.target.value,
+                        }))
+                      }
+                      placeholder={slot.placeholder}
+                      className="min-w-0 flex-1 bg-transparent px-1.5 py-1 text-[13px] text-[#f5f5f7] outline-none"
+                    />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {ACCOUNT_COLOR_OPTIONS.map((option) => {
+                        const selected = draftSettings[slot.colorKey] === option.key;
+                        return (
+                          <button
+                            key={option.key}
+                            type="button"
+                            title={option.label}
+                            onClick={() =>
+                              setDraftSettings((s) => ({
+                                ...s,
+                                [slot.colorKey]: option.key,
+                              }))
+                            }
+                            className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform ${
+                              selected
+                                ? 'scale-110 ring-2 ring-white ring-offset-1 ring-offset-[#16171a]'
+                                : 'opacity-75 hover:opacity-100'
+                            }`}
+                            style={{backgroundColor: option.hex}}
+                          >
+                            {selected && <Check className="h-3 w-3 text-white drop-shadow" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 

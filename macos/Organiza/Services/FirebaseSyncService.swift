@@ -236,7 +236,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                 "ownerId": ["stringValue": uid],
                 "whatsapp1Label": ["stringValue": String(settings.whatsapp1Label.prefix(60))],
                 "whatsapp2Label": ["stringValue": String(settings.whatsapp2Label.prefix(60))],
-                "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))]
+                "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))],
+                "whatsapp1Color": ["stringValue": settings.whatsapp1Color.rawValue],
+                "whatsapp2Color": ["stringValue": settings.whatsapp2Color.rawValue],
+                "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue]
             ]
             try await commitWrites([
                 makeWrite(
@@ -261,10 +264,16 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         var fetchedSettings: WorkspaceSettings? = nil
         if let settingsDoc = try await getDocument(path: "users/\(uid)/settings/workspace"),
            let fields = settingsDoc["fields"] as? [String: Any] {
+            let c1 = AccountColorKey(rawValue: stringField(fields, "whatsapp1Color", default: "green")) ?? .green
+            let c2 = AccountColorKey(rawValue: stringField(fields, "whatsapp2Color", default: "blue")) ?? .blue
+            let c3 = AccountColorKey(rawValue: stringField(fields, "whatsapp3Color", default: "amber")) ?? .amber
             fetchedSettings = WorkspaceSettings(
                 whatsapp1Label: stringField(fields, "whatsapp1Label", default: "WhatsApp 1"),
                 whatsapp2Label: stringField(fields, "whatsapp2Label", default: "WhatsApp 2"),
-                whatsapp3Label: stringField(fields, "whatsapp3Label", default: "WhatsApp 3")
+                whatsapp3Label: stringField(fields, "whatsapp3Label", default: "WhatsApp 3"),
+                whatsapp1Color: c1,
+                whatsapp2Color: c2,
+                whatsapp3Color: c3
             )
         }
 
@@ -277,7 +286,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         let updateFields: [String: Any] = [
             "whatsapp1Label": ["stringValue": String(settings.whatsapp1Label.prefix(60))],
             "whatsapp2Label": ["stringValue": String(settings.whatsapp2Label.prefix(60))],
-            "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))]
+            "whatsapp3Label": ["stringValue": String(settings.whatsapp3Label.prefix(60))],
+            "whatsapp1Color": ["stringValue": settings.whatsapp1Color.rawValue],
+            "whatsapp2Color": ["stringValue": settings.whatsapp2Color.rawValue],
+            "whatsapp3Color": ["stringValue": settings.whatsapp3Color.rawValue]
         ]
         do {
             try await commitWrites([
@@ -286,7 +298,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
                     fields: updateFields,
                     serverTimestampFields: ["updatedAt"],
                     existsPrecondition: true,
-                    updateMaskFields: ["whatsapp1Label", "whatsapp2Label", "whatsapp3Label"]
+                    updateMaskFields: [
+                        "whatsapp1Label", "whatsapp2Label", "whatsapp3Label",
+                        "whatsapp1Color", "whatsapp2Color", "whatsapp3Color"
+                    ]
                 )
             ])
         } catch let FirebaseSyncError.httpError(code, _) where code == 404 || code == 400 {
