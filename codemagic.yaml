@@ -1,6 +1,6 @@
 workflows:
-  macos-organiza-build:
-    name: Organiza macOS Build
+  macos-whatsapp-plus-build:
+    name: WhatsApp + macOS Build
     max_build_duration: 30
     instance_type: mac_mini_m2
     environment:
@@ -12,7 +12,7 @@ workflows:
       - name: Generate Xcode Project
         script: |
           xcodegen generate --spec macos/project.yml
-      - name: Build Organiza.app (Personal / Unsigned)
+      - name: Build WhatsApp +.app (Personal / Unsigned)
         script: |
           BUILD_NUM="${CM_BUILD_NUMBER:-${BUILD_NUMBER:-}}"
           if [ -z "$BUILD_NUM" ]; then
@@ -32,16 +32,16 @@ workflows:
       - name: Package .app and .dmg
         script: |
           mkdir -p artifacts
-          ditto build/Build/Products/Release/Organiza.app artifacts/Organiza.app
-          if [ ! -f artifacts/Organiza.app/Contents/Resources/AppIcon.icns ]; then
+          ditto "build/Build/Products/Release/WhatsApp +.app" "artifacts/WhatsApp +.app"
+          if [ ! -f "artifacts/WhatsApp +.app/Contents/Resources/AppIcon.icns" ]; then
             mkdir -p /tmp/AppIcon.iconset
             cp macos/Organiza/Assets.xcassets/AppIcon.appiconset/*.png /tmp/AppIcon.iconset/
-            iconutil -c icns /tmp/AppIcon.iconset -o artifacts/Organiza.app/Contents/Resources/AppIcon.icns
+            iconutil -c icns /tmp/AppIcon.iconset -o "artifacts/WhatsApp +.app/Contents/Resources/AppIcon.icns"
           fi
-          codesign --force --deep --sign - artifacts/Organiza.app
-          touch artifacts/Organiza.app
-          ditto -c -k --sequesterRsrc --keepParent artifacts/Organiza.app artifacts/Organiza-macOS.zip
-          hdiutil create -volname "Organiza" -srcfolder artifacts/Organiza.app -ov -format UDZO artifacts/Organiza-macOS.dmg
+          codesign --force --deep --sign - "artifacts/WhatsApp +.app"
+          touch "artifacts/WhatsApp +.app"
+          ditto -c -k --sequesterRsrc --keepParent "artifacts/WhatsApp +.app" artifacts/WhatsAppPlus-macOS.zip
+          hdiutil create -volname "WhatsApp +" -srcfolder "artifacts/WhatsApp +.app" -ov -format UDZO artifacts/WhatsAppPlus-macOS.dmg
     artifacts:
-      - artifacts/Organiza-macOS.dmg
-      - artifacts/Organiza-macOS.zip
+      - artifacts/WhatsAppPlus-macOS.dmg
+      - artifacts/WhatsAppPlus-macOS.zip

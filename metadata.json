@@ -1,6 +1,6 @@
 {
   "name": "Organiza",
-  "description": "Entorno de organizaciones para macOS con tareas, notas, mantenimiento y 3 cuentas activas de WhatsApp.",
+  "description": "WhatsApp + para macOS con 3 cuentas activas e independientes de WhatsApp Web, modo dos monitores y sincronización en la nube.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

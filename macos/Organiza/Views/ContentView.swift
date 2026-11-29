@@ -101,10 +101,6 @@ struct ContentView: View {
         store.activeTab(for: role == .primary ? .secondary : .primary)
     }
 
-    private var isYouTubeDropdownVisibleHere: Bool {
-        store.showYouTubeMusicBrowser && store.youtubeMusicDropdownRole == role
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             TopBarView(
@@ -113,65 +109,40 @@ struct ContentView: View {
                 showingSettingsSheet: $showingSettingsSheet
             )
 
-            ZStack(alignment: .top) {
-                ZStack {
-                    Group {
-                        switch currentTab {
-                        case .tasks:
-                            TasksView()
-                        case .notes:
-                            NotesView()
-                        case .maintenance:
-                            MaintenanceView()
-                        default:
-                            EmptyView()
-                        }
-                    }
-                    .opacity(currentTab.isWebTab ? 0 : 1)
-                    .allowsHitTesting(!currentTab.isWebTab)
-
-                    ForEach(webTabs) { tab in
-                        if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {
-                            ContentUnavailableView(
-                                "Abierto en la otra ventana",
-                                systemImage: "rectangle.split.2x1",
-                                description: Text("Esta pestaña se está mostrando en la otra ventana.")
-                            )
-                            .overlay(alignment: .bottom) {
-                                Button("Traer a esta ventana") {
-                                    store.selectTab(tab, for: role)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(OrganizaTheme.primaryBlue)
-                                .padding(.bottom, 40)
+            ZStack {
+                ForEach(webTabs) { tab in
+                    if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {
+                        ContentUnavailableView(
+                            "Abierto en la otra ventana",
+                            systemImage: "rectangle.split.2x1",
+                            description: Text("Esta cuenta se está mostrando en la otra ventana.")
+                        )
+                        .overlay(alignment: .bottom) {
+                            Button("Traer a esta ventana") {
+                                store.selectTab(tab, for: role)
                             }
-                        } else if !(store.isSecondMonitorOpen && otherTab == tab),
-                                  (role == .primary || currentTab == tab),
-                                  let controller = store.controller(for: tab),
-                                  let sessionId = store.webSessionUUIDs[tab] {
-                            WebWorkspaceContainer(
-                                controller: controller,
-                                title: store.label(for: tab),
-                                configuredURL: store.urlString(for: tab),
-                                sessionUUID: sessionId,
-                                isConfigurableURL: false,
-                                isActive: currentTab == tab,
-                                refreshNonce: store.webHostRefreshNonce,
-                                onUpdateConfiguredURL: { _ in }
-                            )
-                            .opacity(currentTab == tab ? 1 : 0)
-                            .allowsHitTesting(currentTab == tab)
-                            .zIndex(currentTab == tab ? 1 : 0)
+                            .buttonStyle(.borderedProminent)
+                            .tint(OrganizaTheme.whatsappGreen)
+                            .padding(.bottom, 40)
                         }
+                    } else if !(store.isSecondMonitorOpen && otherTab == tab),
+                              (role == .primary || currentTab == tab),
+                              let controller = store.controller(for: tab),
+                              let sessionId = store.webSessionUUIDs[tab] {
+                        WebWorkspaceContainer(
+                            controller: controller,
+                            title: store.label(for: tab),
+                            configuredURL: store.urlString(for: tab),
+                            sessionUUID: sessionId,
+                            isConfigurableURL: false,
+                            isActive: currentTab == tab,
+                            refreshNonce: store.webHostRefreshNonce,
+                            onUpdateConfiguredURL: { _ in }
+                        )
+                        .opacity(currentTab == tab ? 1 : 0)
+                        .allowsHitTesting(currentTab == tab)
+                        .zIndex(currentTab == tab ? 1 : 0)
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(OrganizaTheme.canvasBg)
-
-                if isYouTubeDropdownVisibleHere {
-                    YouTubeMusicBrowserPanel()
-                        .frame(width: 430, height: 520)
-                        .padding(.top, 10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

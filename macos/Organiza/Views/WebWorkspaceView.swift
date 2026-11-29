@@ -43,7 +43,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
-    var onMusicStateChange: ((YouTubeMusicState) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
     var onDownloadRecorded: ((String) -> Void)?
 
@@ -267,23 +266,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         )
         contentController.addUserScript(downloadScript)
 
-        if tab == .whatsapp1 || tab == .whatsapp2 || tab == .whatsapp3 {
-            let waTicksScript = WKUserScript(
-                source: Self.whatsappReadTicksBridgeScript,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            )
-            contentController.addUserScript(waTicksScript)
-        }
-
-        if tab == .youtubeMusic {
-            let musicScript = WKUserScript(
-                source: Self.musicStateBridgeScript,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            )
-            contentController.addUserScript(musicScript)
-        }
+        let waTicksScript = WKUserScript(
+            source: Self.whatsappReadTicksBridgeScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
+        contentController.addUserScript(waTicksScript)
         config.userContentController = contentController
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -297,9 +285,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         let weakHandler = WeakScriptMessageHandler(delegate: self)
         contentController.add(weakHandler, name: "organizaNotify")
         contentController.add(weakHandler, name: "organizaDownload")
-        if tab == .youtubeMusic {
-            contentController.add(weakHandler, name: "organizaMusic")
-        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
@@ -446,22 +431,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
-    // YouTube Music quick transport helpers
-    func toggleYouTubeMusicPlayPause() {
-        ensureLoaded()
-        webView.evaluateJavaScript("document.querySelector('#play-pause-button, .play-pause-button')?.click();")
-    }
-
-    func nextYouTubeMusicTrack() {
-        ensureLoaded()
-        webView.evaluateJavaScript("document.querySelector('.next-button')?.click();")
-    }
-
-    func previousYouTubeMusicTrack() {
-        ensureLoaded()
-        webView.evaluateJavaScript("document.querySelector('.previous-button')?.click();")
-    }
-
     private func parseUnreadFromTitle(_ title: String) {
         guard tab.supportsUnreadBadge, !isSuspended, hasStartedInitialLoad else { return }
         // Matches leading "(3) WhatsApp"
@@ -551,48 +520,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     })();
     """
 
-    private static let musicStateBridgeScript = """
-    (function() {
-      if (window.__organizaMusicInstalled) return;
-      window.__organizaMusicInstalled = true;
-      let lastKey = '';
-      function pollMusic() {
-        try {
-          const meta = (navigator.mediaSession && navigator.mediaSession.metadata) ? navigator.mediaSession.metadata : null;
-          const titleEl = document.querySelector('ytmusic-player-bar .title');
-          const bylineEl = document.querySelector('ytmusic-player-bar .byline');
-          const imgEl = document.querySelector('ytmusic-player-bar img.image');
-          const video = document.querySelector('video');
-
-          const title = (meta && meta.title) || (titleEl ? titleEl.textContent.trim() : '') || '';
-          const artist = (meta && meta.artist) || (bylineEl ? bylineEl.textContent.trim() : '') || '';
-          const artwork = (meta && meta.artwork && meta.artwork.length > 0 ? meta.artwork[meta.artwork.length - 1].src : '') || (imgEl ? imgEl.src : '') || '';
-          const isPlaying = video ? (!video.paused && !video.ended) : false;
-          const elapsed = video && Number.isFinite(video.currentTime) ? Math.floor(video.currentTime) : 0;
-          const duration = video && Number.isFinite(video.duration) ? Math.floor(video.duration) : 0;
-          const hasTrack = title.length > 0;
-
-          const key = title + '|' + artist + '|' + artwork + '|' + isPlaying + '|' + elapsed + '|' + duration;
-          if (key !== lastKey) {
-            lastKey = key;
-            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.organizaMusic) {
-              window.webkit.messageHandlers.organizaMusic.postMessage({
-                title: title,
-                artist: artist,
-                artworkURL: artwork,
-                isPlaying: isPlaying,
-                elapsedSeconds: elapsed,
-                durationSeconds: duration,
-                hasTrack: hasTrack
-              });
-            }
-          }
-        } catch (e) {}
-      }
-      setInterval(pollMusic, 1000);
-    })();
-    """
-
     // MARK: - WKScriptMessageHandler
 
     nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -602,24 +529,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 let title = (dict["title"] as? String) ?? ""
                 let body = (dict["body"] as? String) ?? ""
                 self.onWebNotification?(self.tab, title, body)
-            } else if message.name == "organizaMusic" {
-                let title = (dict["title"] as? String) ?? ""
-                let artist = (dict["artist"] as? String) ?? ""
-                let artworkURL = (dict["artworkURL"] as? String) ?? ""
-                let isPlaying = (dict["isPlaying"] as? Bool) ?? false
-                let elapsed = (dict["elapsedSeconds"] as? Double) ?? 0
-                let duration = (dict["durationSeconds"] as? Double) ?? 0
-                let hasTrack = (dict["hasTrack"] as? Bool) ?? false
-                let state = YouTubeMusicState(
-                    title: title.isEmpty ? "YouTube Music" : title,
-                    artist: artist.isEmpty ? (hasTrack ? "YouTube Music" : "Listo para reproducir") : artist,
-                    artworkURL: artworkURL,
-                    isPlaying: isPlaying,
-                    elapsedSeconds: elapsed,
-                    durationSeconds: duration,
-                    hasTrack: hasTrack
-                )
-                self.onMusicStateChange?(state)
             } else if message.name == "organizaDownload" {
                 let rawFilename = (dict["filename"] as? String) ?? "archivo"
                 let base64 = (dict["base64"] as? String) ?? ""
@@ -903,8 +812,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             host.contains("googleusercontent.com") ||
             host.contains("appleid.apple.com") ||
             host.contains("idmsa.apple.com") ||
-            host.contains("s3.amazonaws.com") ||
-            host.contains("youtube.com")
+            host.contains("s3.amazonaws.com")
     }
 
     func webView(

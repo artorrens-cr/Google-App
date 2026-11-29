@@ -1,92 +1,37 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {onAuthStateChanged, signOut, User} from 'firebase/auth';
 import {
   Bell,
   Check,
-  CheckCircle2,
-  Circle,
   Copy,
   ExternalLink,
   LogOut,
-  Plus,
-  Search,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
-  CalculatorAppIcon,
   CloudSyncAppIcon,
   DualMonitorAppIcon,
-  MaintenanceAppIcon,
-  NotesAppIcon,
   SettingsAppIcon,
-  TasksAppIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
-import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
-import {NotesWorkspace} from './components/NotesWorkspace';
-import {YouTubeMusicMiniPlayer} from './components/YouTubeMusicMiniPlayer';
+import {auth, signInWithGoogleWorkspace} from './firebase';
 import {
-  auth,
-  signInWithGoogleWorkspace,
-} from './firebase';
-import {
-  createMaintenanceRemote,
-  createNoteFolderRemote,
-  createNoteRemote,
-  createTaskRemote,
-  deleteMaintenanceRemote,
-  deleteNoteFolderRemote,
-  deleteNoteRemote,
-  deleteTaskRemote,
   ensureUserBootstrap,
   LIMITS,
   saveSettingsRemote,
   subscribeWorkspace,
-  updateMaintenanceStatusRemote,
-  updateNoteFolderRemote,
-  updateNoteRemote,
-  updateTaskStatusRemote,
 } from './firestoreSync';
 import {loadWorkspace, saveWorkspace} from './storage';
-import {
-  MaintenanceJob,
-  MaintenanceStatus,
-  MaintenanceType,
-  NoteFolder,
-  NoteFolderColor,
-  NoteItem,
-  TabId,
-  TaskItem,
-  TaskPriority,
-  TaskStatus,
-  WorkspaceSettings,
-  WorkspaceState,
-} from './types';
+import {TabId, WorkspaceSettings, WorkspaceState} from './types';
 
-const TASK_PRIORITIES: TaskPriority[] = ['Baja', 'Media', 'Alta', 'Urgente'];
-const TASK_STATUSES: TaskStatus[] = ['Pendiente', 'En progreso', 'Completada'];
-const MAINTENANCE_TYPES: MaintenanceType[] = ['Preventivo', 'Correctivo', 'Inspección'];
-const MAINTENANCE_STATUSES: MaintenanceStatus[] = [
-  'Programado',
-  'En ejecución',
-  'Completado',
-  'Pospuesto',
-];
+const WHATSAPP_TABS: TabId[] = ['whatsapp1', 'whatsapp2', 'whatsapp3'];
 
-const SESSION_UUIDS: Record<'whatsapp1' | 'whatsapp2' | 'whatsapp3', string> = {
+const SESSION_UUIDS: Record<TabId, string> = {
   whatsapp1: 'A0000001-0000-0000-0000-000000000003',
   whatsapp2: 'A0000001-0000-0000-0000-000000000004',
   whatsapp3: 'A0000001-0000-0000-0000-000000000005',
 };
-
-function generateFirestoreId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}_${crypto.randomUUID()}`;
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-}
 
 function buildMacSyncPayload(user: User): string {
   const raw = user.toJSON() as {stsTokenManager?: {refreshToken?: string}};
@@ -105,16 +50,14 @@ function buildMacSyncPayload(user: User): string {
 
 export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
-  const [activeTab, setActiveTab] = useState<TabId>('tasks');
+  const [activeTab, setActiveTab] = useState<TabId>('whatsapp1');
   const [dualMonitorMode, setDualMonitorMode] = useState(false);
-  const [secondaryTab, setSecondaryTab] = useState<TabId>('whatsapp1');
-  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [secondaryTab, setSecondaryTab] = useState<TabId>('whatsapp2');
   const [codemagicOpen, setCodemagicOpen] = useState(false);
 
-  // Unread badges for 3 WhatsApp accounts
-  const [unreadCounts, setUnreadCounts] = useState<Partial<Record<TabId, number>>>({
-    whatsapp1: 3,
-    whatsapp2: 1,
+  const [unreadCounts, setUnreadCounts] = useState<Record<TabId, number>>({
+    whatsapp1: 0,
+    whatsapp2: 0,
     whatsapp3: 0,
   });
 
@@ -129,29 +72,6 @@ export default function App() {
   const isMacAuthMode =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('macos_auth') === '1';
-
-  // Tasks UI state
-  const [taskSearch, setTaskSearch] = useState('');
-  const [taskFilter, setTaskFilter] = useState<TaskStatus | 'Todas'>('Todas');
-  const [taskModalOpen, setTaskModalOpen] = useState(false);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskDetails, setNewTaskDetails] = useState('');
-  const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>('Media');
-  const [newTaskDueDate, setNewTaskDueDate] = useState('2026-11-30');
-
-  // Notes UI state
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const noteSaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
-  // Maintenance UI state
-  const [maintFilter, setMaintFilter] = useState<MaintenanceStatus | 'Todos'>('Todos');
-  const [maintModalOpen, setMaintModalOpen] = useState(false);
-  const [newMaintTitle, setNewMaintTitle] = useState('');
-  const [newMaintAsset, setNewMaintAsset] = useState('');
-  const [newMaintType, setNewMaintType] = useState<MaintenanceType>('Preventivo');
-  const [newMaintAssignee, setNewMaintAssignee] = useState('');
-  const [newMaintDate, setNewMaintDate] = useState('2026-11-30');
-  const [newMaintNotes, setNewMaintNotes] = useState('');
 
   // Settings modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -185,18 +105,6 @@ export default function App() {
         onSettings: (settings) => {
           setWorkspace((prev) => ({...prev, settings}));
         },
-        onTasks: (tasks) => {
-          setWorkspace((prev) => ({...prev, tasks}));
-        },
-        onNoteFolders: (noteFolders) => {
-          setWorkspace((prev) => ({...prev, noteFolders}));
-        },
-        onNotes: (notes) => {
-          setWorkspace((prev) => ({...prev, notes}));
-        },
-        onMaintenance: (maintenanceJobs) => {
-          setWorkspace((prev) => ({...prev, maintenanceJobs}));
-        },
       });
     })();
 
@@ -221,442 +129,122 @@ export default function App() {
       email: user.email || '',
       displayName: user.displayName || '',
     });
-    window.location.href = `organiza://auth?${params.toString()}`;
+    window.location.href = `whatsappplus://auth?${params.toString()}`;
   }, [isMacAuthMode, authReady, user]);
 
-  const sortedNotes = useMemo(() => {
-    return [...workspace.notes]
-      .filter((n) => !n.isTrashed)
-      .sort((a, b) => {
-        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-        return b.updatedAt.localeCompare(a.updatedAt);
-      });
-  }, [workspace.notes]);
-
-  const sortedMaintenance = useMemo(() => {
-    return [...workspace.maintenanceJobs].sort((a, b) =>
-      a.scheduledDate.localeCompare(b.scheduledDate),
-    );
-  }, [workspace.maintenanceJobs]);
-
-  useEffect(() => {
-    if (selectedNoteId && !workspace.notes.some((n) => n.id === selectedNoteId)) {
-      setSelectedNoteId(sortedNotes[0]?.id ?? null);
-    } else if (!selectedNoteId && sortedNotes.length > 0 && activeTab !== 'notes') {
-      setSelectedNoteId(sortedNotes[0].id);
+  const tabLabel = (id: TabId): string => {
+    switch (id) {
+      case 'whatsapp1':
+        return workspace.settings.whatsapp1Label || 'WhatsApp 1';
+      case 'whatsapp2':
+        return workspace.settings.whatsapp2Label || 'WhatsApp 2';
+      case 'whatsapp3':
+        return workspace.settings.whatsapp3Label || 'WhatsApp 3';
     }
-  }, [workspace.notes, sortedNotes, selectedNoteId, activeTab]);
+  };
 
-  const filteredTasks = useMemo(() => {
-    return workspace.tasks.filter((t) => {
-      const matchesStatus = taskFilter === 'Todas' || t.status === taskFilter;
-      const q = taskSearch.trim().toLowerCase();
-      const matchesSearch =
-        !q || t.title.toLowerCase().includes(q) || t.details.toLowerCase().includes(q);
-      return matchesStatus && matchesSearch;
-    });
-  }, [workspace.tasks, taskFilter, taskSearch]);
+  const tabSlotNumber = (id: TabId): string => {
+    switch (id) {
+      case 'whatsapp1':
+        return '1';
+      case 'whatsapp2':
+        return '2';
+      case 'whatsapp3':
+        return '3';
+    }
+  };
 
-  const filteredMaintenance = useMemo(() => {
-    return sortedMaintenance.filter((m) => maintFilter === 'Todos' || m.status === maintFilter);
-  }, [sortedMaintenance, maintFilter]);
-
-  // Auth Actions
-  const handleSignIn = async () => {
-    setAuthBusy(true);
+  const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setAuthBusy(true);
     try {
       await signInWithGoogleWorkspace();
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'No se pudo iniciar sesión con Google.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
     } finally {
       setAuthBusy(false);
     }
   };
 
   const handleSignOut = async () => {
+    setAuthError(null);
     await signOut(auth);
-    setWorkspace(loadWorkspace());
   };
 
-  const handleCopyMacCode = async () => {
+  const copyMacSyncPayload = async () => {
     if (!user) return;
     const payload = buildMacSyncPayload(user);
-    setMacCodeModalOpen(true);
     try {
       await navigator.clipboard.writeText(payload);
       setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      setTimeout(() => setCopiedCode(false), 2200);
     } catch {
-      if (macCodeTextareaRef.current) {
-        macCodeTextareaRef.current.select();
-        try {
-          document.execCommand('copy');
-          setCopiedCode(true);
-          setTimeout(() => setCopiedCode(false), 2000);
-        } catch {
-          // User can copy manually from the modal textarea
-        }
-      }
+      setMacCodeModalOpen(true);
     }
   };
 
-  const triggerTestNotification = async (tab: TabId, title: string) => {
-    setUnreadCounts((prev) => ({...prev, [tab]: (prev[tab] ?? 0) + 1}));
-    if (typeof Notification !== 'undefined') {
-      if (Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-      if (Notification.permission === 'granted') {
-        new Notification(title, {
-          body: 'Nuevo mensaje recibido (vista previa de notificación nativa).',
-          icon: '/organiza-icon.png',
-        });
-      }
-    }
+  const openMacSyncCodeModal = () => {
+    setMacCodeModalOpen(true);
+    void copyMacSyncPayload();
   };
 
-  // Data Handlers
-  const handleAddTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanTitle = newTaskTitle.trim().slice(0, LIMITS.TITLE_MAX);
-    if (!cleanTitle) return;
-
-    const id = generateFirestoreId('task');
-    if (user) {
-      await createTaskRemote(user.uid, id, {
-        title: cleanTitle,
-        details: newTaskDetails,
-        priority: newTaskPriority,
-        dueDate: newTaskDueDate,
-      });
+  const handleSelectPrimaryTab = (tab: TabId) => {
+    if (dualMonitorMode && tab === secondaryTab) {
+      const previous = activeTab;
+      setActiveTab(tab);
+      setSecondaryTab(previous !== tab ? previous : tab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
     } else {
-      const item: TaskItem = {
-        id,
-        title: cleanTitle,
-        details: newTaskDetails.trim().slice(0, LIMITS.DETAILS_MAX),
-        priority: newTaskPriority,
-        status: 'Pendiente',
-        dueDate: newTaskDueDate.slice(0, LIMITS.DATE_MAX),
-        createdAt: new Date().toISOString(),
-      };
-      setWorkspace((prev) => ({...prev, tasks: [item, ...prev.tasks]}));
+      setActiveTab(tab);
     }
-
-    setNewTaskTitle('');
-    setNewTaskDetails('');
-    setNewTaskPriority('Media');
-    setTaskModalOpen(false);
   };
 
-  const handleToggleTask = async (id: string) => {
-    const target = workspace.tasks.find((t) => t.id === id);
-    if (!target) return;
-    const nextStatus: TaskStatus = target.status === 'Completada' ? 'Pendiente' : 'Completada';
-    if (user) {
-      await updateTaskStatusRemote(user.uid, id, nextStatus);
+  const handleSelectSecondaryTab = (tab: TabId) => {
+    if (dualMonitorMode && tab === activeTab) {
+      const previous = secondaryTab;
+      setSecondaryTab(tab);
+      setActiveTab(previous !== tab ? previous : tab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
     } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) => (t.id === id ? {...t, status: nextStatus} : t)),
-      }));
+      setSecondaryTab(tab);
     }
   };
 
-  const handleUpdateTaskStatus = async (id: string, status: TaskStatus) => {
-    if (user) {
-      await updateTaskStatusRemote(user.uid, id, status);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) => (t.id === id ? {...t, status} : t)),
-      }));
+  const toggleDualMonitor = () => {
+    if (!dualMonitorMode && secondaryTab === activeTab) {
+      setSecondaryTab(activeTab === 'whatsapp1' ? 'whatsapp2' : 'whatsapp1');
     }
+    setDualMonitorMode((prev) => !prev);
   };
 
-  const handleDeleteTask = async (id: string) => {
-    if (user) {
-      await deleteTaskRemote(user.uid, id);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        tasks: prev.tasks.filter((t) => t.id !== id),
-      }));
-    }
-  };
-
-  const handleCreateNoteFolder = async (input: {
-    name: string;
-    parentId: string;
-    color: NoteFolderColor;
-  }): Promise<NoteFolder | null> => {
-    const cleanName = input.name.trim().slice(0, LIMITS.FOLDER_NAME_MAX);
-    if (!cleanName) return null;
-    const id = generateFirestoreId('folder');
-    const now = new Date().toISOString();
-    const nextOrder =
-      workspace.noteFolders.reduce((max, f) => Math.max(max, f.sortOrder), -1) + 1;
-    const folder: NoteFolder = {
-      id,
-      name: cleanName,
-      parentId: input.parentId,
-      color: input.color,
-      icon: 'folder',
-      sortOrder: nextOrder,
-      createdAt: now,
-      updatedAt: now,
+  const updateAccountLabel = (tab: TabId, value: string) => {
+    const fallback = `WhatsApp ${tabSlotNumber(tab)}`;
+    const nextValue = value.trim().slice(0, LIMITS.LABEL_MAX) || fallback;
+    const nextSettings: WorkspaceSettings = {
+      ...workspace.settings,
+      ...(tab === 'whatsapp1' ? {whatsapp1Label: nextValue} : {}),
+      ...(tab === 'whatsapp2' ? {whatsapp2Label: nextValue} : {}),
+      ...(tab === 'whatsapp3' ? {whatsapp3Label: nextValue} : {}),
     };
+    setWorkspace({settings: nextSettings});
     if (user) {
-      await createNoteFolderRemote(user.uid, id, {
-        name: cleanName,
-        parentId: input.parentId,
-        color: input.color,
-        icon: 'folder',
-        sortOrder: nextOrder,
-      });
-    } else {
-      setWorkspace((prev) => ({...prev, noteFolders: [...prev.noteFolders, folder]}));
-    }
-    return folder;
-  };
-
-  const handleUpdateNoteFolder = async (
-    id: string,
-    patch: Partial<Pick<NoteFolder, 'name' | 'color'>>,
-  ) => {
-    if (user) {
-      await updateNoteFolderRemote(user.uid, id, patch);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        noteFolders: prev.noteFolders.map((f) =>
-          f.id === id ? {...f, ...patch, updatedAt: new Date().toISOString()} : f,
-        ),
-      }));
+      void saveSettingsRemote(user.uid, nextSettings);
     }
   };
 
-  const handleDeleteNoteFolder = async (id: string) => {
-    if (user) {
-      const impactedNotes = workspace.notes.filter((n) => n.folderId === id);
-      const childFolders = workspace.noteFolders.filter((f) => f.parentId === id);
-      await Promise.all([
-        ...impactedNotes.map((n) => updateNoteRemote(user.uid, n.id, {folderId: ''})),
-        ...childFolders.map((c) => updateNoteFolderRemote(user.uid, c.id, {parentId: ''})),
-      ]);
-      await deleteNoteFolderRemote(user.uid, id);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        noteFolders: prev.noteFolders
-          .filter((f) => f.id !== id)
-          .map((f) => (f.parentId === id ? {...f, parentId: ''} : f)),
-        notes: prev.notes.map((n) => (n.folderId === id ? {...n, folderId: ''} : n)),
-      }));
-    }
-  };
-
-  const handleCreateNote = async (input?: {
-    title?: string;
-    content?: string;
-    folderId?: string;
-    tags?: string[];
-  }): Promise<NoteItem | null> => {
-    const id = generateFirestoreId('note');
-    const now = new Date().toISOString();
-    const note: NoteItem = {
-      id,
-      title: (input?.title ?? 'Nueva nota').slice(0, LIMITS.TITLE_MAX),
-      content: (input?.content ?? '').slice(0, LIMITS.CONTENT_MAX),
-      isPinned: false,
-      folderId: (input?.folderId ?? '').slice(0, LIMITS.ID_MAX),
-      tags: (input?.tags ?? []).slice(0, LIMITS.TAGS_MAX_COUNT),
-      isTrashed: false,
-      trashedAt: '',
-      isLocked: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-    if (user) {
-      await createNoteRemote(user.uid, id, {
-        title: note.title,
-        content: note.content,
-        isPinned: false,
-        folderId: note.folderId,
-        tags: note.tags,
-        isTrashed: false,
-        trashedAt: '',
-        isLocked: false,
-      });
-    } else {
-      setWorkspace((prev) => ({...prev, notes: [note, ...prev.notes]}));
-    }
-    setSelectedNoteId(note.id);
-    setActiveTab('notes');
-    return note;
-  };
-
-  const handleUpdateNote = (
-    id: string,
-    patch: Partial<
-      Pick<
-        NoteItem,
-        'title' | 'content' | 'isPinned' | 'folderId' | 'tags' | 'isTrashed' | 'trashedAt' | 'isLocked'
-      >
-    >,
-    immediate = false,
-  ) => {
-    const clampedPatch: Partial<NoteItem> = {...patch};
-    if (clampedPatch.title !== undefined) {
-      clampedPatch.title = clampedPatch.title.slice(0, LIMITS.TITLE_MAX);
-    }
-    if (clampedPatch.content !== undefined) {
-      clampedPatch.content = clampedPatch.content.slice(0, LIMITS.CONTENT_MAX);
-    }
-
-    setWorkspace((prev) => ({
-      ...prev,
-      notes: prev.notes.map((n) =>
-        n.id === id ? {...n, ...clampedPatch, updatedAt: new Date().toISOString()} : n,
-      ),
-    }));
-
-    if (user) {
-      if (noteSaveTimersRef.current[id]) {
-        clearTimeout(noteSaveTimersRef.current[id]);
-      }
-      if (immediate) {
-        void updateNoteRemote(user.uid, id, clampedPatch);
-      } else {
-        noteSaveTimersRef.current[id] = setTimeout(() => {
-          void updateNoteRemote(user.uid, id, clampedPatch);
-        }, 450);
-      }
-    }
-  };
-
-  const handleDeleteNote = async (id: string) => {
-    if (selectedNoteId === id) setSelectedNoteId(null);
-    if (user) {
-      await deleteNoteRemote(user.uid, id);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        notes: prev.notes.filter((n) => n.id !== id),
-      }));
-    }
-  };
-
-  const handleCreateTaskFromNote = async (title: string, details: string) => {
-    const cleanTitle = title.trim().slice(0, LIMITS.TITLE_MAX);
-    if (!cleanTitle) return;
-    const id = generateFirestoreId('task');
-    if (user) {
-      await createTaskRemote(user.uid, id, {
-        title: cleanTitle,
-        details,
-        priority: 'Media',
-        dueDate: '',
-      });
-    } else {
-      const item: TaskItem = {
-        id,
-        title: cleanTitle,
-        details: details.trim().slice(0, LIMITS.DETAILS_MAX),
-        priority: 'Media',
-        status: 'Pendiente',
-        dueDate: '',
-        createdAt: new Date().toISOString(),
-      };
-      setWorkspace((prev) => ({...prev, tasks: [item, ...prev.tasks]}));
-    }
-  };
-
-  const handleCreateMaintFromNote = async (title: string, assetName: string, notes: string) => {
-    const cleanTitle = title.trim().slice(0, LIMITS.TITLE_MAX);
-    if (!cleanTitle) return;
-    const id = generateFirestoreId('job');
-    const today = new Date().toISOString().slice(0, 10);
-    if (user) {
-      await createMaintenanceRemote(user.uid, id, {
-        title: cleanTitle,
-        assetName: assetName || 'General',
-        type: 'Preventivo',
-        assignee: 'Sin asignar',
-        scheduledDate: today,
-        notes,
-      });
-    } else {
-      const job: MaintenanceJob = {
-        id,
-        title: cleanTitle,
-        assetName: (assetName || 'General').slice(0, LIMITS.ASSET_MAX),
-        type: 'Preventivo',
-        status: 'Programado',
-        assignee: 'Sin asignar',
-        scheduledDate: today,
-        notes: notes.slice(0, LIMITS.DETAILS_MAX),
-      };
-      setWorkspace((prev) => ({...prev, maintenanceJobs: [...prev.maintenanceJobs, job]}));
-    }
-  };
-
-  const handleAddMaintenance = async (e: React.FormEvent) => {
+  const saveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanTitle = newMaintTitle.trim().slice(0, LIMITS.TITLE_MAX);
-    if (!cleanTitle) return;
-
-    const id = generateFirestoreId('job');
+    const cleaned: WorkspaceSettings = {
+      whatsapp1Label:
+        draftSettings.whatsapp1Label.trim().slice(0, LIMITS.LABEL_MAX) || 'WhatsApp 1',
+      whatsapp2Label:
+        draftSettings.whatsapp2Label.trim().slice(0, LIMITS.LABEL_MAX) || 'WhatsApp 2',
+      whatsapp3Label:
+        draftSettings.whatsapp3Label.trim().slice(0, LIMITS.LABEL_MAX) || 'WhatsApp 3',
+    };
+    setWorkspace({settings: cleaned});
     if (user) {
-      await createMaintenanceRemote(user.uid, id, {
-        title: cleanTitle,
-        assetName: newMaintAsset,
-        type: newMaintType,
-        assignee: newMaintAssignee,
-        scheduledDate: newMaintDate,
-        notes: newMaintNotes,
-      });
-    } else {
-      const job: MaintenanceJob = {
-        id,
-        title: cleanTitle,
-        assetName: (newMaintAsset.trim() || 'Sin especificar').slice(0, LIMITS.ASSET_MAX),
-        type: newMaintType,
-        status: 'Programado',
-        assignee: (newMaintAssignee.trim() || 'Sin asignar').slice(0, LIMITS.ASSIGNEE_MAX),
-        scheduledDate: newMaintDate.slice(0, LIMITS.DATE_MAX),
-        notes: newMaintNotes.trim().slice(0, LIMITS.DETAILS_MAX),
-      };
-      setWorkspace((prev) => ({...prev, maintenanceJobs: [...prev.maintenanceJobs, job]}));
+      void saveSettingsRemote(user.uid, cleaned);
     }
-
-    setNewMaintTitle('');
-    setNewMaintAsset('');
-    setNewMaintAssignee('');
-    setNewMaintNotes('');
-    setMaintModalOpen(false);
-  };
-
-  const handleUpdateMaintStatus = async (id: string, status: MaintenanceStatus) => {
-    if (user) {
-      await updateMaintenanceStatusRemote(user.uid, id, status);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        maintenanceJobs: prev.maintenanceJobs.map((m) => (m.id === id ? {...m, status} : m)),
-      }));
-    }
-  };
-
-  const handleDeleteMaint = async (id: string) => {
-    if (user) {
-      await deleteMaintenanceRemote(user.uid, id);
-    } else {
-      setWorkspace((prev) => ({
-        ...prev,
-        maintenanceJobs: prev.maintenanceJobs.filter((m) => m.id !== id),
-      }));
-    }
+    setSettingsOpen(false);
   };
 
   const openSettingsModal = () => {
@@ -664,852 +252,379 @@ export default function App() {
     setSettingsOpen(true);
   };
 
-  const persistSettings = async (next: WorkspaceSettings) => {
-    const clean: WorkspaceSettings = {
-      whatsapp1Label: (next.whatsapp1Label.trim() || 'WhatsApp 1').slice(0, LIMITS.LABEL_MAX),
-      whatsapp2Label: (next.whatsapp2Label.trim() || 'WhatsApp 2').slice(0, LIMITS.LABEL_MAX),
-      whatsapp3Label: (next.whatsapp3Label.trim() || 'WhatsApp 3').slice(0, LIMITS.LABEL_MAX),
-    };
-    if (user) {
-      await saveSettingsRemote(user.uid, clean);
-    } else {
-      setWorkspace((prev) => ({...prev, settings: clean}));
-    }
+  const simulateUnreadMessage = (tab: TabId) => {
+    setUnreadCounts((prev) => ({
+      ...prev,
+      [tab]: (prev[tab] ?? 0) + 1,
+    }));
   };
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await persistSettings(draftSettings);
-    setSettingsOpen(false);
+  const clearUnreadMessages = (tab: TabId) => {
+    setUnreadCounts((prev) => ({
+      ...prev,
+      [tab]: 0,
+    }));
   };
-
-  const pendingTaskCount = workspace.tasks.filter((t) => t.status !== 'Completada').length;
-  const activeMaintCount = workspace.maintenanceJobs.filter(
-    (m) => m.status !== 'Completado',
-  ).length;
 
   if (isMacAuthMode) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
-        <div className="w-full max-w-md rounded-lg border border-slate-800 bg-slate-900 p-6">
-          <h1 className="text-base font-semibold text-slate-100">
-            Conectar Organiza en tu Mac
-          </h1>
-          <p className="mt-1.5 text-xs text-slate-400">
-            Inicia sesión con tu cuenta de Google para sincronizar tus tareas, notas, mantenimientos
-            y URLs entre tus Macs.
+      <div className="flex min-h-screen items-center justify-center bg-[#16171a] p-6 text-[#f5f5f7]">
+        <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#1d1f23] p-6 text-center shadow-2xl">
+          <img
+            src="/whatsapp-plus-icon.png"
+            alt="WhatsApp +"
+            className="mx-auto mb-4 h-14 w-14 rounded-2xl object-cover"
+          />
+          <h1 className="text-lg font-semibold">Conectar WhatsApp + en tu Mac</h1>
+          <p className="mt-1.5 text-[13px] text-[#98989f]">
+            Inicia sesión con tu cuenta de Google para sincronizar tus 3 cuentas de WhatsApp entre Mac y Web.
           </p>
 
-          {authError && (
-            <p className="mt-3 rounded border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs text-red-300">
-              {authError}
-            </p>
-          )}
-
-          {!user ? (
+          {user ? (
+            <div className="mt-5 space-y-3">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-300">
+                Sesión iniciada como {user.email}
+              </div>
+              <button
+                type="button"
+                onClick={openMacSyncCodeModal}
+                className="w-full rounded-lg bg-[#25D366] px-4 py-2 text-[13px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90"
+              >
+                {copiedCode ? 'Código copiado para Mac' : 'Ver / Copiar código de enlace para Mac'}
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               disabled={authBusy}
-              onClick={handleSignIn}
-              className="mt-5 w-full rounded-md bg-blue-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+              onClick={handleGoogleSignIn}
+              className="mt-5 w-full rounded-lg bg-[#25D366] px-4 py-2.5 text-[13px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {authBusy ? 'Conectando...' : 'Iniciar sesión con Google'}
+              {authBusy ? 'Conectando...' : 'Continuar con Google'}
             </button>
-          ) : (
-            <div className="mt-5 space-y-3">
-              <p className="text-xs text-emerald-400">
-                Sesión iniciada como {user.email}. Si Organiza no se abrió automáticamente, copia
-                este código y pégalo en Configuración → Sincronización en tu Mac.
-              </p>
-              <button
-                type="button"
-                onClick={handleCopyMacCode}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedCode ? 'Código copiado' : 'Copiar código para Mac'}
-              </button>
-            </div>
           )}
+          {authError && <p className="mt-3 text-[12px] text-red-400">{authError}</p>}
         </div>
       </div>
     );
   }
 
-  const renderTabContent = (tabToRender: TabId) => {
-    if (tabToRender === 'tasks') {
-      return (
-        <div className="mx-auto max-w-5xl p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <h1 className="text-lg font-semibold text-slate-100">Tareas</h1>
-              <span className="text-xs text-slate-400 tabular-nums">
-                {pendingTaskCount} pendientes
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative w-52">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={taskSearch}
-                  onChange={(e) => setTaskSearch(e.target.value)}
-                  placeholder="Buscar tareas..."
-                  className="w-full rounded-md border border-slate-800 bg-slate-900 py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-slate-600 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
-                {(['Todas', ...TASK_STATUSES] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setTaskFilter(status)}
-                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      taskFilter === status
-                        ? 'bg-slate-800 text-slate-100'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {status}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setTaskModalOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Nueva tarea
-              </button>
-            </div>
-          </div>
-
-          {filteredTasks.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-900 p-12 text-center">
-              <p className="text-sm font-medium text-slate-100">No hay tareas en esta vista</p>
-              <p className="mt-1 text-xs text-slate-400">
-                Crea una nueva tarea o cambia el filtro de estado.
-              </p>
-              <button
-                type="button"
-                onClick={() => setTaskModalOpen(true)}
-                className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                Crear primera tarea
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900">
-              {filteredTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-start justify-between gap-4 px-5 py-4 hover:bg-slate-800/40"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTask(task.id)}
-                      className="mt-0.5 shrink-0 text-slate-500 hover:text-emerald-400"
-                      aria-label={`Marcar ${task.title}`}
-                    >
-                      {task.status === 'Completada' ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                      ) : (
-                        <Circle className="h-5 w-5" />
-                      )}
-                    </button>
-
-                    <div className="min-w-0">
-                      <p
-                        className={`text-sm font-medium ${
-                          task.status === 'Completada'
-                            ? 'text-slate-500 line-through'
-                            : 'text-slate-100'
-                        }`}
-                      >
-                        {task.title}
-                      </p>
-                      {task.details && (
-                        <p className="mt-0.5 text-xs text-slate-400">{task.details}</p>
-                      )}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400 tabular-nums">
-                        <span
-                          className={
-                            task.priority === 'Urgente'
-                              ? 'font-medium text-red-400'
-                              : task.priority === 'Alta'
-                                ? 'font-medium text-amber-400'
-                                : ''
-                          }
-                        >
-                          Prioridad {task.priority}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{task.status}</span>
-                        {task.dueDate && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>Vence {task.dueDate}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <select
-                      value={task.status}
-                      onChange={(e) =>
-                        handleUpdateTaskStatus(task.id, e.target.value as TaskStatus)
-                      }
-                      aria-label="Cambiar estado de tarea"
-                      className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 focus:border-slate-500 focus:outline-none"
-                    >
-                      {TASK_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTask(task.id)}
-                      className="rounded p-1.5 text-slate-500 hover:bg-red-950/60 hover:text-red-400"
-                      aria-label="Eliminar tarea"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+  const renderWhatsAppButton = (
+    tab: TabId,
+    selected: boolean,
+    onSelect: (tab: TabId) => void,
+    compact = false,
+  ) => {
+    const unread = unreadCounts[tab] ?? 0;
+    const label = tabLabel(tab);
+    return (
+      <button
+        key={tab}
+        type="button"
+        title={label}
+        onClick={() => onSelect(tab)}
+        className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1 transition-all ${
+          selected
+            ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
+            : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
+        }`}
+      >
+        <div className="relative flex items-center justify-center">
+          <WhatsAppAppIcon className={compact ? 'h-5 w-5' : 'h-6 w-6'} />
+          {unread > 0 && (
+            <span className="absolute -right-1.5 -top-1 rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold leading-[14px] text-white tabular-nums ring-1 ring-[#16171a]">
+              {unread > 99 ? '99+' : unread}
+            </span>
           )}
         </div>
-      );
-    }
+        <span className="max-w-[120px] truncate text-[12px] font-medium">
+          {label}
+        </span>
+        {selected && (
+          <span className="absolute -bottom-1 left-1/2 h-[2.5px] w-4 -translate-x-1/2 rounded-full bg-[#25D366]" />
+        )}
+      </button>
+    );
+  };
 
-    if (tabToRender === 'notes') {
-      return (
-        <NotesWorkspace
-          notes={workspace.notes}
-          folders={workspace.noteFolders}
-          selectedNoteId={selectedNoteId}
-          onSelectNote={setSelectedNoteId}
-          onCreateNote={handleCreateNote}
-          onUpdateNote={handleUpdateNote}
-          onDeleteNotePermanently={handleDeleteNote}
-          onCreateFolder={handleCreateNoteFolder}
-          onUpdateFolder={handleUpdateNoteFolder}
-          onDeleteFolder={handleDeleteNoteFolder}
-          onCreateTaskFromNote={handleCreateTaskFromNote}
-          onCreateMaintFromNote={handleCreateMaintFromNote}
-        />
-      );
-    }
-
-    if (tabToRender === 'maintenance') {
-      return (
-        <div className="mx-auto max-w-6xl p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <h1 className="text-lg font-semibold text-slate-100">Trabajos de mantenimiento</h1>
-              <span className="text-xs text-slate-400 tabular-nums">
-                {activeMaintCount} activos
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
-                {(['Todos', ...MAINTENANCE_STATUSES] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setMaintFilter(status)}
-                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      maintFilter === status
-                        ? 'bg-slate-800 text-slate-100'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {status}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setMaintModalOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Registrar trabajo
-              </button>
-            </div>
-          </div>
-
-          {filteredMaintenance.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-900 p-12 text-center">
-              <p className="text-sm font-medium text-slate-100">
-                Sin trabajos de mantenimiento registrados
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Programa trabajos preventivos, correctivos o inspecciones.
-              </p>
-              <button
-                type="button"
-                onClick={() => setMaintModalOpen(true)}
-                className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                Registrar primer trabajo
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-900">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950/60 text-xs font-medium text-slate-400">
-                    <th className="px-4 py-3">Trabajo</th>
-                    <th className="px-4 py-3">Equipo / Área</th>
-                    <th className="px-4 py-3">Tipo</th>
-                    <th className="px-4 py-3">Responsable</th>
-                    <th className="px-4 py-3">Fecha</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {filteredMaintenance.map((job) => (
-                    <tr key={job.id} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-100">{job.title}</p>
-                        {job.notes && (
-                          <p className="mt-0.5 text-xs text-slate-400">{job.notes}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-300">{job.assetName}</td>
-                      <td className="px-4 py-3 text-xs text-slate-300">{job.type}</td>
-                      <td className="px-4 py-3 text-xs text-slate-300">{job.assignee}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-400 tabular-nums">
-                        {job.scheduledDate}
-                      </td>
-                      <td className="px-4 py-3">
-                        <select
-                          value={job.status}
-                          onChange={(e) =>
-                            handleUpdateMaintStatus(
-                              job.id,
-                              e.target.value as MaintenanceStatus,
-                            )
-                          }
-                          aria-label="Estado de mantenimiento"
-                          className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-medium text-slate-200 focus:border-slate-500 focus:outline-none"
-                        >
-                          {MAINTENANCE_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMaint(job.id)}
-                          className="rounded p-1.5 text-slate-500 hover:bg-red-950/60 hover:text-red-400"
-                          aria-label="Eliminar trabajo"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      );
-    }
+  const renderWhatsAppAccountCard = (tab: TabId, windowTag?: string) => {
+    const label = tabLabel(tab);
+    const slot = tabSlotNumber(tab);
+    const unread = unreadCounts[tab] ?? 0;
+    const sessionUUID = SESSION_UUIDS[tab];
 
     return (
-      <WebIntegrationPanel
-        tab={tabToRender}
-        settings={workspace.settings}
-        sessionUUID={SESSION_UUIDS[tabToRender]}
-        unreadCount={unreadCounts[tabToRender] ?? 0}
-        onUpdateSettings={(patch) => {
-          void persistSettings({...workspace.settings, ...patch});
-        }}
-        onSimulateNotification={(title) => void triggerTestNotification(tabToRender, title)}
-        onClearUnread={() => setUnreadCounts((prev) => ({...prev, [tabToRender]: 0}))}
-      />
+      <div className="flex h-full flex-col justify-between overflow-y-auto bg-[#16171a] p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-2xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#1d1f23] p-5">
+            <div className="flex items-center gap-3.5">
+              <WhatsAppAppIcon className="h-11 w-11 shrink-0" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[17px] font-semibold tracking-tight text-[#f5f5f7]">
+                    {label}
+                  </h2>
+                  {windowTag && (
+                    <span className="rounded bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-[#98989f]">
+                      {windowTag}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#98989f]">
+                  Cuenta #{slot} · Sesión persistente independiente en WhatsApp + para macOS
+                </p>
+              </div>
+            </div>
+
+            <a
+              href="https://web.whatsapp.com"
+              target="_blank"
+              rel="noreferrer"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#25D366] px-3.5 py-2 text-[12.5px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Abrir WhatsApp Web
+            </a>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+              <div className="text-[11.5px] font-medium text-[#98989f]">
+                Nombre visible de la cuenta
+              </div>
+              <input
+                type="text"
+                defaultValue={label}
+                key={`${tab}-${label}`}
+                maxLength={LIMITS.LABEL_MAX}
+                onBlur={(e) => updateAccountLabel(tab, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                  }
+                }}
+                placeholder={`WhatsApp ${slot}`}
+                className="mt-2 w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
+              />
+              <p className="mt-1.5 text-[11.5px] text-[#98989f]">
+                Se sincroniza entre tus Macs al conectar Firebase.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[11.5px] font-medium text-[#98989f]">
+                  Notificaciones sin leer
+                </span>
+                <span className="font-mono text-[13px] font-semibold text-[#f5f5f7] tabular-nums">
+                  {unread}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => simulateUnreadMessage(tab)}
+                  className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-3 py-2 text-[12px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
+                >
+                  <Bell className="h-3.5 w-3.5 text-[#25D366]" />
+                  Probar badge
+                </button>
+                <button
+                  type="button"
+                  onClick={() => clearUnreadMessages(tab)}
+                  disabled={unread === 0}
+                  className="whitespace-nowrap rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[12px] text-[#98989f] transition-colors hover:text-[#f5f5f7] disabled:opacity-40"
+                >
+                  Limpiar
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11.5px] text-[#98989f]">
+                En la app nativa macOS el contador y alertas llegan directo desde WhatsApp Web.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+            <div className="grid gap-3 text-[12px] sm:grid-cols-2">
+              <div>
+                <div className="text-[#98989f]">Almacenamiento aislado (WKWebsiteDataStore)</div>
+                <div className="mt-1 truncate font-mono text-[11.5px] text-[#d1d1d6]">
+                  {sessionUUID}
+                </div>
+              </div>
+              <div>
+                <div className="text-[#98989f]">Funciones activas en Mac</div>
+                <div className="mt-1 text-[#d1d1d6]">
+                  Ticks de lectura, descargas nativas y ahorro de RAM
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   };
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-[#16171a] text-[#f5f5f7]">
-      {/* Single-Row Unified Native macOS Dark Top Bar */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1d1f23]/95 px-4 backdrop-blur-md">
-        {/* Left Zone: Brand + Divider + Squircle App Icons */}
+    <div className="flex h-screen flex-col overflow-hidden bg-[#16171a] text-[#f5f5f7] select-none">
+      {/* macOS Top Navigation Bar */}
+      <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1c1e22] px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5">
             <img
-              src="/organiza-icon.png"
-              alt="Organiza"
-              referrerPolicy="no-referrer"
-              className="h-6 w-6 shrink-0 rounded-[6px] shadow-sm"
+              src="/whatsapp-plus-icon.png"
+              alt="WhatsApp +"
+              className="h-7 w-7 shrink-0 rounded-lg object-cover"
             />
-            <div className="flex flex-col leading-none">
-              <span className="text-[13.5px] font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
-                Organiza
-              </span>
-              <span className="mt-0.5 font-mono text-[9.5px] font-medium text-[#98989f]">
+            <div className="leading-tight">
+              <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#f5f5f7]">
+                WhatsApp +
+              </div>
+              <div className="font-mono text-[9.5px] text-[#98989f] tabular-nums">
                 v1.1.0
-              </span>
+              </div>
             </div>
           </div>
 
-          <span className="h-5 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
+          <div className="h-5 w-px shrink-0 bg-white/[0.12]" />
 
-          <nav
-            aria-label="Menú principal"
-            className="flex min-w-0 items-center gap-1 overflow-x-auto py-1"
-          >
-            <TopIconButton
-              active={activeTab === 'tasks'}
-              onClick={() => setActiveTab('tasks')}
-              icon={<TasksAppIcon className="h-[22px] w-[22px]" />}
-              label="Tareas"
-            />
-            <TopIconButton
-              active={activeTab === 'notes'}
-              onClick={() => setActiveTab('notes')}
-              icon={<NotesAppIcon className="h-[22px] w-[22px]" />}
-              label="Notas"
-            />
-            <TopIconButton
-              active={activeTab === 'maintenance'}
-              onClick={() => setActiveTab('maintenance')}
-              icon={<MaintenanceAppIcon className="h-[22px] w-[22px]" />}
-              label="Mantenimiento"
-            />
-
-            <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
-
-            <TopIconButton
-              active={activeTab === 'whatsapp1'}
-              onClick={() => setActiveTab('whatsapp1')}
-              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
-              label={workspace.settings.whatsapp1Label}
-              unreadCount={unreadCounts.whatsapp1 ?? 0}
-            />
-            <TopIconButton
-              active={activeTab === 'whatsapp2'}
-              onClick={() => setActiveTab('whatsapp2')}
-              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
-              label={workspace.settings.whatsapp2Label}
-              unreadCount={unreadCounts.whatsapp2 ?? 0}
-            />
-            <TopIconButton
-              active={activeTab === 'whatsapp3'}
-              onClick={() => setActiveTab('whatsapp3')}
-              icon={<WhatsAppAppIcon className="h-[22px] w-[22px]" />}
-              label={workspace.settings.whatsapp3Label}
-              unreadCount={unreadCounts.whatsapp3 ?? 0}
-            />
+          <nav className="flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="Cuentas de WhatsApp">
+            {WHATSAPP_TABS.map((tab) =>
+              renderWhatsAppButton(tab, activeTab === tab, handleSelectPrimaryTab),
+            )}
           </nav>
         </div>
 
-        {/* Center Zone: Compact Always-Active YouTube Music Mini Player */}
-        <div className="flex shrink-0 items-center justify-center">
-          <YouTubeMusicMiniPlayer />
-        </div>
+        {/* Right Utility Actions */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            title={dualMonitorMode ? 'Cerrar segundo monitor' : 'Extender a 2 monitores'}
+            onClick={toggleDualMonitor}
+            className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] transition-colors ${
+              dualMonitorMode
+                ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
+                : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
+            }`}
+          >
+            <DualMonitorAppIcon className="h-5 w-5" active={dualMonitorMode} />
+            <span className="hidden md:inline">2 Monitores</span>
+          </button>
 
-        {/* Right Zone: Utilities + Sync + Settings */}
-        <div className="flex shrink-0 items-center gap-1">
-          <TopUtilityButton
-            active={dualMonitorMode}
-            indicatorColor="#0A84FF"
-            onClick={() => setDualMonitorMode((v) => !v)}
-            icon={<DualMonitorAppIcon active={dualMonitorMode} className="h-[22px] w-[22px]" />}
-            label={dualMonitorMode ? 'Cerrar vista dividida' : 'Extender a 2 monitores (Vista dividida)'}
-          />
+          {user ? (
+            <button
+              type="button"
+              onClick={openMacSyncCodeModal}
+              title={`Conectado: ${user.email || ''} — Clic para obtener código para Mac`}
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] text-[#d1d1d6] transition-colors hover:bg-white/[0.06]"
+            >
+              <CloudSyncAppIcon className="h-5 w-5" connected />
+              <span className="hidden lg:inline">Código Mac</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={authBusy}
+              title="Conectar cuenta Google / Firebase"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] text-[#98989f] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7] disabled:opacity-50"
+            >
+              <CloudSyncAppIcon className="h-5 w-5" connected={false} />
+              <span className="hidden sm:inline">{authBusy ? 'Conectando...' : 'Conectar'}</span>
+            </button>
+          )}
 
-          <TopUtilityButton
-            active={calculatorOpen}
-            indicatorColor="#FF9F0A"
-            onClick={() => setCalculatorOpen((v) => !v)}
-            icon={<CalculatorAppIcon active={calculatorOpen} className="h-[22px] w-[22px]" />}
-            label="Calculadora"
-          />
-
-          <TopUtilityButton
-            active={false}
-            disabled={authBusy}
-            onClick={() => {
-              if (user) {
-                void handleCopyMacCode();
-              } else {
-                void handleSignIn();
-              }
-            }}
-            icon={<CloudSyncAppIcon connected={!!user} className="h-[22px] w-[22px]" />}
-            label={
-              user
-                ? `Conectado (${user.email}) · Clic para copiar código para Mac`
-                : authBusy
-                  ? 'Conectando Google...'
-                  : 'Conectar Google para sincronizar entre tus Macs'
-            }
-          />
-
-          <TopUtilityButton
-            active={settingsOpen}
-            indicatorColor="#0A84FF"
+          <button
+            type="button"
             onClick={openSettingsModal}
-            icon={<SettingsAppIcon active={settingsOpen} className="h-[22px] w-[22px]" />}
-            label={user ? `Configuración · Sincronizado (${user.email})` : 'Configuración y Firebase'}
-          />
+            title="Configuración"
+            className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              settingsOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <SettingsAppIcon className="h-5 w-5" active={settingsOpen} />
+          </button>
 
           <button
             type="button"
             onClick={() => setCodemagicOpen(true)}
-            className="ml-1 hidden h-[30px] items-center whitespace-nowrap rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 text-[11px] font-medium text-[#f5f5f7]/80 transition-colors hover:bg-white/[0.1] hover:text-white xl:inline-flex"
-            title="Instrucciones para compilar .dmg en Codemagic"
+            className="ml-1 shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-2.5 py-1.5 text-[11.5px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
           >
-            .dmg
+            App macOS (.dmg)
           </button>
         </div>
       </header>
 
-      {/* Main Content + Optional Monitor 2 Split */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div
-          className={`grid min-w-0 flex-1 ${
-            dualMonitorMode ? 'grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-slate-800' : 'grid-cols-1'
-          }`}
-        >
-          <main className="flex min-h-0 flex-col overflow-y-auto bg-[#16171a]">
-            {renderTabContent(activeTab)}
-          </main>
+      {/* Main Content Area (Single or Split Dual-Monitor Preview) */}
+      <main className="flex min-h-0 flex-1 overflow-hidden">
+        <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {renderWhatsAppAccountCard(activeTab, dualMonitorMode ? 'Monitor 1' : undefined)}
+        </section>
 
-          {dualMonitorMode && (
-            <section
-              aria-label="Segunda vista"
-              className="flex min-h-0 flex-col overflow-hidden bg-[#16171a]"
-            >
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#1d1f23]/95 px-4 py-2 backdrop-blur-md">
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <img
-                    src="/organiza-icon.png"
-                    alt="Organiza"
-                    referrerPolicy="no-referrer"
-                    className="h-4 w-4 shrink-0 rounded-[4px]"
-                  />
-                  <span className="text-xs font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap">
-                    Organiza
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 overflow-x-auto">
-                  <TopIconButton
-                    active={secondaryTab === 'tasks'}
-                    onClick={() => setSecondaryTab('tasks')}
-                    icon={<TasksAppIcon className="h-[19px] w-[19px]" />}
-                    label="Tareas"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'notes'}
-                    onClick={() => setSecondaryTab('notes')}
-                    icon={<NotesAppIcon className="h-[19px] w-[19px]" />}
-                    label="Notas"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'maintenance'}
-                    onClick={() => setSecondaryTab('maintenance')}
-                    icon={<MaintenanceAppIcon className="h-[19px] w-[19px]" />}
-                    label="Mantenimiento"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'whatsapp1'}
-                    onClick={() => setSecondaryTab('whatsapp1')}
-                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
-                    label={workspace.settings.whatsapp1Label}
-                    unreadCount={unreadCounts.whatsapp1 ?? 0}
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'whatsapp2'}
-                    onClick={() => setSecondaryTab('whatsapp2')}
-                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
-                    label={workspace.settings.whatsapp2Label}
-                    unreadCount={unreadCounts.whatsapp2 ?? 0}
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'whatsapp3'}
-                    onClick={() => setSecondaryTab('whatsapp3')}
-                    icon={<WhatsAppAppIcon className="h-[19px] w-[19px]" />}
-                    label={workspace.settings.whatsapp3Label}
-                    unreadCount={unreadCounts.whatsapp3 ?? 0}
-                  />
-                </div>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {renderTabContent(secondaryTab)}
-              </div>
-            </section>
-          )}
-        </div>
-      </div>
-
-      <CalculatorPanel isOpen={calculatorOpen} onClose={() => setCalculatorOpen(false)} />
-
-      {/* Modal Nueva Tarea */}
-      {taskModalOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleAddTask}
-            className="w-full max-w-md rounded-lg border border-slate-800 bg-slate-900 p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-100">Nueva tarea</h3>
-              <button
-                type="button"
-                onClick={() => setTaskModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:text-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">Título</label>
-                <input
-                  type="text"
-                  required
-                  maxLength={LIMITS.TITLE_MAX}
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Ej. Revisar presupuesto mensual"
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
+        {dualMonitorMode && (
+          <section className="flex min-w-0 flex-1 flex-col overflow-hidden border-l border-white/[0.1]">
+            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#1a1c20] px-3">
+              <div className="flex items-center gap-2">
+                <img
+                  src="/whatsapp-plus-icon.png"
+                  alt="WhatsApp +"
+                  className="h-5 w-5 rounded object-cover"
                 />
+                <span className="whitespace-nowrap text-[12px] font-semibold text-[#d1d1d6]">
+                  Monitor 2
+                </span>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">Detalles</label>
-                <textarea
-                  rows={3}
-                  maxLength={LIMITS.DETAILS_MAX}
-                  value={newTaskDetails}
-                  onChange={(e) => setNewTaskDetails(e.target.value)}
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">Prioridad</label>
-                  <select
-                    value={newTaskPriority}
-                    onChange={(e) => setNewTaskPriority(e.target.value as TaskPriority)}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                  >
-                    {TASK_PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">Fecha límite</label>
-                  <input
-                    type="date"
-                    value={newTaskDueDate}
-                    onChange={(e) => setNewTaskDueDate(e.target.value)}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {WHATSAPP_TABS.map((tab) =>
+                  renderWhatsAppButton(tab, secondaryTab === tab, handleSelectSecondaryTab, true),
+                )}
               </div>
             </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setTaskModalOpen(false)}
-                className="rounded-md border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                Guardar tarea
-              </button>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {renderWhatsAppAccountCard(secondaryTab, 'Monitor 2')}
             </div>
-          </form>
-        </div>
-      )}
+          </section>
+        )}
+      </main>
 
-      {/* Modal Nuevo Trabajo de Mantenimiento */}
-      {maintModalOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleAddMaintenance}
-            className="w-full max-w-lg rounded-lg border border-slate-800 bg-slate-900 p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-100">
-                Registrar trabajo de mantenimiento
-              </h3>
-              <button
-                type="button"
-                onClick={() => setMaintModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:text-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  Título del trabajo
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={LIMITS.TITLE_MAX}
-                  value={newMaintTitle}
-                  onChange={(e) => setNewMaintTitle(e.target.value)}
-                  placeholder="Ej. Mantenimiento preventivo compresor"
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Equipo o área
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.ASSET_MAX}
-                    value={newMaintAsset}
-                    onChange={(e) => setNewMaintAsset(e.target.value)}
-                    placeholder="Ej. HVAC-01"
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">Tipo</label>
-                  <select
-                    value={newMaintType}
-                    onChange={(e) => setNewMaintType(e.target.value as MaintenanceType)}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                  >
-                    {MAINTENANCE_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Responsable
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.ASSIGNEE_MAX}
-                    value={newMaintAssignee}
-                    onChange={(e) => setNewMaintAssignee(e.target.value)}
-                    placeholder="Ej. Técnico asignado"
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Fecha programada
-                  </label>
-                  <input
-                    type="date"
-                    value={newMaintDate}
-                    onChange={(e) => setNewMaintDate(e.target.value)}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  Notas técnicas
-                </label>
-                <textarea
-                  rows={3}
-                  maxLength={LIMITS.DETAILS_MAX}
-                  value={newMaintNotes}
-                  onChange={(e) => setNewMaintNotes(e.target.value)}
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setMaintModalOpen(false)}
-                className="rounded-md border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                Guardar trabajo
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Modal Configuración + Firebase Sync */}
+      {/* Settings Modal */}
       {settingsOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
-            onSubmit={handleSaveSettings}
-            className="w-full max-w-lg rounded-lg border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+            onSubmit={saveSettings}
+            className="w-full max-w-md rounded-xl border border-white/10 bg-[#1d1f23] p-5 text-[#f5f5f7] shadow-2xl"
           >
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-100">
-                Configuración y sincronización
-              </h3>
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h2 className="text-[15px] font-semibold">Configuración de WhatsApp +</h2>
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="rounded p-1 text-slate-400 hover:text-slate-100"
+                className="rounded-lg p-1 text-[#98989f] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
-              <div className="rounded-md border border-slate-800 bg-slate-950 p-4">
-                <div className="flex items-center justify-between gap-3">
+            <div className="mt-4 space-y-4">
+              <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3.5">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium text-slate-200">
-                      Sincronización Firebase (2 Macs + Web)
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      {user
-                        ? `Conectado como ${user.email}`
-                        : 'Inicia sesión con Google para sincronizar tus datos'}
-                    </p>
+                    <div className="text-[13px] font-medium">Sincronización Firebase</div>
+                    <div className="text-[11.5px] text-[#98989f]">
+                      {user ? user.email : 'Desconectado (solo almacenamiento local)'}
+                    </div>
                   </div>
                   {user ? (
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[12px] text-red-300 hover:bg-red-500/20"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       Salir
@@ -1517,88 +632,64 @@ export default function App() {
                   ) : (
                     <button
                       type="button"
+                      onClick={handleGoogleSignIn}
                       disabled={authBusy}
-                      onClick={handleSignIn}
-                      className="whitespace-nowrap shrink-0 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                      className="shrink-0 whitespace-nowrap rounded-lg bg-[#25D366] px-3 py-1.5 text-[12px] font-semibold text-[#0b1f12] hover:opacity-90 disabled:opacity-50"
                     >
                       Conectar Google
                     </button>
                   )}
                 </div>
-
-                {authError && <p className="mt-2 text-xs text-red-400">{authError}</p>}
-
-                {user && (
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3">
-                    <span className="text-xs text-slate-400">
-                      Enlazar otro Mac manualmente
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyMacCode}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                    >
-                      {copiedCode ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedCode ? 'Copiado' : 'Copiar código para Mac'}
-                    </button>
-                  </div>
-                )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">WhatsApp 1</label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.LABEL_MAX}
-                    value={draftSettings.whatsapp1Label}
-                    onChange={(e) =>
-                      setDraftSettings((s) => ({...s, whatsapp1Label: e.target.value}))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                  />
+              <div className="space-y-2.5">
+                <div className="text-[12.5px] font-medium text-[#d1d1d6]">
+                  Nombres de las 3 cuentas de WhatsApp
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">WhatsApp 2</label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.LABEL_MAX}
-                    value={draftSettings.whatsapp2Label}
-                    onChange={(e) =>
-                      setDraftSettings((s) => ({...s, whatsapp2Label: e.target.value}))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">WhatsApp 3</label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.LABEL_MAX}
-                    value={draftSettings.whatsapp3Label}
-                    onChange={(e) =>
-                      setDraftSettings((s) => ({...s, whatsapp3Label: e.target.value}))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="text"
+                  maxLength={LIMITS.LABEL_MAX}
+                  value={draftSettings.whatsapp1Label}
+                  onChange={(e) =>
+                    setDraftSettings((s) => ({...s, whatsapp1Label: e.target.value}))
+                  }
+                  placeholder="WhatsApp 1"
+                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
+                />
+                <input
+                  type="text"
+                  maxLength={LIMITS.LABEL_MAX}
+                  value={draftSettings.whatsapp2Label}
+                  onChange={(e) =>
+                    setDraftSettings((s) => ({...s, whatsapp2Label: e.target.value}))
+                  }
+                  placeholder="WhatsApp 2"
+                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
+                />
+                <input
+                  type="text"
+                  maxLength={LIMITS.LABEL_MAX}
+                  value={draftSettings.whatsapp3Label}
+                  onChange={(e) =>
+                    setDraftSettings((s) => ({...s, whatsapp3Label: e.target.value}))
+                  }
+                  placeholder="WhatsApp 3"
+                  className="w-full rounded-lg border border-white/10 bg-[#16171a] px-3 py-2 text-[13px] text-[#f5f5f7] outline-none focus:border-[#25D366]"
+                />
               </div>
             </div>
-            <div className="mt-6 flex justify-end gap-2">
+
+            <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="rounded-md border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-[12.5px] text-[#d1d1d6] hover:bg-white/[0.06]"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+                className="rounded-lg bg-[#25D366] px-4 py-1.5 text-[12.5px] font-semibold text-[#0b1f12] hover:opacity-90"
               >
                 Guardar
               </button>
@@ -1607,265 +698,60 @@ export default function App() {
         </div>
       )}
 
-      <CodemagicModal isOpen={codemagicOpen} onClose={() => setCodemagicOpen(false)} />
-
-      {/* Modal Código de Enlace para Mac */}
+      {/* Mac Link Code Modal */}
       {macCodeModalOpen && user && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="mac-sync-code-title"
         >
-          <div className="w-full max-w-lg rounded-lg border border-slate-800 bg-slate-900 p-6 text-slate-100 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 id="mac-sync-code-title" className="text-base font-semibold text-slate-100">
-                Código de enlace para tus Macs
-              </h3>
+          <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#1d1f23] p-5 text-[#f5f5f7] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h2 className="text-[15px] font-semibold">Código de enlace para Mac</h2>
               <button
                 type="button"
                 onClick={() => setMacCodeModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:text-slate-100"
+                className="rounded-lg p-1 text-[#98989f] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mb-3 text-xs text-slate-400">
-              Copia este código y pégalo en tu Mac en{' '}
-              <strong className="text-slate-200">Configuración (⚙️) → Pegar código de enlace JSON → Enlazar</strong>.
+
+            <p className="mt-3 text-[12.5px] text-[#98989f]">
+              Copia este código y pégalo en <strong className="text-[#f5f5f7]">WhatsApp + → Configuración → Enlazar</strong> en tu Mac:
             </p>
+
             <textarea
               ref={macCodeTextareaRef}
               readOnly
               rows={4}
               value={buildMacSyncPayload(user)}
               onFocus={(e) => e.currentTarget.select()}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-white/10 bg-[#16171a] p-2.5 font-mono text-[11px] text-[#e5e5ea] outline-none"
             />
+
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setMacCodeModalOpen(false)}
-                className="rounded-md border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-[12.5px] text-[#d1d1d6] hover:bg-white/[0.06]"
               >
                 Cerrar
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (macCodeTextareaRef.current) {
-                    macCodeTextareaRef.current.select();
-                  }
-                  void handleCopyMacCode();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+                onClick={copyMacSyncPayload}
+                className="flex items-center gap-1.5 rounded-lg bg-[#25D366] px-4 py-1.5 text-[12.5px] font-semibold text-[#0b1f12] hover:opacity-90"
               >
                 {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedCode ? 'Copiado al portapapeles' : 'Copiar código'}
+                {copiedCode ? 'Copiado' : 'Copiar código'}
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
-  );
-}
 
-interface TopIconButtonProps {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-  unreadCount?: number;
-}
-
-function TopIconButton({
-  active,
-  onClick,
-  icon,
-  label,
-  unreadCount = 0,
-}: TopIconButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] transition-all ${
-        active
-          ? 'bg-white/[0.12] shadow-inner'
-          : 'hover:bg-white/[0.06]'
-      }`}
-    >
-      <span className={`transition-transform duration-150 ${active ? 'scale-[1.03]' : 'opacity-90 hover:opacity-100'}`}>
-        {icon}
-      </span>
-      {active && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-[2px] left-1/2 h-[2px] w-3.5 -translate-x-1/2 rounded-full bg-[#0A84FF]"
-        />
-      )}
-      {unreadCount > 0 && (
-        <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff3b30] px-1 text-[9.5px] font-bold text-white tabular-nums shadow-xs">
-          {unreadCount > 99 ? '99+' : unreadCount}
-        </span>
-      )}
-    </button>
-  );
-}
-
-interface TopUtilityButtonProps {
-  active: boolean;
-  indicatorColor?: string;
-  disabled?: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-}
-
-function TopUtilityButton({
-  active,
-  indicatorColor = '#0A84FF',
-  disabled = false,
-  onClick,
-  icon,
-  label,
-}: TopUtilityButtonProps) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] transition-all disabled:opacity-50 ${
-        active
-          ? 'bg-white/[0.13] ring-1 ring-white/[0.16] shadow-inner'
-          : 'hover:bg-white/[0.06]'
-      }`}
-    >
-      <span className={`transition-transform duration-150 ${active ? 'scale-[1.03]' : 'opacity-95 hover:opacity-100'}`}>
-        {icon}
-      </span>
-      {active && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-[2px] left-1/2 h-[2px] w-3.5 -translate-x-1/2 rounded-full"
-          style={{backgroundColor: indicatorColor}}
-        />
-      )}
-    </button>
-  );
-}
-
-interface WebIntegrationPanelProps {
-  tab: 'whatsapp1' | 'whatsapp2' | 'whatsapp3';
-  settings: WorkspaceSettings;
-  sessionUUID: string;
-  unreadCount: number;
-  onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
-  onSimulateNotification: (title: string) => void;
-  onClearUnread: () => void;
-}
-
-function WebIntegrationPanel({
-  tab,
-  settings,
-  sessionUUID,
-  unreadCount,
-  onUpdateSettings,
-  onSimulateNotification,
-  onClearUnread,
-}: WebIntegrationPanelProps) {
-  const currentURL = 'https://web.whatsapp.com';
-
-  const title =
-    tab === 'whatsapp1'
-      ? settings.whatsapp1Label
-      : tab === 'whatsapp2'
-        ? settings.whatsapp2Label
-        : settings.whatsapp3Label;
-
-  return (
-    <div className="mx-auto max-w-3xl p-8">
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-100">{title}</h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Sesión aislada en macOS con WKWebsiteDataStore · ID {sessionUUID}
-            </p>
-          </div>
-          <a
-            href={currentURL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-          >
-            Abrir en navegador externo
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
-
-        <div className="mt-5 space-y-4 text-sm text-slate-300">
-          <p>
-            En la aplicación nativa de macOS (/macos), WhatsApp Web carga directamente dentro de su
-            WKWebView aislado, detecta automáticamente los mensajes no leídos para el globo rojo y
-            envía notificaciones nativas de macOS.
-          </p>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950 p-3.5">
-            <span className="text-xs text-slate-300 tabular-nums">
-              Globos sin leer en esta pestaña: <strong>{unreadCount}</strong>
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onSimulateNotification(title)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-              >
-                <Bell className="h-3.5 w-3.5 text-amber-400" />
-                Probar notificación
-              </button>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearUnread}
-                  className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Marcar leído
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
-              Nombre o etiqueta (tooltip)
-            </label>
-            <input
-              type="text"
-              maxLength={LIMITS.LABEL_MAX}
-              value={
-                tab === 'whatsapp1'
-                  ? settings.whatsapp1Label
-                  : tab === 'whatsapp2'
-                    ? settings.whatsapp2Label
-                    : settings.whatsapp3Label
-              }
-              onChange={(e) => {
-                const val = e.target.value;
-                if (tab === 'whatsapp1') onUpdateSettings({whatsapp1Label: val});
-                if (tab === 'whatsapp2') onUpdateSettings({whatsapp2Label: val});
-                if (tab === 'whatsapp3') onUpdateSettings({whatsapp3Label: val});
-              }}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
+      <CodemagicModal open={codemagicOpen} onClose={() => setCodemagicOpen(false)} />
     </div>
   );
 }

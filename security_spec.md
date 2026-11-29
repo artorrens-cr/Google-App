@@ -1,24 +1,24 @@
-# Security Specification — Organiza Firestore Rules
+# Security Specification — WhatsApp + Firestore Rules
 
 ## 1. Data Invariants
-1. Every document under `/users/{userId}` and its subcollections (`settings`, `tasks`, `noteFolders`, `notes`, `maintenanceJobs`) belongs exclusively to the authenticated, email-verified user whose `request.auth.uid == userId`.
-2. Every subcollection document stores `ownerId` matching both `userId` (the path owner) and `request.auth.uid`.
-3. `ownerId` and `createdAt` are strictly immutable after creation.
-4. `createdAt` (on create) and `updatedAt` (on create and update) MUST equal server `request.time`.
-5. All document IDs (`userId`, `settingId`, `taskId`, `folderId`, `noteId`, `jobId`) MUST satisfy `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars).
+1. Every document under `/users/{userId}` and `/users/{userId}/settings/{settingId}` belongs exclusively to the authenticated, email-verified user whose `request.auth.uid == userId`.
+2. `WorkspaceSettings` stores `ownerId` matching both `userId` and `request.auth.uid`, and strictly restricts `settingId == 'workspace'`.
+3. `ownerId` and `uid` are strictly immutable after creation.
+4. `updatedAt` MUST equal server `request.time`.
+5. All document IDs (`userId`, `settingId`) MUST satisfy `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars).
 6. All writes enforce strict `keys().hasAll(...) && keys().hasOnly(...)` on create and explicit `affectedKeys().hasOnly(...)` on update—no shadow/ghost fields permitted.
-7. All strings and arrays enforce strict `.size()` bounds matching `firebase-blueprint.json` (`tags.size() <= 20`, `folderId` empty or `isValidId`, `color` enum).
+7. All strings enforce strict `.size()` bounds matching `firebase-blueprint.json` (`displayName <= 120`, `whatsapp*Label <= 60`).
 
-## 2. The "Dirty Dozen" Attack Payloads (Must Return PERMISSION_DENIED)
-1. **Unauthenticated read/write:** Request without `request.auth` on `/users/u1/tasks/t1`.
-2. **Unverified email write:** Authenticated user with `email_verified: false` creating a task or note folder.
-3. **Cross-tenant read/list:** User `u2` reading or listing `/users/u1/noteFolders` or `/users/u1/tasks`.
-4. **Identity spoofing on create:** User `u1` creating `/users/u1/noteFolders/f1` with `ownerId: "u2"`.
-5. **Shadow/ghost field injection on create:** Creating a note or folder with extra field `isAdmin: true` or `role: "owner"`.
-6. **Shadow/ghost field injection on update:** Updating a note or task while adding `extraField: "hack"`.
+## 2. Attack Payloads (Must Return PERMISSION_DENIED)
+1. **Unauthenticated read/write:** Request without `request.auth` on `/users/u1/settings/workspace`.
+2. **Unverified email write:** Authenticated user with `email_verified: false` updating `/users/u1/settings/workspace`.
+3. **Cross-tenant read/list:** User `u2` reading `/users/u1` or `/users/u1/settings/workspace`.
+4. **Identity spoofing on create:** User `u1` creating `/users/u1/settings/workspace` with `ownerId: "u2"`.
+5. **Shadow/ghost field injection on create:** Creating `settings/workspace` with extra field `isAdmin: true`.
+6. **Shadow/ghost field injection on update:** Updating `settings/workspace` while adding `extraField: "hack"`.
 7. **Immutable field tampering (`ownerId`):** Updating `ownerId` from `"u1"` to `"u2"`.
-8. **Immutable field tampering (`createdAt`):** Modifying `createdAt` during an update.
-9. **Client timestamp forgery:** Creating or updating a note/folder/task with client-forged `updatedAt` instead of `request.time`.
-10. **Invalid enum poisoning:** Creating/updating a folder with `color: "neonPink"` or task with `priority: "SuperUrgente"`.
-11. **Denial-of-Wallet oversized payload:** Creating a note with `tags` array of 25 items (`> 20`), or a task with a 10,000-character `title` (`> 200` maxLength), or invalid document ID (`"bad/id$123"`).
-12. **Blanket collection path bypass:** Reading or writing an undeclared path like `/admins/u1` or `/users/u1/other/doc1`.
+8. **Invalid settings document ID:** Writing `/users/u1/settings/other`.
+9. **Client timestamp forgery:** Creating or updating `settings/workspace` with client-forged `updatedAt` instead of `request.time`.
+10. **Oversized label poisoning:** Updating `whatsapp1Label` with 200 characters (`> 60` maxLength).
+11. **Invalid user ID poisoning:** Reading or writing `/users/bad$id!`.
+12. **Blanket collection path bypass:** Reading or writing removed/undeclared paths like `/users/u1/tasks/t1` or `/admins/u1`.

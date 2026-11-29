@@ -1,101 +1,117 @@
-import {X, Terminal, CheckCircle2} from 'lucide-react';
+import {Check, Copy, Terminal, X} from 'lucide-react';
+import {useState} from 'react';
 
 interface CodemagicModalProps {
-  isOpen: boolean;
+  open: boolean;
   onClose: () => void;
 }
 
-export function CodemagicModal({isOpen, onClose}: CodemagicModalProps) {
-  if (!isOpen) return null;
+const BUILD_COMMAND = `xcodegen generate --spec macos/project.yml
+xcodebuild -project macos/Organiza.xcodeproj -scheme Organiza -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO clean build
+hdiutil create -volname "WhatsApp +" -srcfolder "build/Build/Products/Release/WhatsApp +.app" -ov -format UDZO "WhatsAppPlus-macOS.dmg"`;
+
+export function CodemagicModal({open, onClose}: CodemagicModalProps) {
+  const [copied, setCopied] = useState(false);
+
+  if (!open) return null;
+
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(BUILD_COMMAND);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard permissions
+    }
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="codemagic-title"
     >
-      <div className="w-full max-w-2xl rounded-lg border border-slate-800 bg-slate-900 text-slate-100 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-          <div>
-            <h2 id="codemagic-title" className="text-base font-semibold text-slate-100">
-              Compilar app nativa de macOS en Codemagic
-            </h2>
-            <p className="text-xs text-slate-400">
-              Proyecto SwiftUI listo en /macos y flujo CI en /codemagic.yaml
-            </p>
+      <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#1d1f23] p-5 text-[#f5f5f7] shadow-2xl">
+        <div className="flex items-start justify-between border-b border-white/[0.08] pb-3.5">
+          <div className="flex items-center gap-3">
+            <img
+              src="/whatsapp-plus-icon.png"
+              alt="WhatsApp +"
+              className="h-9 w-9 rounded-lg object-cover"
+            />
+            <div>
+              <h2 id="codemagic-title" className="text-[15px] font-semibold">
+                Generar instalador WhatsApp + (.dmg / .zip)
+              </h2>
+              <p className="text-[12px] text-[#98989f]">
+                Proyecto nativo SwiftUI + WebKit listo para macOS 14+ con 3 sesiones aisladas de WhatsApp
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-slate-400"
-            aria-label="Cerrar ventana"
+            className="rounded-lg p-1.5 text-[#98989f] transition-colors hover:bg-white/[0.08] hover:text-[#f5f5f7]"
+            aria-label="Cerrar"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-5 p-6 text-sm text-slate-300">
-          <div className="space-y-3">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <div>
-                <p className="font-medium text-slate-100">1. Sube este proyecto a GitHub</p>
-                <p className="text-xs text-slate-400">
-                  Asegúrate de incluir la carpeta <code className="font-mono text-slate-200">macos/</code> y el archivo{' '}
-                  <code className="font-mono text-slate-200">codemagic.yaml</code> en la raíz del repositorio.
-                </p>
-              </div>
+        <div className="mt-4 space-y-3.5 text-[13px] leading-relaxed text-[#d1d1d6]">
+          <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3.5">
+            <div className="mb-1.5 font-semibold text-[#f5f5f7]">
+              Opción A — Compilación automática en la nube (Codemagic)
             </div>
-
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <div>
-                <p className="font-medium text-slate-100">2. Conecta el repositorio en Codemagic</p>
-                <p className="text-xs text-slate-400">
-                  En Codemagic selecciona <strong className="text-slate-200">Add application</strong>, elige tu repositorio de GitHub y selecciona el workflow{' '}
-                  <code className="font-mono text-slate-200">macos-organiza-build</code>.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <div>
-                <p className="font-medium text-slate-100">3. Descarga e instala Organiza-macOS.dmg</p>
-                <p className="text-xs text-slate-400">
-                  XcodeGen generará el proyecto <code className="font-mono text-slate-200">.xcodeproj</code> automáticamente y obtendrás{' '}
-                  <code className="font-mono text-slate-200">Organiza-macOS.dmg</code> y{' '}
-                  <code className="font-mono text-slate-200">Organiza-macOS.zip</code> en Artifacts. Al abrir una nueva versión en macOS Sequoia, pulsa <strong>Listo</strong> y autorízala en <strong>Configuración del Sistema → Privacidad y seguridad → Abrir de todos modos</strong> (o ejecuta <code className="font-mono text-slate-200">xattr -cr /Applications/Organiza.app</code>).
-                </p>
-              </div>
-            </div>
+            <ol className="list-decimal space-y-1 pl-4 text-[12.5px] text-[#98989f]">
+              <li>Sube este repositorio a GitHub.</li>
+              <li>
+                Conéctalo en Codemagic usando el archivo{' '}
+                <code className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[#f5f5f7]">
+                  codemagic.yaml
+                </code>{' '}
+                incluido en la raíz.
+              </li>
+              <li>
+                Descarga el artefacto{' '}
+                <code className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[#f5f5f7]">
+                  WhatsAppPlus-macOS.dmg
+                </code>{' '}
+                o{' '}
+                <code className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[#f5f5f7]">
+                  WhatsAppPlus-macOS.zip
+                </code>{' '}
+                y arrastra la app a <strong className="text-[#f5f5f7]">Aplicaciones</strong>.
+              </li>
+            </ol>
           </div>
 
-          <div className="rounded-md border border-slate-800 bg-slate-950 p-4">
-            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-300">
-              <Terminal className="h-3.5 w-3.5" />
-              <span>Archivos nativos incluidos</span>
+          <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-[#f5f5f7]">
+                <Terminal className="h-4 w-4 text-[#25D366]" />
+                Opción B — Compilar directo en tu Mac
+              </div>
+              <button
+                type="button"
+                onClick={copyCommand}
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11.5px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/[0.12]"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? 'Copiado' : 'Copiar comandos'}
+              </button>
             </div>
-            <pre className="overflow-x-auto text-xs leading-relaxed text-slate-400 font-mono">
-{`codemagic.yaml
-macos/project.yml
-macos/Organiza/OrganizaApp.swift
-macos/Organiza/Models/WorkspaceModels.swift
-macos/Organiza/Store/WorkspaceStore.swift
-macos/Organiza/Views/{ContentView,TopBarView,TasksView,NotesView,MaintenanceView,WebWorkspaceView}.swift`}
+            <pre className="overflow-x-auto rounded-md border border-white/[0.06] bg-black/40 p-2.5 font-mono text-[11.5px] text-[#e5e5ea]">
+              {BUILD_COMMAND}
             </pre>
+            <p className="mt-2 text-[11.5px] text-[#98989f]">
+              Si macOS indica que la app proviene de un desarrollador no identificado, ejecuta:{' '}
+              <code className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[#f5f5f7]">
+                xattr -cr &quot;/Applications/WhatsApp +.app&quot;
+              </code>
+            </p>
           </div>
-        </div>
-
-        <div className="flex justify-end border-t border-slate-800 px-6 py-3.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="whitespace-nowrap shrink-0 rounded-md bg-slate-100 px-4 py-2 text-xs font-medium text-slate-900 hover:bg-white"
-          >
-            Entendido
-          </button>
         </div>
       </div>
     </div>

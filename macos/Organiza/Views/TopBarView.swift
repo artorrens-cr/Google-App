@@ -19,9 +19,7 @@ struct TopBarView: View {
     let role: WindowRole
     let isFullScreen: Bool
     @Binding var showingSettingsSheet: Bool
-    @State private var showingCalculator = false
 
-    private let managementTabs: [SidebarTab] = [.tasks, .notes, .maintenance]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     private var appVersionLabel: String {
@@ -35,7 +33,7 @@ struct TopBarView: View {
             WindowDragArea()
 
             HStack(spacing: 12) {
-                // Left Zone: Brand + Divider + Native App Icon Tabs
+                // Left Zone: WhatsApp + Brand + Divider + 3 WhatsApp Accounts
                 HStack(spacing: 12) {
                     HStack(spacing: 7) {
                         Image("OrganizaMark")
@@ -44,7 +42,7 @@ struct TopBarView: View {
                             .frame(width: 22, height: 22)
 
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Organiza")
+                            Text("WhatsApp +")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(OrganizaTheme.textPrimary)
                                 .lineLimit(1)
@@ -60,22 +58,10 @@ struct TopBarView: View {
                         .fill(OrganizaTheme.borderStrong.opacity(0.65))
                         .frame(width: 1, height: 18)
 
-                    HStack(spacing: 4) {
-                        iconGroup(managementTabs)
-
-                        Rectangle()
-                            .fill(OrganizaTheme.border)
-                            .frame(width: 1, height: 18)
-                            .padding(.horizontal, 4)
-
+                    HStack(spacing: 6) {
                         iconGroup(whatsappTabs)
                     }
                 }
-
-                Spacer(minLength: 10)
-
-                // Center Zone: Compact Apple-Music-Style YouTube Music Mini Player
-                YouTubeMusicTopBarPlayer(role: role)
 
                 Spacer(minLength: 10)
 
@@ -89,19 +75,6 @@ struct TopBarView: View {
                         helpText: store.isSecondMonitorOpen ? "Cerrar la otra ventana y mantener este monitor" : "Extender a 2 monitores"
                     ) {
                         store.toggleDualMonitor(from: role, openWindow: openWindow)
-                    }
-
-                    ToolbarIconButton(
-                        actionType: .calculator,
-                        isActive: showingCalculator,
-                        showsActiveIndicator: true,
-                        indicatorColor: Color.orange,
-                        helpText: "Calculadora"
-                    ) {
-                        showingCalculator.toggle()
-                    }
-                    .popover(isPresented: $showingCalculator, arrowEdge: .bottom) {
-                        CalculatorPopoverView()
                     }
 
                     ToolbarIconButton(
@@ -155,9 +128,9 @@ struct TopBarView: View {
                 onSelect: {
                     store.selectTab(tab, for: role)
                 },
-                controller: tab.isWebTab ? store.controller(for: tab) : nil,
+                controller: store.controller(for: tab),
                 reloadURL: store.urlString(for: tab),
-                canSuspend: tab.isWebTab && !store.isTabCurrentlyVisible(tab) && store.isTabLoadedInMemory(tab),
+                canSuspend: !store.isTabCurrentlyVisible(tab) && store.isTabLoadedInMemory(tab),
                 onSuspend: {
                     store.suspendWebTab(tab)
                 }
@@ -181,43 +154,49 @@ private struct TopBarTabButton: View {
 
     var body: some View {
         Button(action: onSelect) {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
                     BrandTabIcon(tab: tab, isSelected: isSelected, size: 22)
-                }
-                .frame(width: 34, height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(
-                            isSelected
-                                ? Color.white.opacity(0.13)
-                                : (isHovered ? Color.white.opacity(0.06) : Color.clear)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(isSelected ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
-                )
-                .overlay(alignment: .bottom) {
-                    if isSelected {
-                        Capsule()
-                            .fill(OrganizaTheme.primaryBlue)
-                            .frame(width: 12, height: 2.5)
-                            .offset(y: 4)
+
+                    if unreadCount > 0 {
+                        Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
+                            .overlay(Capsule().stroke(Color(red: 0.11, green: 0.12, blue: 0.14), lineWidth: 1))
+                            .offset(x: 5, y: -4)
+                            .allowsHitTesting(false)
                     }
                 }
 
-                if unreadCount > 0 {
-                    Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
-                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Color(red: 1.0, green: 0.231, blue: 0.188)))
-                        .overlay(Capsule().stroke(Color(red: 0.11, green: 0.12, blue: 0.14), lineWidth: 1))
-                        .offset(x: 4, y: -3)
-                        .allowsHitTesting(false)
+                Text(label)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? Color.white.opacity(0.13)
+                            : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isSelected ? Color.white.opacity(0.16) : Color.clear, lineWidth: 1)
+            )
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    Capsule()
+                        .fill(OrganizaTheme.whatsappGreen)
+                        .frame(width: 18, height: 2.5)
+                        .offset(y: 4)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

@@ -67,7 +67,7 @@ struct SettingsSheet: View {
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("1. En la app web de Organiza haz clic en Conectar Google y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
+                                Text("1. En la app web de WhatsApp + haz clic en Conectar y luego presiona \"Código Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(OrganizaTheme.textSecondary)
 
@@ -131,7 +131,7 @@ struct SettingsSheet: View {
                         }
 
                         HStack(spacing: 10) {
-                            Text("Suspender pestañas web inactivas:")
+                            Text("Suspender cuentas inactivas:")
                                 .font(.system(size: 12))
                                 .foregroundStyle(OrganizaTheme.textSecondary)
                             Spacer()
@@ -153,8 +153,8 @@ struct SettingsSheet: View {
                             Button("Suspender inactivas") {
                                 let count = store.suspendAllInactiveWebTabs()
                                 ramStatusMessage = count == 0
-                                    ? "No hay pestañas inactivas para suspender"
-                                    : (count == 1 ? "1 pestaña suspendida" : "\(count) pestañas suspendidas")
+                                    ? "No hay cuentas inactivas para suspender"
+                                    : (count == 1 ? "1 cuenta suspendida" : "\(count) cuentas suspendidas")
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -254,7 +254,7 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 580, height: 600)
+        .frame(width: 580, height: 540)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             store.syncError = nil

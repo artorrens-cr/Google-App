@@ -27,6 +27,7 @@
 			<string>com.personal.organiza.auth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>whatsappplus</string>
 				<string>organiza</string>
 			</array>
 		</dict>
@@ -41,13 +42,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Organiza necesita acceso a la cámara para videollamadas en WhatsApp Web.</string>
+	<string>WhatsApp + necesita acceso a la cámara para videollamadas en WhatsApp Web.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Organiza guarda tus archivos descargados directamente en tu carpeta Descargas.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Organiza usa Touch ID o tu contraseña del Mac para desbloquear tus notas protegidas.</string>
+	<string>WhatsApp + guarda tus archivos descargados directamente en tu carpeta Descargas.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Organiza necesita acceso al micrófono para llamadas y notas de voz en WhatsApp Web.</string>
+	<string>WhatsApp + necesita acceso al micrófono para llamadas y notas de voz en WhatsApp Web.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>
