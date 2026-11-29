@@ -7,7 +7,6 @@ struct SettingsSheet: View {
 
     @State private var odooURL = ""
     @State private var teamsURL = ""
-    @State private var hostingerMailURL = ""
     @State private var whatsapp1Label = ""
     @State private var whatsapp2Label = ""
     @State private var whatsapp3Label = ""
@@ -68,17 +67,6 @@ struct SettingsSheet: View {
                                 }
                                 .buttonStyle(.bordered)
                             }
-
-                            Toggle(
-                                "Sincronizar favoritos y carpetas del navegador",
-                                isOn: Binding(
-                                    get: { store.safariBrowser.syncBookmarksWithCloud },
-                                    set: { store.safariBrowser.setSyncBookmarksWithCloud($0) }
-                                )
-                            )
-                            .toggleStyle(.switch)
-                            .font(.system(size: 12))
-                            .foregroundStyle(OrganizaTheme.textPrimary)
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("1. En la app web de Organiza haz clic en Conectar Google y luego presiona \"Código para Mac\".\n2. Pega ese código aquí abajo y presiona Enlazar:")
@@ -239,14 +227,6 @@ struct SettingsSheet: View {
                             TextField("https://teams.microsoft.com", text: $teamsURL)
                                 .textFieldStyle(.roundedBorder)
                         }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("URL de Correo Hostinger")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(OrganizaTheme.textSecondary)
-                            TextField("https://mail.hostinger.com", text: $hostingerMailURL)
-                                .textFieldStyle(.roundedBorder)
-                        }
                     }
                     .padding(14)
                     .background(
@@ -302,7 +282,6 @@ struct SettingsSheet: View {
                         whatsapp3Label: whatsapp3Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 3" : whatsapp3Label
                     )
                     store.updateSettings(updated)
-                    store.updateHostingerMailURL(hostingerMailURL)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -311,14 +290,13 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 580, height: 640)
+        .frame(width: 580, height: 600)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             store.syncError = nil
             ramStatusMessage = ""
             odooURL = store.settings.odooURL
             teamsURL = store.settings.teamsURL
-            hostingerMailURL = store.hostingerMailURL
             whatsapp1Label = store.settings.whatsapp1Label
             whatsapp2Label = store.settings.whatsapp2Label
             whatsapp3Label = store.settings.whatsapp3Label

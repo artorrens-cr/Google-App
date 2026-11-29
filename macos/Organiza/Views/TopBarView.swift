@@ -22,7 +22,7 @@ struct TopBarView: View {
     @State private var showingCalculator = false
 
     private let managementTabs: [SidebarTab] = [.tasks, .notes, .maintenance]
-    private let integrationTabs: [SidebarTab] = [.browser, .mail, .odoo, .teams]
+    private let integrationTabs: [SidebarTab] = [.odoo, .teams]
     private let whatsappTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 
     private var appVersionLabel: String {

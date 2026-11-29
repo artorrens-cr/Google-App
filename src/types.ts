@@ -2,38 +2,11 @@ export type TabId =
   | 'tasks'
   | 'notes'
   | 'maintenance'
-  | 'browser'
-  | 'mail'
   | 'odoo'
   | 'teams'
   | 'whatsapp1'
   | 'whatsapp2'
   | 'whatsapp3';
-
-export type MailAccountId = 'gmail' | 'outlookPersonal' | 'microsoft365' | 'icloud' | 'hostinger';
-
-export type MailIconMode = 'brand' | 'symbol' | 'monogram' | 'image';
-
-export type MailIconColorPreset =
-  | 'blue'
-  | 'indigo'
-  | 'purple'
-  | 'pink'
-  | 'red'
-  | 'orange'
-  | 'emerald'
-  | 'teal'
-  | 'graphite'
-  | 'white';
-
-export interface MailAccountCustomization {
-  mode: MailIconMode;
-  symbolKey: string;
-  monogram: string;
-  colorPreset: MailIconColorPreset;
-  customImageDataUrl?: string;
-  customLabel: string;
-}
 
 export type TaskPriority = 'Baja' | 'Media' | 'Alta' | 'Urgente';
 export type TaskStatus = 'Pendiente' | 'En progreso' | 'Completada';
@@ -76,15 +49,6 @@ export interface MaintenanceJob {
   assignee: string;
   scheduledDate: string;
   notes: string;
-}
-
-export interface BrowserBookmarkItem {
-  id: string;
-  title: string;
-  url: string;
-  color: string;
-  isFolder?: boolean;
-  children?: BrowserBookmarkItem[];
 }
 
 export interface WorkspaceState {

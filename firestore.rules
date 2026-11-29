@@ -142,34 +142,6 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    function isValidBrowserBookmark(data, userId) {
-      return data.keys().hasAll([
-          'ownerId', 'parentId', 'order', 'title', 'urlString',
-          'isPinnedFavorite', 'isFolder', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'ownerId', 'parentId', 'order', 'title', 'urlString',
-          'isPinnedFavorite', 'isFolder', 'createdAt', 'updatedAt'
-        ])
-        && data.ownerId is string
-        && data.ownerId == userId
-        && data.ownerId == request.auth.uid
-        && isValidId(data.ownerId)
-        && data.parentId is string
-        && data.parentId.size() <= 128
-        && (data.parentId == '' || isValidId(data.parentId))
-        && data.order is int
-        && data.order >= 0
-        && data.order <= 100000
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
-        && data.urlString is string && data.urlString.size() <= 2000
-        && data.isPinnedFavorite is bool
-        && data.isFolder is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp
-        && data.updatedAt == request.time;
-    }
-
     // --- Collection Rules ---
 
     match /users/{userId} {
@@ -268,26 +240,6 @@ service cloud.firestore {
             ])
           );
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(jobId);
-      }
-
-      match /browserBookmarks/{bookmarkId} {
-        allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
-          && isValidId(userId)
-          && isValidId(bookmarkId)
-          && isValidBrowserBookmark(incoming(), userId)
-          && incoming().createdAt == request.time;
-        allow update: if isVerifiedOwner(userId)
-          && isValidId(userId)
-          && isValidId(bookmarkId)
-          && isValidBrowserBookmark(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'parentId', 'order', 'title', 'urlString', 'isPinnedFavorite', 'isFolder', 'updatedAt'
-          ]);
-        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookmarkId);
       }
     }
   }

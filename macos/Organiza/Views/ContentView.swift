@@ -123,54 +123,12 @@ struct ContentView: View {
                             NotesView()
                         case .maintenance:
                             MaintenanceView()
-                        case .mail:
-                            if store.isSecondMonitorOpen && otherTab == .mail {
-                                ContentUnavailableView(
-                                    "Abierto en la otra ventana",
-                                    systemImage: "rectangle.split.2x1",
-                                    description: Text("El módulo de Correo se está mostrando en la otra ventana.")
-                                )
-                                .overlay(alignment: .bottom) {
-                                    Button("Traer a esta ventana") {
-                                        store.selectTab(.mail, for: role)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(OrganizaTheme.primaryBlue)
-                                    .padding(.bottom, 40)
-                                }
-                            } else {
-                                MailWorkspaceView()
-                            }
                         default:
                             EmptyView()
                         }
                     }
-                    .opacity((currentTab.isWebTab || currentTab == .browser) ? 0 : 1)
-                    .allowsHitTesting(!currentTab.isWebTab && currentTab != .browser)
-
-                    if store.isSecondMonitorOpen && otherTab == .browser && currentTab == .browser {
-                        ContentUnavailableView(
-                            "Abierto en la otra ventana",
-                            systemImage: "rectangle.split.2x1",
-                            description: Text("El Navegador se está mostrando en la otra ventana.")
-                        )
-                        .overlay(alignment: .bottom) {
-                            Button("Traer a esta ventana") {
-                                store.selectTab(.browser, for: role)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(OrganizaTheme.primaryBlue)
-                            .padding(.bottom, 40)
-                        }
-                    } else if !(store.isSecondMonitorOpen && otherTab == .browser) && (role == .primary || currentTab == .browser) {
-                        SafariBrowserView(
-                            browser: store.safariBrowser,
-                            refreshNonce: store.webHostRefreshNonce
-                        )
-                        .opacity(currentTab == .browser ? 1 : 0)
-                        .allowsHitTesting(currentTab == .browser)
-                        .zIndex(currentTab == .browser ? 1 : 0)
-                    }
+                    .opacity(currentTab.isWebTab ? 0 : 1)
+                    .allowsHitTesting(!currentTab.isWebTab)
 
                     ForEach(webTabs) { tab in
                         if store.isSecondMonitorOpen && otherTab == tab && currentTab == tab {

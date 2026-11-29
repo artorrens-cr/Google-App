@@ -18,17 +18,6 @@ private struct FirebaseSessionMetadata: Codable {
     var authBridgeURL: String
 }
 
-struct FlatBrowserBookmark: Equatable {
-    var id: String
-    var parentId: String
-    var order: Int
-    var title: String
-    var urlString: String
-    var isPinnedFavorite: Bool
-    var isFolder: Bool
-    var updatedAt: Date
-}
-
 enum FirebaseSyncError: LocalizedError {
     case notSignedIn
     case invalidURL
@@ -263,7 +252,7 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         }
     }
 
-    func fetchAll() async throws -> (WorkspaceSettings?, [TaskItem], [NoteItem], [MaintenanceJob], [FlatBrowserBookmark]) {
+    func fetchAll() async throws -> (WorkspaceSettings?, [TaskItem], [NoteItem], [MaintenanceJob]) {
         guard let session else { throw FirebaseSyncError.notSignedIn }
         let uid = session.uid
 
@@ -334,24 +323,7 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             )
         }
 
-        let bookmarkDocs = try await runOwnerQuery(uid: uid, collectionId: "browserBookmarks")
-        let bookmarks: [FlatBrowserBookmark] = bookmarkDocs.compactMap { doc in
-            guard let name = doc["name"] as? String,
-                  let id = name.split(separator: "/").last.map(String.init),
-                  let fields = doc["fields"] as? [String: Any] else { return nil }
-            return FlatBrowserBookmark(
-                id: id,
-                parentId: stringField(fields, "parentId"),
-                order: intField(fields, "order"),
-                title: stringField(fields, "title"),
-                urlString: stringField(fields, "urlString"),
-                isPinnedFavorite: boolField(fields, "isPinnedFavorite", default: true),
-                isFolder: boolField(fields, "isFolder"),
-                updatedAt: timestampField(fields, "updatedAt")
-            )
-        }
-
-        return (fetchedSettings, tasks, notes, jobs, bookmarks)
+        return (fetchedSettings, tasks, notes, jobs)
     }
 
     func saveSettings(_ settings: WorkspaceSettings) async throws {
@@ -552,107 +524,6 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         try await deleteDocument(path: "users/\(session.uid)/maintenanceJobs/\(id)")
     }
 
-    // MARK: - Browser Bookmarks Sync
-
-    func syncBrowserBookmarks(desired: [FlatBrowserBookmark]) async throws {
-        guard let session else { throw FirebaseSyncError.notSignedIn }
-        let uid = session.uid
-
-        let remoteDocs = try await runOwnerQuery(uid: uid, collectionId: "browserBookmarks")
-        var remoteById: [String: FlatBrowserBookmark] = [:]
-        for doc in remoteDocs {
-            guard let name = doc["name"] as? String,
-                  let id = name.split(separator: "/").last.map(String.init),
-                  let fields = doc["fields"] as? [String: Any] else { continue }
-            remoteById[id] = FlatBrowserBookmark(
-                id: id,
-                parentId: stringField(fields, "parentId"),
-                order: intField(fields, "order"),
-                title: stringField(fields, "title"),
-                urlString: stringField(fields, "urlString"),
-                isPinnedFavorite: boolField(fields, "isPinnedFavorite", default: true),
-                isFolder: boolField(fields, "isFolder"),
-                updatedAt: timestampField(fields, "updatedAt")
-            )
-        }
-
-        let desiredIDs = Set(desired.map(\.id))
-        var writes: [[String: Any]] = []
-
-        // Deletes
-        for existingID in remoteById.keys where !desiredIDs.contains(existingID) {
-            writes.append([
-                "delete": fullDocName("users/\(uid)/browserBookmarks/\(existingID)")
-            ])
-        }
-
-        // Creates / Updates
-        for item in desired {
-            let safeTitle = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let boundedTitle = safeTitle.isEmpty ? (item.isFolder ? "Carpeta" : "Favorito") : String(safeTitle.prefix(200))
-            let boundedURL = String(item.urlString.prefix(2000))
-            let boundedOrder = max(0, min(100000, item.order))
-
-            if let remote = remoteById[item.id] {
-                if remote.parentId == item.parentId &&
-                    remote.order == boundedOrder &&
-                    remote.title == boundedTitle &&
-                    remote.urlString == boundedURL &&
-                    remote.isPinnedFavorite == item.isPinnedFavorite &&
-                    remote.isFolder == item.isFolder {
-                    continue
-                }
-                let updateFields: [String: Any] = [
-                    "parentId": ["stringValue": String(item.parentId.prefix(128))],
-                    "order": ["integerValue": "\(boundedOrder)"],
-                    "title": ["stringValue": boundedTitle],
-                    "urlString": ["stringValue": boundedURL],
-                    "isPinnedFavorite": ["booleanValue": item.isPinnedFavorite],
-                    "isFolder": ["booleanValue": item.isFolder]
-                ]
-                writes.append(
-                    makeWrite(
-                        docPath: "users/\(uid)/browserBookmarks/\(item.id)",
-                        fields: updateFields,
-                        serverTimestampFields: ["updatedAt"],
-                        existsPrecondition: true,
-                        updateMaskFields: ["parentId", "order", "title", "urlString", "isPinnedFavorite", "isFolder"]
-                    )
-                )
-            } else {
-                let createFields: [String: Any] = [
-                    "ownerId": ["stringValue": uid],
-                    "parentId": ["stringValue": String(item.parentId.prefix(128))],
-                    "order": ["integerValue": "\(boundedOrder)"],
-                    "title": ["stringValue": boundedTitle],
-                    "urlString": ["stringValue": boundedURL],
-                    "isPinnedFavorite": ["booleanValue": item.isPinnedFavorite],
-                    "isFolder": ["booleanValue": item.isFolder]
-                ]
-                writes.append(
-                    makeWrite(
-                        docPath: "users/\(uid)/browserBookmarks/\(item.id)",
-                        fields: createFields,
-                        serverTimestampFields: ["createdAt", "updatedAt"],
-                        existsPrecondition: false,
-                        updateMaskFields: nil
-                    )
-                )
-            }
-        }
-
-        guard !writes.isEmpty else { return }
-
-        // Firestore commit supports max 500 writes per request; chunk conservatively at 350
-        let chunkSize = 350
-        var offset = 0
-        while offset < writes.count {
-            let end = min(offset + chunkSize, writes.count)
-            try await commitWrites(Array(writes[offset..<end]))
-            offset = end
-        }
-    }
-
     // MARK: - Low-level REST helpers
 
     private func fullDocName(_ path: String) -> String {
@@ -783,17 +654,6 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     private func boolField(_ fields: [String: Any], _ key: String, default fallback: Bool = false) -> Bool {
         (fields[key] as? [String: Any])?["booleanValue"] as? Bool ?? fallback
-    }
-
-    private func intField(_ fields: [String: Any], _ key: String, default fallback: Int = 0) -> Int {
-        if let str = (fields[key] as? [String: Any])?["integerValue"] as? String,
-           let parsed = Int(str) {
-            return parsed
-        }
-        if let num = (fields[key] as? [String: Any])?["integerValue"] as? Int {
-            return num
-        }
-        return fallback
     }
 
     private func timestampField(_ fields: [String: Any], _ key: String, fallback: Date = Date()) -> Date {

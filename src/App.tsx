@@ -18,11 +18,9 @@ import {
   CalculatorAppIcon,
   CloudSyncAppIcon,
   DualMonitorAppIcon,
-  MailAppIcon,
   MaintenanceAppIcon,
   NotesAppIcon,
   OdooLogoIcon,
-  SafariAppIcon,
   SettingsAppIcon,
   TasksAppIcon,
   TeamsLogoIcon,
@@ -30,13 +28,9 @@ import {
 } from './components/BrandIcons';
 import {CalculatorPanel} from './components/CalculatorPanel';
 import {CodemagicModal} from './components/CodemagicModal';
-import {MailWorkspace} from './components/MailWorkspace';
-import {SafariBrowserPreview} from './components/SafariBrowserPreview';
 import {YouTubeMusicMiniPlayer} from './components/YouTubeMusicMiniPlayer';
 import {
   auth,
-  clearCachedGmailAccessToken,
-  getCachedGmailAccessToken,
   signInWithGoogleWorkspace,
 } from './firebase';
 import {
@@ -50,14 +44,12 @@ import {
   LIMITS,
   saveSettingsRemote,
   subscribeWorkspace,
-  syncBrowserBookmarksRemote,
   updateMaintenanceStatusRemote,
   updateNoteRemote,
   updateTaskStatusRemote,
 } from './firestoreSync';
 import {loadWorkspace, saveWorkspace} from './storage';
 import {
-  BrowserBookmarkItem,
   MaintenanceJob,
   MaintenanceStatus,
   MaintenanceType,
@@ -118,35 +110,19 @@ export default function App() {
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [codemagicOpen, setCodemagicOpen] = useState(false);
 
-  // Unread badges for Mail, Teams & 3 WhatsApp accounts
+  // Unread badges for Teams & 3 WhatsApp accounts
   const [unreadCounts, setUnreadCounts] = useState<Partial<Record<TabId, number>>>({
-    mail: 0,
     teams: 2,
     whatsapp1: 3,
     whatsapp2: 1,
     whatsapp3: 0,
   });
 
-  // Hostinger Webmail URL (persisted locally so Firestore schema stays backward-compatible)
-  const [hostingerMailURL, setHostingerMailURL] = useState<string>(() => {
-    try {
-      return localStorage.getItem('organiza_hostinger_mail_url') || 'https://mail.hostinger.com';
-    } catch {
-      return 'https://mail.hostinger.com';
-    }
-  });
-  const [draftHostingerURL, setDraftHostingerURL] = useState(hostingerMailURL);
-
-  // Firebase Auth & in-memory Gmail OAuth state
+  // Firebase Auth state
   const [user, setUser] = useState<User | null>(null);
-  const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(() =>
-    getCachedGmailAccessToken(),
-  );
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [cloudBookmarks, setCloudBookmarks] = useState<BrowserBookmarkItem[]>([]);
-  const [hasCloudBookmarksLoaded, setHasCloudBookmarksLoaded] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [macCodeModalOpen, setMacCodeModalOpen] = useState(false);
   const macCodeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -191,9 +167,6 @@ export default function App() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
-      if (!firebaseUser) {
-        setGmailAccessToken(null);
-      }
       setAuthReady(true);
     });
     return () => unsub();
@@ -221,10 +194,6 @@ export default function App() {
         },
         onMaintenance: (maintenanceJobs) => {
           setWorkspace((prev) => ({...prev, maintenanceJobs}));
-        },
-        onBookmarks: (bookmarks) => {
-          setCloudBookmarks(bookmarks);
-          setHasCloudBookmarksLoaded(true);
         },
       });
     })();
@@ -300,10 +269,7 @@ export default function App() {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      const {accessToken} = await signInWithGoogleWorkspace();
-      if (accessToken) {
-        setGmailAccessToken(accessToken);
-      }
+      await signInWithGoogleWorkspace();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'No se pudo iniciar sesión con Google.');
     } finally {
@@ -312,10 +278,6 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    clearCachedGmailAccessToken();
-    setGmailAccessToken(null);
-    setCloudBookmarks([]);
-    setHasCloudBookmarksLoaded(false);
     await signOut(auth);
     setWorkspace(loadWorkspace());
   };
@@ -550,20 +512,8 @@ export default function App() {
     }
   };
 
-  const updateHostingerURL = (url: string) => {
-    const clean = (url.trim() || 'https://mail.hostinger.com').slice(0, LIMITS.URL_MAX);
-    setHostingerMailURL(clean);
-    setDraftHostingerURL(clean);
-    try {
-      localStorage.setItem('organiza_hostinger_mail_url', clean);
-    } catch {
-      // Ignore storage quota errors
-    }
-  };
-
   const openSettingsModal = () => {
     setDraftSettings(workspace.settings);
-    setDraftHostingerURL(hostingerMailURL);
     setSettingsOpen(true);
   };
 
@@ -584,7 +534,6 @@ export default function App() {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateHostingerURL(draftHostingerURL);
     await persistSettings(draftSettings);
     setSettingsOpen(false);
   };
@@ -1047,36 +996,6 @@ export default function App() {
       );
     }
 
-    if (tabToRender === 'browser') {
-      return (
-        <SafariBrowserPreview
-          cloudBookmarks={cloudBookmarks}
-          hasCloudBookmarksLoaded={hasCloudBookmarksLoaded}
-          isSignedIn={Boolean(user)}
-          onSyncBookmarks={(next) => {
-            if (user) {
-              void syncBrowserBookmarksRemote(user.uid, next);
-            }
-          }}
-        />
-      );
-    }
-
-    if (tabToRender === 'mail') {
-      return (
-        <MailWorkspace
-          gmailAccessToken={gmailAccessToken}
-          userEmail={user?.email ?? null}
-          hostingerURL={hostingerMailURL}
-          onUpdateHostingerURL={updateHostingerURL}
-          onConnectGmail={handleSignIn}
-          onUnreadCountChange={(count) =>
-            setUnreadCounts((prev) => (prev.mail === count ? prev : {...prev, mail: count}))
-          }
-        />
-      );
-    }
-
     return (
       <WebIntegrationPanel
         tab={tabToRender}
@@ -1142,19 +1061,6 @@ export default function App() {
 
             <span className="mx-1 h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true" />
 
-            <TopIconButton
-              active={activeTab === 'browser'}
-              onClick={() => setActiveTab('browser')}
-              icon={<SafariAppIcon className="h-[22px] w-[22px]" />}
-              label="Navegador"
-            />
-            <TopIconButton
-              active={activeTab === 'mail'}
-              onClick={() => setActiveTab('mail')}
-              icon={<MailAppIcon className="h-[22px] w-[22px]" />}
-              label="Correo (5 cuentas)"
-              unreadCount={unreadCounts.mail ?? 0}
-            />
             <TopIconButton
               active={activeTab === 'odoo'}
               onClick={() => setActiveTab('odoo')}
@@ -1303,19 +1209,6 @@ export default function App() {
                     onClick={() => setSecondaryTab('maintenance')}
                     icon={<MaintenanceAppIcon className="h-[19px] w-[19px]" />}
                     label="Mantenimiento"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'browser'}
-                    onClick={() => setSecondaryTab('browser')}
-                    icon={<SafariAppIcon className="h-[19px] w-[19px]" />}
-                    label="Navegador"
-                  />
-                  <TopIconButton
-                    active={secondaryTab === 'mail'}
-                    onClick={() => setSecondaryTab('mail')}
-                    icon={<MailAppIcon className="h-[19px] w-[19px]" />}
-                    label="Correo"
-                    unreadCount={unreadCounts.mail ?? 0}
                   />
                   <TopIconButton
                     active={secondaryTab === 'odoo'}
@@ -1669,18 +1562,6 @@ export default function App() {
                   onChange={(e) =>
                     setDraftSettings((s) => ({...s, teamsURL: e.target.value}))
                   }
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  URL de Correo Hostinger
-                </label>
-                <input
-                  type="text"
-                  maxLength={LIMITS.URL_MAX}
-                  value={draftHostingerURL}
-                  onChange={(e) => setDraftHostingerURL(e.target.value)}
                   className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-slate-500 focus:outline-none"
                 />
               </div>

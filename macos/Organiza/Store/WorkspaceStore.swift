@@ -11,7 +11,6 @@ private struct SyncQueueState: Codable {
     var pendingNoteDeletes: Set<String> = []
     var pendingMaintenanceUpserts: Set<String> = []
     var pendingMaintenanceDeletes: Set<String> = []
-    var pendingBookmarksSync: Bool = false
     var syncedTaskIDs: Set<String> = []
     var syncedNoteIDs: Set<String> = []
     var syncedMaintenanceIDs: Set<String> = []
@@ -24,7 +23,6 @@ private struct SyncQueueState: Codable {
             + pendingNoteDeletes.count
             + pendingMaintenanceUpserts.count
             + pendingMaintenanceDeletes.count
-            + (pendingBookmarksSync ? 1 : 0)
     }
 }
 
@@ -44,15 +42,8 @@ final class WorkspaceStore: ObservableObject {
     @Published var maintenanceJobs: [MaintenanceJob] = []
     @Published var unreadCounts: [SidebarTab: Int] = [:]
 
-    @Published var selectedMailAccount: MailAccount = .gmail
-    @Published var mailAccountOrder: [MailAccount] = MailAccount.defaultOrder
-    @Published var mailCustomizations: [MailAccount: MailAccountCustomization] = [:]
-    @Published var hostingerMailURL: String = UserDefaults.standard.string(forKey: "organiza_hostinger_mail_url") ?? "https://mail.hostinger.com"
-    @Published var mailUnreadCounts: [MailAccount: Int] = [:]
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
-    private let mailOrderDefaultsKey = "organiza_mail_account_order_v1"
-    private let mailCustomizationsDefaultsKey = "organiza_mail_customizations_v1"
     private let preloadPrefsDefaultsKey = "organiza_web_preload_prefs_v1"
 
     @Published var isSyncing = false
@@ -62,7 +53,6 @@ final class WorkspaceStore: ObservableObject {
 
     let firebaseSync = FirebaseSyncService()
     let notificationManager = NotificationManager()
-    let safariBrowser = SafariBrowserStore()
 
     // Deterministic UUIDs per web slot so WKWebsiteDataStore persists sessions independently across launches
     let webSessionUUIDs: [SidebarTab: UUID] = [
@@ -75,14 +65,12 @@ final class WorkspaceStore: ObservableObject {
     ]
 
     private(set) var webControllers: [SidebarTab: IsolatedWebController] = [:]
-    private(set) var mailControllers: [MailAccount: IsolatedWebController] = [:]
 
     private let saveURL: URL
     private let syncQueueURL: URL
     private var syncQueue = SyncQueueState()
     private var syncTimer: Timer?
     private var noteDebounceTask: Task<Void, Never>?
-    private var bookmarkSyncDebounceTask: Task<Void, Never>?
     private var activeObserver: NSObjectProtocol?
 
     private weak var primaryWindow: NSWindow?
@@ -104,7 +92,6 @@ final class WorkspaceStore: ObservableObject {
         loadLocal()
         loadSyncQueue()
         loadPreloadPreferences()
-        loadMailPreferences()
         setupControllers()
         setupNotifications()
         setupSyncLifecycle()
@@ -152,130 +139,7 @@ final class WorkspaceStore: ObservableObject {
         case .teams: return settings.teamsURL
         case .whatsapp1, .whatsapp2, .whatsapp3: return "https://web.whatsapp.com"
         case .youtubeMusic: return "https://music.youtube.com"
-        case .tasks, .notes, .maintenance, .browser, .mail: return ""
-        }
-    }
-
-    func mailURLString(for account: MailAccount) -> String {
-        switch account {
-        case .hostinger:
-            let trimmed = hostingerMailURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? account.defaultURL : trimmed
-        default:
-            return account.defaultURL
-        }
-    }
-
-    func updateHostingerMailURL(_ rawURL: String) {
-        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let clean = trimmed.isEmpty ? "https://mail.hostinger.com" : String(trimmed.prefix(500))
-        hostingerMailURL = clean
-        UserDefaults.standard.set(clean, forKey: "organiza_hostinger_mail_url")
-        mailControllers[.hostinger]?.updateConfiguredURLIfNeeded(clean)
-    }
-
-    // MARK: - Mail Account Order & Icon Customization
-
-    var isMailOrderDefault: Bool {
-        mailAccountOrder == MailAccount.defaultOrder
-    }
-
-    func customization(for account: MailAccount) -> MailAccountCustomization {
-        mailCustomizations[account] ?? MailAccountCustomization.defaultFor(account)
-    }
-
-    func mailTitle(for account: MailAccount) -> String {
-        let custom = customization(for: account).customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return custom.isEmpty ? account.title : custom
-    }
-
-    func updateMailCustomization(_ updated: MailAccountCustomization, for account: MailAccount) {
-        var sanitized = updated
-        sanitized.customLabel = String(updated.customLabel.prefix(40))
-        sanitized.monogram = String(updated.monogram.prefix(3))
-        if sanitized.mode == .brand && sanitized.customLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            mailCustomizations.removeValue(forKey: account)
-        } else {
-            mailCustomizations[account] = sanitized
-        }
-        saveMailCustomizations()
-    }
-
-    func resetMailCustomization(for account: MailAccount) {
-        mailCustomizations.removeValue(forKey: account)
-        saveMailCustomizations()
-    }
-
-    func moveMailAccount(_ dragged: MailAccount, toTarget target: MailAccount) {
-        guard dragged != target,
-              let fromIdx = mailAccountOrder.firstIndex(of: dragged),
-              let toIdx = mailAccountOrder.firstIndex(of: target) else {
-            return
-        }
-        var next = mailAccountOrder
-        let item = next.remove(at: fromIdx)
-        next.insert(item, at: toIdx)
-        mailAccountOrder = next
-        saveMailOrder()
-    }
-
-    func moveMailAccountStep(_ account: MailAccount, delta: Int) {
-        guard let idx = mailAccountOrder.firstIndex(of: account) else { return }
-        let targetIdx = idx + delta
-        guard targetIdx >= 0 && targetIdx < mailAccountOrder.count else { return }
-        var next = mailAccountOrder
-        next.swapAt(idx, targetIdx)
-        mailAccountOrder = next
-        saveMailOrder()
-    }
-
-    func resetMailAccountOrder() {
-        mailAccountOrder = MailAccount.defaultOrder
-        saveMailOrder()
-    }
-
-    private func loadMailPreferences() {
-        if let rawOrder = UserDefaults.standard.stringArray(forKey: mailOrderDefaultsKey) {
-            var seen = Set<MailAccount>()
-            var resolved: [MailAccount] = []
-            for key in rawOrder {
-                if let account = MailAccount(rawValue: key), !seen.contains(account) {
-                    seen.insert(account)
-                    resolved.append(account)
-                }
-            }
-            for account in MailAccount.defaultOrder where !seen.contains(account) {
-                resolved.append(account)
-            }
-            mailAccountOrder = resolved
-        } else {
-            mailAccountOrder = MailAccount.defaultOrder
-        }
-
-        if let first = mailAccountOrder.first {
-            selectedMailAccount = first
-        }
-
-        if let data = UserDefaults.standard.data(forKey: mailCustomizationsDefaultsKey),
-           let decoded = try? JSONDecoder().decode([String: MailAccountCustomization].self, from: data) {
-            var mapped: [MailAccount: MailAccountCustomization] = [:]
-            for (rawKey, value) in decoded {
-                if let account = MailAccount(rawValue: rawKey) {
-                    mapped[account] = value
-                }
-            }
-            mailCustomizations = mapped
-        }
-    }
-
-    private func saveMailOrder() {
-        UserDefaults.standard.set(mailAccountOrder.map(\.rawValue), forKey: mailOrderDefaultsKey)
-    }
-
-    private func saveMailCustomizations() {
-        let keyed = Dictionary(uniqueKeysWithValues: mailCustomizations.map { ($0.key.rawValue, $0.value) })
-        if let data = try? JSONEncoder().encode(keyed) {
-            UserDefaults.standard.set(data, forKey: mailCustomizationsDefaultsKey)
+        case .tasks, .notes, .maintenance: return ""
         }
     }
 
@@ -283,16 +147,8 @@ final class WorkspaceStore: ObservableObject {
         unreadCounts[tab] ?? 0
     }
 
-    func mailUnreadCount(for account: MailAccount) -> Int {
-        mailUnreadCounts[account] ?? 0
-    }
-
     func controller(for tab: SidebarTab) -> IsolatedWebController? {
         webControllers[tab]
-    }
-
-    func mailController(for account: MailAccount) -> IsolatedWebController? {
-        mailControllers[account]
     }
 
     private func setupControllers() {
@@ -332,62 +188,6 @@ final class WorkspaceStore: ObservableObject {
             webControllers[tab] = controller
         }
 
-        for account in MailAccount.allCases {
-            let controller = IsolatedWebController(
-                tab: .mail,
-                sessionUUID: account.sessionUUID,
-                initialURL: mailURLString(for: account)
-            )
-            controller.onUnreadCountChange = { [weak self] _, count in
-                guard let self else { return }
-                self.mailUnreadCounts[account] = count
-                self.unreadCounts[.mail] = self.mailUnreadCounts.values.reduce(0, +)
-                let total = self.unreadCounts.values.reduce(0, +)
-                self.notificationManager.updateDockBadge(totalUnread: total)
-            }
-            controller.onWebNotification = { [weak self] _, title, body in
-                guard let self else { return }
-                let accountTitle = self.mailTitle(for: account)
-                let finalTitle = title.isEmpty ? accountTitle : "\(accountTitle) · \(title)"
-                self.notificationManager.sendNativeNotification(
-                    tab: .mail,
-                    mailAccount: account,
-                    mailCustomization: self.customization(for: account),
-                    title: finalTitle,
-                    body: body
-                )
-            }
-            controller.onOpenExternalURL = { url in
-                NSWorkspace.shared.open(url)
-            }
-            controller.onDownloadRecorded = { [weak self] filename in
-                guard let self else { return }
-                self.notificationManager.sendNativeNotification(
-                    tab: .mail,
-                    mailAccount: account,
-                    mailCustomization: self.customization(for: account),
-                    subtitle: self.mailTitle(for: account),
-                    title: "Descarga completada",
-                    body: filename
-                )
-            }
-            mailControllers[account] = controller
-        }
-
-        safariBrowser.onDownloadRecorded = { [weak self] filename in
-            guard let self else { return }
-            self.notificationManager.sendNativeNotification(
-                tab: .browser,
-                subtitle: "Navegador",
-                title: "Descarga completada",
-                body: filename
-            )
-        }
-
-        safariBrowser.onBookmarksChanged = { [weak self] in
-            self?.handleBrowserBookmarksChanged()
-        }
-
         // Stagger configured background preload tabs gently so WebKit doesn't choke on simultaneous SPA launches
         let preferredOrder: [SidebarTab] = [.whatsapp1, .teams, .whatsapp2, .whatsapp3, .odoo, .youtubeMusic]
         let backgroundPreloadTabs = preferredOrder.filter { preloadPrefs.preloadTabs.contains($0) }
@@ -403,15 +203,12 @@ final class WorkspaceStore: ObservableObject {
 
     private func setupNotifications() {
         notificationManager.requestAuthorization()
-        notificationManager.onSelectTab = { [weak self] tab, mailAccount in
+        notificationManager.onSelectTab = { [weak self] tab in
             guard let self else { return }
             if !self.isPrimaryOpen && self.isSecondaryOpen {
                 self.selectSecondaryTab(tab)
             } else {
                 self.selectMainTab(tab)
-            }
-            if tab == .mail, let mailAccount {
-                self.selectMailAccount(mailAccount)
             }
         }
     }
@@ -429,11 +226,6 @@ final class WorkspaceStore: ObservableObject {
         case .secondary:
             selectSecondaryTab(tab)
         }
-    }
-
-    func selectMailAccount(_ account: MailAccount) {
-        selectedMailAccount = account
-        mailControllers[account]?.ensureLoaded()
     }
 
     func toggleYouTubeMusicBrowser(from role: WindowRole) {
@@ -572,29 +364,17 @@ final class WorkspaceStore: ObservableObject {
     }
 
     private func ensureTabLoaded(_ tab: SidebarTab) {
-        if tab == .mail {
-            mailControllers[selectedMailAccount]?.ensureLoaded()
-        } else if tab == .browser {
-            return
-        } else {
-            webControllers[tab]?.ensureLoaded()
-        }
+        webControllers[tab]?.ensureLoaded()
     }
 
     // MARK: - RAM Saving & Preload Configuration
 
     var activeMemoryWebCount: Int {
-        let webActive = webControllers.values.filter(\.isLoadedInMemory).count
-        let mailActive = mailControllers.values.filter(\.isLoadedInMemory).count
-        return webActive + mailActive
+        webControllers.values.filter(\.isLoadedInMemory).count
     }
 
     func isTabLoadedInMemory(_ tab: SidebarTab) -> Bool {
         webControllers[tab]?.isLoadedInMemory ?? false
-    }
-
-    func isMailLoadedInMemory(_ account: MailAccount) -> Bool {
-        mailControllers[account]?.isLoadedInMemory ?? false
     }
 
     func isTabCurrentlyVisible(_ tab: SidebarTab) -> Bool {
@@ -612,25 +392,11 @@ final class WorkspaceStore: ObservableObject {
         objectWillChange.send()
     }
 
-    func suspendMailAccount(_ account: MailAccount) {
-        let mailVisible = isTabCurrentlyVisible(.mail)
-        if mailVisible && selectedMailAccount == account { return }
-        mailControllers[account]?.suspend()
-        objectWillChange.send()
-    }
-
     @discardableResult
     func suspendAllInactiveWebTabs() -> Int {
         var suspendedCount = 0
         for (tab, controller) in webControllers {
             if controller.isLoadedInMemory && !isTabCurrentlyVisible(tab) {
-                controller.suspend()
-                suspendedCount += 1
-            }
-        }
-        let mailVisible = isTabCurrentlyVisible(.mail)
-        for (account, controller) in mailControllers {
-            if controller.isLoadedInMemory && !(mailVisible && selectedMailAccount == account) {
                 controller.suspend()
                 suspendedCount += 1
             }
@@ -650,15 +416,6 @@ final class WorkspaceStore: ObservableObject {
 
         for (tab, controller) in webControllers {
             if controller.isLoadedInMemory && !isTabCurrentlyVisible(tab) {
-                if now.timeIntervalSince(controller.lastAccessedAt) >= threshold {
-                    controller.suspend()
-                    changed = true
-                }
-            }
-        }
-        let mailVisible = isTabCurrentlyVisible(.mail)
-        for (account, controller) in mailControllers {
-            if controller.isLoadedInMemory && !(mailVisible && selectedMailAccount == account) {
                 if now.timeIntervalSince(controller.lastAccessedAt) >= threshold {
                     controller.suspend()
                     changed = true
@@ -877,16 +634,6 @@ final class WorkspaceStore: ObservableObject {
             }
         }
 
-        if syncQueue.pendingBookmarksSync && safariBrowser.syncBookmarksWithCloud {
-            do {
-                let desired = safariBrowser.flattenedBookmarksForCloud()
-                try await firebaseSync.syncBrowserBookmarks(desired: desired)
-                syncQueue.pendingBookmarksSync = false
-            } catch {
-                hadFailure = true
-            }
-        }
-
         saveSyncQueue()
         return !hadFailure
     }
@@ -902,7 +649,7 @@ final class WorkspaceStore: ObservableObject {
             try await firebaseSync.ensureUserBootstrap(settings: settings)
             _ = await flushPendingMutations()
 
-            let (remoteSettings, remoteTasks, remoteNotes, remoteJobs, remoteBookmarks) = try await firebaseSync.fetchAll()
+            let (remoteSettings, remoteTasks, remoteNotes, remoteJobs) = try await firebaseSync.fetchAll()
             var changed = false
 
             if !syncQueue.pendingSettingsUpsert, let remoteSettings, self.settings != remoteSettings {
@@ -956,16 +703,6 @@ final class WorkspaceStore: ObservableObject {
             if jobMerge.items != self.maintenanceJobs {
                 self.maintenanceJobs = jobMerge.items
                 changed = true
-            }
-
-            // Browser bookmarks sync
-            if safariBrowser.syncBookmarksWithCloud && !syncQueue.pendingBookmarksSync {
-                if !remoteBookmarks.isEmpty {
-                    safariBrowser.applySyncedBookmarksFromCloud(remoteBookmarks)
-                } else if safariBrowser.hasUserEditedBookmarks && !safariBrowser.bookmarks.isEmpty {
-                    syncQueue.pendingBookmarksSync = true
-                    _ = await flushPendingMutations()
-                }
             }
 
             // If merge discovered unsynced local-only items, push them immediately
@@ -1043,26 +780,6 @@ final class WorkspaceStore: ObservableObject {
             pendingUpserts: nextPendingUpserts,
             syncedIDs: nextSyncedIDs
         )
-    }
-
-    private func handleBrowserBookmarksChanged() {
-        guard safariBrowser.syncBookmarksWithCloud else { return }
-        syncQueue.pendingBookmarksSync = true
-        saveSyncQueue()
-        guard firebaseSync.isSignedIn else { return }
-        bookmarkSyncDebounceTask?.cancel()
-        bookmarkSyncDebounceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 750_000_000)
-            guard let self, !Task.isCancelled else { return }
-            do {
-                let desired = self.safariBrowser.flattenedBookmarksForCloud()
-                try await self.firebaseSync.syncBrowserBookmarks(desired: desired)
-                self.syncQueue.pendingBookmarksSync = false
-                self.saveSyncQueue()
-            } catch {
-                // Remains queued in syncQueue for automatic retry
-            }
-        }
     }
 
     // MARK: - Settings

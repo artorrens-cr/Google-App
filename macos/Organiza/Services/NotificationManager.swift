@@ -5,7 +5,7 @@ import SwiftUI
 
 @MainActor
 final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
-    var onSelectTab: ((SidebarTab, MailAccount?) -> Void)?
+    var onSelectTab: ((SidebarTab) -> Void)?
     private var iconPNGCache: [String: Data] = [:]
 
     override init() {
@@ -20,8 +20,6 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     func sendNativeNotification(
         tab: SidebarTab,
-        mailAccount: MailAccount? = nil,
-        mailCustomization: MailAccountCustomization? = nil,
         subtitle: String = "",
         title: String,
         body: String
@@ -33,18 +31,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
         content.body = body
         content.sound = .default
+        content.userInfo = ["tab": tab.rawValue]
 
-        var userInfo: [String: String] = ["tab": tab.rawValue]
-        if let mailAccount {
-            userInfo["mailAccount"] = mailAccount.rawValue
-        }
-        content.userInfo = userInfo
-
-        if let attachment = createSourceIconAttachment(
-            tab: tab,
-            mailAccount: mailAccount,
-            mailCustomization: mailCustomization
-        ) {
+        if let attachment = createSourceIconAttachment(tab: tab) {
             content.attachments = [attachment]
         }
 
@@ -60,16 +49,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         NSApplication.shared.dockTile.badgeLabel = totalUnread > 0 ? "\(totalUnread)" : nil
     }
 
-    private func createSourceIconAttachment(
-        tab: SidebarTab,
-        mailAccount: MailAccount?,
-        mailCustomization: MailAccountCustomization?
-    ) -> UNNotificationAttachment? {
-        guard let pngData = renderedIconPNGData(
-            tab: tab,
-            mailAccount: mailAccount,
-            mailCustomization: mailCustomization
-        ) else {
+    private func createSourceIconAttachment(tab: SidebarTab) -> UNNotificationAttachment? {
+        guard let pngData = renderedIconPNGData(tab: tab) else {
             return nil
         }
 
@@ -91,41 +72,15 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
-    private func renderedIconPNGData(
-        tab: SidebarTab,
-        mailAccount: MailAccount?,
-        mailCustomization: MailAccountCustomization?
-    ) -> Data? {
-        let cacheKey: String
-        if tab == .mail, let mailAccount {
-            let custom = mailCustomization ?? MailAccountCustomization.defaultFor(mailAccount)
-            let imgHash = custom.customImageBase64?.hashValue ?? 0
-            cacheKey = "mail-\(mailAccount.rawValue)-\(custom.mode.rawValue)-\(custom.symbolName)-\(custom.monogram)-\(custom.colorPreset.rawValue)-\(imgHash)"
-        } else {
-            cacheKey = "tab-\(tab.rawValue)"
-        }
-
+    private func renderedIconPNGData(tab: SidebarTab) -> Data? {
+        let cacheKey = "tab-\(tab.rawValue)"
         if let cached = iconPNGCache[cacheKey] {
             return cached
         }
 
         let iconSize: CGFloat = 128
-        let viewToRender: AnyView
-        if tab == .mail, let mailAccount {
-            viewToRender = AnyView(
-                MailAccountBrandIcon(
-                    account: mailAccount,
-                    customization: mailCustomization,
-                    size: iconSize
-                )
-                .frame(width: iconSize, height: iconSize)
-            )
-        } else {
-            viewToRender = AnyView(
-                BrandTabIcon(tab: tab, isSelected: true, size: iconSize)
-                    .frame(width: iconSize, height: iconSize)
-            )
-        }
+        let viewToRender = BrandTabIcon(tab: tab, isSelected: true, size: iconSize)
+            .frame(width: iconSize, height: iconSize)
 
         let renderer = ImageRenderer(content: viewToRender)
         renderer.scale = 2.0
@@ -157,10 +112,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     ) {
         let userInfo = response.notification.request.content.userInfo
         if let raw = userInfo["tab"] as? String, let tab = SidebarTab(rawValue: raw) {
-            let mailRaw = userInfo["mailAccount"] as? String
-            let mailAccount = mailRaw.flatMap { MailAccount(rawValue: $0) }
             Task { @MainActor in
-                self.onSelectTab?(tab, mailAccount)
+                self.onSelectTab?(tab)
                 NSApplication.shared.activate(ignoringOtherApps: true)
             }
         }

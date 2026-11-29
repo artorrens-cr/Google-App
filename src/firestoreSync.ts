@@ -4,7 +4,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -13,11 +12,9 @@ import {
   Unsubscribe,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from './firebase';
 import {
-  BrowserBookmarkItem,
   MaintenanceJob,
   MaintenanceStatus,
   MaintenanceType,
@@ -32,8 +29,6 @@ import {
 export const LIMITS = {
   DISPLAY_NAME_MAX: 120,
   URL_MAX: 500,
-  BROWSER_URL_MAX: 2000,
-  PARENT_ID_MAX: 128,
   LABEL_MAX: 60,
   TITLE_MAX: 200,
   DETAILS_MAX: 2000,
@@ -95,77 +90,6 @@ export async function ensureUserBootstrap(
   }
 }
 
-const BOOKMARK_PALETTE = ['#0A84FF', '#5856D6', '#30D158', '#FF9F0A', '#FF453A', '#30B0C7', '#AF52DE'];
-
-function colorForBookmarkSeed(seed: string): string {
-  let sum = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    sum += seed.charCodeAt(i);
-  }
-  return BOOKMARK_PALETTE[sum % BOOKMARK_PALETTE.length];
-}
-
-function hostFromUrlString(urlString: string): string {
-  try {
-    const host = new URL(urlString).hostname;
-    return host.startsWith('www.') ? host.slice(4) : host;
-  } catch {
-    return urlString;
-  }
-}
-
-function sanitizeBookmarkId(rawId: string): string {
-  const clean = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, LIMITS.PARENT_ID_MAX);
-  if (clean.length >= 1) return clean;
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `bm_${crypto.randomUUID()}`;
-  }
-  return `bm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-interface FlatBookmarkDoc {
-  id: string;
-  parentId: string;
-  order: number;
-  title: string;
-  urlString: string;
-  isPinnedFavorite: boolean;
-  isFolder: boolean;
-}
-
-function buildBookmarkTree(rows: FlatBookmarkDoc[]): BrowserBookmarkItem[] {
-  const byParent = new Map<string, FlatBookmarkDoc[]>();
-  for (const row of rows) {
-    const list = byParent.get(row.parentId) ?? [];
-    list.push(row);
-    byParent.set(row.parentId, list);
-  }
-  for (const list of byParent.values()) {
-    list.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.title.localeCompare(b.title)));
-  }
-
-  const visited = new Set<string>();
-  const build = (parentId: string): BrowserBookmarkItem[] => {
-    const children = byParent.get(parentId) ?? [];
-    const out: BrowserBookmarkItem[] = [];
-    for (const row of children) {
-      if (visited.has(row.id)) continue;
-      visited.add(row.id);
-      const sub = row.isFolder ? build(row.id) : undefined;
-      out.push({
-        id: row.id,
-        title: row.title,
-        url: row.isFolder ? '' : row.urlString,
-        color: colorForBookmarkSeed(row.isFolder ? row.title : hostFromUrlString(row.urlString)),
-        ...(row.isFolder ? {isFolder: true, children: sub} : {}),
-      });
-    }
-    return out;
-  };
-
-  return build('');
-}
-
 export function subscribeWorkspace(
   uid: string,
   callbacks: {
@@ -173,7 +97,6 @@ export function subscribeWorkspace(
     onTasks: (tasks: TaskItem[]) => void;
     onNotes: (notes: NoteItem[]) => void;
     onMaintenance: (jobs: MaintenanceJob[]) => void;
-    onBookmarks?: (bookmarks: BrowserBookmarkItem[]) => void;
   },
 ): () => void {
   const unsubs: Unsubscribe[] = [];
@@ -265,31 +188,6 @@ export function subscribeWorkspace(
       (error) => handleFirestoreError(error, OperationType.LIST, maintPath),
     ),
   );
-
-  if (callbacks.onBookmarks) {
-    const bookmarksPath = `users/${uid}/browserBookmarks`;
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'users', uid, 'browserBookmarks'), where('ownerId', '==', uid)),
-        (snap) => {
-          const rows: FlatBookmarkDoc[] = snap.docs.map((docSnap) => {
-            const d = docSnap.data();
-            return {
-              id: docSnap.id,
-              parentId: typeof d.parentId === 'string' ? d.parentId : '',
-              order: typeof d.order === 'number' ? d.order : 0,
-              title: String(d.title ?? ''),
-              urlString: typeof d.urlString === 'string' ? d.urlString : '',
-              isPinnedFavorite: typeof d.isPinnedFavorite === 'boolean' ? d.isPinnedFavorite : true,
-              isFolder: Boolean(d.isFolder),
-            };
-          });
-          callbacks.onBookmarks?.(buildBookmarkTree(rows));
-        },
-        (error) => handleFirestoreError(error, OperationType.LIST, bookmarksPath),
-      ),
-    );
-  }
 
   return () => {
     unsubs.forEach((fn) => fn());
@@ -465,125 +363,5 @@ export async function deleteMaintenanceRemote(uid: string, jobId: string): Promi
     await deleteDoc(doc(db, 'users', uid, 'maintenanceJobs', jobId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export async function syncBrowserBookmarksRemote(
-  uid: string,
-  desiredTree: BrowserBookmarkItem[],
-): Promise<void> {
-  const collectionPath = `users/${uid}/browserBookmarks`;
-  const flatDesired: FlatBookmarkDoc[] = [];
-
-  const walk = (items: BrowserBookmarkItem[], parentId: string) => {
-    items.forEach((item, index) => {
-      const safeId = sanitizeBookmarkId(item.id);
-      const isFolder = Boolean(item.isFolder);
-      const rawTitle = item.title.trim();
-      const title = clamp(rawTitle || (isFolder ? 'Carpeta' : 'Favorito'), LIMITS.TITLE_MAX);
-      const urlString = isFolder ? '' : clamp(item.url.trim(), LIMITS.BROWSER_URL_MAX);
-      const boundedOrder = Math.max(0, Math.min(100000, Math.floor(index)));
-      flatDesired.push({
-        id: safeId,
-        parentId: clamp(parentId, LIMITS.PARENT_ID_MAX),
-        order: boundedOrder,
-        title,
-        urlString,
-        isPinnedFavorite: true,
-        isFolder,
-      });
-      if (isFolder && item.children && item.children.length > 0) {
-        walk(item.children, safeId);
-      }
-    });
-  };
-  walk(desiredTree, '');
-
-  try {
-    const existingSnap = await getDocs(
-      query(collection(db, 'users', uid, 'browserBookmarks'), where('ownerId', '==', uid)),
-    );
-    const remoteById = new Map<string, FlatBookmarkDoc>();
-    existingSnap.docs.forEach((docSnap) => {
-      const d = docSnap.data();
-      remoteById.set(docSnap.id, {
-        id: docSnap.id,
-        parentId: typeof d.parentId === 'string' ? d.parentId : '',
-        order: typeof d.order === 'number' ? d.order : 0,
-        title: String(d.title ?? ''),
-        urlString: typeof d.urlString === 'string' ? d.urlString : '',
-        isPinnedFavorite: typeof d.isPinnedFavorite === 'boolean' ? d.isPinnedFavorite : true,
-        isFolder: Boolean(d.isFolder),
-      });
-    });
-
-    type Op =
-      | {kind: 'delete'; id: string}
-      | {kind: 'update'; item: FlatBookmarkDoc}
-      | {kind: 'create'; item: FlatBookmarkDoc};
-    const ops: Op[] = [];
-    const desiredIds = new Set(flatDesired.map((i) => i.id));
-
-    for (const existingId of remoteById.keys()) {
-      if (!desiredIds.has(existingId)) {
-        ops.push({kind: 'delete', id: existingId});
-      }
-    }
-
-    for (const item of flatDesired) {
-      const remote = remoteById.get(item.id);
-      if (remote) {
-        if (
-          remote.parentId === item.parentId &&
-          remote.order === item.order &&
-          remote.title === item.title &&
-          remote.urlString === item.urlString &&
-          remote.isPinnedFavorite === item.isPinnedFavorite &&
-          remote.isFolder === item.isFolder
-        ) {
-          continue;
-        }
-        ops.push({kind: 'update', item});
-      } else {
-        ops.push({kind: 'create', item});
-      }
-    }
-
-    const chunkSize = 350;
-    for (let offset = 0; offset < ops.length; offset += chunkSize) {
-      const batch = writeBatch(db);
-      const slice = ops.slice(offset, offset + chunkSize);
-      for (const op of slice) {
-        const ref = doc(db, 'users', uid, 'browserBookmarks', op.kind === 'delete' ? op.id : op.item.id);
-        if (op.kind === 'delete') {
-          batch.delete(ref);
-        } else if (op.kind === 'update') {
-          batch.update(ref, {
-            parentId: op.item.parentId,
-            order: op.item.order,
-            title: op.item.title,
-            urlString: op.item.urlString,
-            isPinnedFavorite: op.item.isPinnedFavorite,
-            isFolder: op.item.isFolder,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          batch.set(ref, {
-            ownerId: uid,
-            parentId: op.item.parentId,
-            order: op.item.order,
-            title: op.item.title,
-            urlString: op.item.urlString,
-            isPinnedFavorite: op.item.isPinnedFavorite,
-            isFolder: op.item.isFolder,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-      await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, collectionPath);
   }
 }

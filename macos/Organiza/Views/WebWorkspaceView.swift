@@ -902,9 +902,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             host.contains("login.microsoftonline.com") ||
             host.contains("login.live.com") ||
             host.contains("teams.microsoft.com") ||
-            host.contains("outlook.live.com") ||
-            host.contains("outlook.office.com") ||
-            host.contains("outlook.office365.com") ||
             host.contains("microsoft.com") ||
             host.contains("sharepoint.com") ||
             host.contains("svc.ms") ||
@@ -914,12 +911,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             host.contains("cdn.office.net") ||
             host.contains("blob.core.windows.net") ||
             host.contains("accounts.google.com") ||
-            host.contains("mail.google.com") ||
             host.contains("googleusercontent.com") ||
-            host.contains("icloud.com") ||
             host.contains("appleid.apple.com") ||
             host.contains("idmsa.apple.com") ||
-            host.contains("hostinger.com") ||
             host.contains("s3.amazonaws.com") ||
             host.contains("youtube.com") ||
             host.contains("odoo")

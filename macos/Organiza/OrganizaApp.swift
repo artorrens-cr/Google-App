@@ -39,101 +39,11 @@ struct OrganizaApp: App {
                 Divider()
                 Button("Recargar pestaña actual") {
                     let active = store.selectedTab
-                    if active == .browser {
-                        store.safariBrowser.reloadOrStopActiveTab()
-                    } else if active == .mail {
-                        store.mailController(for: store.selectedMailAccount)?.reload()
-                    } else if active.isWebTab {
+                    if active.isWebTab {
                         store.controller(for: active)?.reload()
                     }
                 }
                 .keyboardShortcut("r", modifiers: .command)
-            }
-
-            CommandMenu("Navegador") {
-                Button("Nueva pestaña") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.createTab(initialURL: "", select: true)
-                    store.safariBrowser.triggerAddressBarFocus()
-                }
-                .keyboardShortcut("t", modifiers: .command)
-
-                Button("Cerrar pestaña del navegador") {
-                    if store.selectedTab == .browser {
-                        store.safariBrowser.closeActiveTab()
-                    }
-                }
-                .keyboardShortcut("w", modifiers: [.command, .shift])
-
-                Button("Ir a barra de direcciones") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.triggerAddressBarFocus()
-                }
-                .keyboardShortcut("l", modifiers: .command)
-
-                Button("Buscar en la página") {
-                    if store.selectedTab == .browser {
-                        store.safariBrowser.toggleFindBar()
-                    }
-                }
-                .keyboardShortcut("f", modifiers: .command)
-
-                Button("Mostrar u ocultar barra de favoritos") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.toggleFavoritesBar()
-                }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
-
-                Button(store.safariBrowser.tabLayout == .compact ? "Usar pestañas separadas" : "Usar vista compacta") {
-                    store.selectMainTab(.browser)
-                    let next: SafariTabLayout = store.safariBrowser.tabLayout == .compact ? .separate : .compact
-                    store.safariBrowser.setTabLayout(next)
-                }
-
-                Divider()
-
-                Button("Importar favoritos…") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.importBookmarksWithPanel()
-                }
-
-                Button("Exportar favoritos…") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.exportBookmarksWithPanel()
-                }
-
-                Button("Importar contraseñas de Safari (CSV)…") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.passwordVault.importPasswordsCSVWithPanel()
-                }
-
-                Button("Exportar contraseñas (CSV)…") {
-                    store.selectMainTab(.browser)
-                    store.safariBrowser.passwordVault.exportPasswordsCSVWithPanel()
-                }
-
-                Divider()
-
-                Button("Acercar") {
-                    if store.selectedTab == .browser {
-                        store.safariBrowser.zoomIn()
-                    }
-                }
-                .keyboardShortcut("=", modifiers: .command)
-
-                Button("Alejar") {
-                    if store.selectedTab == .browser {
-                        store.safariBrowser.zoomOut()
-                    }
-                }
-                .keyboardShortcut("-", modifiers: .command)
-
-                Button("Tamaño real") {
-                    if store.selectedTab == .browser {
-                        store.safariBrowser.resetZoom()
-                    }
-                }
-                .keyboardShortcut("0", modifiers: .command)
             }
         }
 
