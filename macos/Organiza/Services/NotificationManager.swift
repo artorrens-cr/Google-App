@@ -1,21 +1,44 @@
 import Foundation
-import UserNotifications
 import AppKit
 import SwiftUI
+import QuartzCore
 
 @MainActor
-final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+final class NotificationManager: NSObject, ObservableObject {
     var onSelectTab: ((SidebarTab) -> Void)?
-    private var iconPNGCache: [String: Data] = [:]
+
+    private struct BannerItem: Identifiable {
+        let id: UUID
+        let tab: SidebarTab
+        let colorKey: AccountColorKey
+        let headerText: String
+        let bodyText: String
+    }
+
+    private final class BannerEntry {
+        let item: BannerItem
+        let panel: FloatingBannerPanel
+        var dismissTask: Task<Void, Never>?
+
+        init(item: BannerItem, panel: FloatingBannerPanel) {
+            self.item = item
+            self.panel = panel
+        }
+    }
+
+    private var activeBanners: [BannerEntry] = []
+    private let maxVisibleBanners = 4
+    private let bannerWidth: CGFloat = 372
+    private let bannerSpacing: CGFloat = 10
+    private let screenRightMargin: CGFloat = 16
+    private let screenTopMargin: CGFloat = 14
 
     override init() {
         super.init()
-        let center = UNUserNotificationCenter.current()
-        center.delegate = self
     }
 
     func requestAuthorization() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        // Custom floating macOS banners do not require Notification Center authorization prompts.
     }
 
     func sendNativeNotification(
@@ -25,99 +48,314 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         title: String,
         body: String
     ) {
-        let content = UNMutableNotificationContent()
-        content.title = title.isEmpty ? tab.defaultTitle : title
-        if !subtitle.isEmpty {
-            content.subtitle = subtitle
-        }
-        content.body = body
-        content.sound = .default
-        content.userInfo = ["tab": tab.rawValue]
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSubtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseTitle = trimmedTitle.isEmpty ? tab.defaultTitle : trimmedTitle
+        let headerText = trimmedSubtitle.isEmpty ? baseTitle : "\(trimmedSubtitle) · \(baseTitle)"
+        let bodyText = body.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if let attachment = createSourceIconAttachment(tab: tab, colorKey: colorKey) {
-            content.attachments = [attachment]
-        }
-
-        let request = UNNotificationRequest(
-            identifier: "organiza-\(tab.rawValue)-\(UUID().uuidString)",
-            content: content,
-            trigger: nil
+        let item = BannerItem(
+            id: UUID(),
+            tab: tab,
+            colorKey: colorKey,
+            headerText: headerText,
+            bodyText: bodyText
         )
-        UNUserNotificationCenter.current().add(request)
+
+        presentFloatingBanner(item)
+        playNotificationSound()
     }
 
     func updateDockBadge(totalUnread: Int) {
         NSApplication.shared.dockTile.badgeLabel = totalUnread > 0 ? "\(totalUnread)" : nil
     }
 
-    private func createSourceIconAttachment(tab: SidebarTab, colorKey: AccountColorKey) -> UNNotificationAttachment? {
-        guard let pngData = renderedIconPNGData(tab: tab, colorKey: colorKey) else {
-            return nil
+    private func playNotificationSound() {
+        if let sound = NSSound(named: "Glass") ?? NSSound(named: "Tink") {
+            sound.stop()
+            sound.play()
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    private func presentFloatingBanner(_ item: BannerItem) {
+        while activeBanners.count >= maxVisibleBanners, let oldest = activeBanners.last {
+            dismissBanner(id: oldest.item.id, animated: false)
         }
 
-        let fileURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("organiza-notif-\(UUID().uuidString).png")
-        do {
-            try pngData.write(to: fileURL, options: .atomic)
-            let options: [AnyHashable: Any] = [
-                UNNotificationAttachmentOptionsThumbnailHiddenKey: false
-            ]
-            return try UNNotificationAttachment(
-                identifier: "source-icon",
-                url: fileURL,
-                options: options
+        let panel = FloatingBannerPanel(
+            contentRect: NSRect(x: 0, y: 0, width: bannerWidth, height: 76),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .statusBar
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+
+        let rootView = FloatingNotificationBannerView(
+            colorKey: item.colorKey,
+            tab: item.tab,
+            headerText: item.headerText,
+            bodyText: item.bodyText,
+            width: bannerWidth,
+            onTap: { [weak self] in
+                guard let self else { return }
+                self.activateAppAndSelect(tab: item.tab)
+                self.dismissBanner(id: item.id, animated: true)
+            },
+            onDismiss: { [weak self] in
+                self?.dismissBanner(id: item.id, animated: true)
+            },
+            onHoverChange: { [weak self] hovering in
+                self?.handleHoverChange(id: item.id, isHovering: hovering)
+            }
+        )
+
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        let measuredSize = hostingView.fittingSize
+        let resolvedHeight = max(68, ceil(measuredSize.height))
+        hostingView.frame = NSRect(x: 0, y: 0, width: bannerWidth, height: resolvedHeight)
+        panel.setContentSize(NSSize(width: bannerWidth, height: resolvedHeight))
+        panel.contentView = hostingView
+
+        let entry = BannerEntry(item: item, panel: panel)
+        activeBanners.insert(entry, at: 0)
+
+        let targetFrame = targetFrameForIndex(0, panelHeight: resolvedHeight)
+        var initialFrame = targetFrame
+        initialFrame.origin.x += 24
+        panel.setFrame(initialFrame, display: true)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+
+        relayoutBanners(animated: true, skipInitialAnimationForID: item.id)
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.22
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(targetFrame, display: true)
+            panel.animator().alphaValue = 1
+        }
+
+        scheduleAutoDismiss(for: entry, delaySeconds: 5.0)
+    }
+
+    private func handleHoverChange(id: UUID, isHovering: Bool) {
+        guard let entry = activeBanners.first(where: { $0.item.id == id }) else { return }
+        if isHovering {
+            entry.dismissTask?.cancel()
+            entry.dismissTask = nil
+        } else {
+            scheduleAutoDismiss(for: entry, delaySeconds: 2.2)
+        }
+    }
+
+    private func scheduleAutoDismiss(for entry: BannerEntry, delaySeconds: Double) {
+        entry.dismissTask?.cancel()
+        let bannerID = entry.item.id
+        let nanoseconds = UInt64(max(0.5, delaySeconds) * 1_000_000_000)
+        entry.dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.dismissBanner(id: bannerID, animated: true)
+        }
+    }
+
+    private func dismissBanner(id: UUID, animated: Bool) {
+        guard let index = activeBanners.firstIndex(where: { $0.item.id == id }) else { return }
+        let entry = activeBanners.remove(at: index)
+        entry.dismissTask?.cancel()
+        entry.dismissTask = nil
+
+        let panel = entry.panel
+        if animated {
+            var exitFrame = panel.frame
+            exitFrame.origin.x += 18
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                panel.animator().setFrame(exitFrame, display: true)
+                panel.animator().alphaValue = 0
+            }, completionHandler: {
+                Task { @MainActor in
+                    panel.orderOut(nil)
+                    panel.contentView = nil
+                }
+            })
+        } else {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+
+        relayoutBanners(animated: true, skipInitialAnimationForID: nil)
+    }
+
+    private func relayoutBanners(animated: Bool, skipInitialAnimationForID: UUID?) {
+        let screenFrame = preferredScreenVisibleFrame()
+        var currentTopY = screenFrame.maxY - screenTopMargin
+
+        for entry in activeBanners {
+            let size = entry.panel.frame.size
+            let targetOrigin = NSPoint(
+                x: screenFrame.maxX - bannerWidth - screenRightMargin,
+                y: currentTopY - size.height
             )
-        } catch {
-            try? FileManager.default.removeItem(at: fileURL)
-            return nil
-        }
-    }
+            let targetFrame = NSRect(origin: targetOrigin, size: size)
+            currentTopY = targetOrigin.y - bannerSpacing
 
-    private func renderedIconPNGData(tab: SidebarTab, colorKey: AccountColorKey) -> Data? {
-        let cacheKey = "tab-\(tab.rawValue)-\(colorKey.rawValue)"
-        if let cached = iconPNGCache[cacheKey] {
-            return cached
-        }
+            if entry.item.id == skipInitialAnimationForID {
+                continue
+            }
 
-        let iconSize: CGFloat = 128
-        let viewToRender = BrandTabIcon(tab: tab, isSelected: true, colorKey: colorKey, size: iconSize)
-            .frame(width: iconSize, height: iconSize)
-
-        let renderer = ImageRenderer(content: viewToRender)
-        renderer.scale = 2.0
-        guard let cgImage = renderer.cgImage else {
-            return nil
-        }
-
-        let bitmap = NSBitmapImageRep(cgImage: cgImage)
-        guard let pngData = bitmap.representation(using: .png, properties: [:]) else {
-            return nil
-        }
-
-        iconPNGCache[cacheKey] = pngData
-        return pngData
-    }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
-        completionHandler([.banner, .sound, .list])
-    }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        let userInfo = response.notification.request.content.userInfo
-        if let raw = userInfo["tab"] as? String, let tab = SidebarTab(rawValue: raw) {
-            Task { @MainActor in
-                self.onSelectTab?(tab)
-                NSApplication.shared.activate(ignoringOtherApps: true)
+            if animated {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.20
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    entry.panel.animator().setFrame(targetFrame, display: true)
+                }
+            } else {
+                entry.panel.setFrame(targetFrame, display: true)
             }
         }
-        completionHandler()
+    }
+
+    private func targetFrameForIndex(_ index: Int, panelHeight: CGFloat) -> NSRect {
+        let screenFrame = preferredScreenVisibleFrame()
+        var topY = screenFrame.maxY - screenTopMargin
+        if index > 0 {
+            for idx in 0..<min(index, activeBanners.count) {
+                topY -= activeBanners[idx].panel.frame.height + bannerSpacing
+            }
+        }
+        return NSRect(
+            x: screenFrame.maxX - bannerWidth - screenRightMargin,
+            y: topY - panelHeight,
+            width: bannerWidth,
+            height: panelHeight
+        )
+    }
+
+    private func preferredScreenVisibleFrame() -> NSRect {
+        if let screen = NSApplication.shared.keyWindow?.screen ?? NSScreen.main ?? NSScreen.screens.first {
+            return screen.visibleFrame
+        }
+        return NSRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+
+    private func activateAppAndSelect(tab: SidebarTab) {
+        onSelectTab?(tab)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        for window in NSApplication.shared.windows where !(window is FloatingBannerPanel) {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            if window.canBecomeMain {
+                window.makeKeyAndOrderFront(nil)
+                break
+            }
+        }
+    }
+}
+
+private final class FloatingBannerPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+private struct VisualEffectGlassView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.state = .active
+        nsView.appearance = NSAppearance(named: .darkAqua)
+    }
+}
+
+private struct FloatingNotificationBannerView: View {
+    let colorKey: AccountColorKey
+    let tab: SidebarTab
+    let headerText: String
+    let bodyText: String
+    let width: CGFloat
+    let onTap: () -> Void
+    let onDismiss: () -> Void
+    let onHoverChange: (Bool) -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+        HStack(alignment: .center, spacing: 14) {
+            BrandTabIcon(tab: tab, isSelected: true, colorKey: colorKey, size: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headerText)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+
+                if !bodyText.isEmpty {
+                    Text(bodyText)
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.82))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .frame(width: width, alignment: .leading)
+        .background(
+            ZStack {
+                VisualEffectGlassView()
+                Color(red: 0.13, green: 0.14, blue: 0.16).opacity(0.52)
+            }
+        )
+        .clipShape(shape)
+        .overlay(
+            shape
+                .strokeBorder(Color.white.opacity(isHovering ? 0.24 : 0.15), lineWidth: 1)
+        )
+        .overlay(alignment: .topTrailing) {
+            if isHovering {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.white.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .padding(.trailing, 8)
+                .help("Cerrar notificación")
+            }
+        }
+        .contentShape(shape)
+        .onTapGesture(perform: onTap)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovering = hovering
+            }
+            onHoverChange(hovering)
+        }
     }
 }

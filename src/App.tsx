@@ -85,6 +85,8 @@ export default function App() {
   // Settings modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draftSettings, setDraftSettings] = useState<WorkspaceSettings>(workspace.settings);
+  const [floatingPreviewTab, setFloatingPreviewTab] = useState<TabId | null>(null);
+  const floatingPreviewTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     saveWorkspace(workspace);
@@ -302,11 +304,25 @@ export default function App() {
     setSettingsOpen(true);
   };
 
+  const triggerFloatingBannerPreview = (tab: TabId) => {
+    setFloatingPreviewTab(tab);
+    if (floatingPreviewTimerRef.current !== null) {
+      window.clearTimeout(floatingPreviewTimerRef.current);
+    }
+    floatingPreviewTimerRef.current = window.setTimeout(() => {
+      setFloatingPreviewTab(null);
+      floatingPreviewTimerRef.current = null;
+    }, 4500);
+  };
+
   const simulateUnreadMessage = (tab: TabId) => {
     setUnreadCounts((prev) => ({
       ...prev,
       [tab]: (prev[tab] ?? 0) + 1,
     }));
+    if (!tabDnd(tab)) {
+      triggerFloatingBannerPreview(tab);
+    }
   };
 
   const clearUnreadMessages = (tab: TabId) => {
@@ -372,13 +388,13 @@ export default function App() {
         type="button"
         title={isMuted ? `${label} (No molestar activo)` : label}
         onClick={() => setActiveTab(tab)}
-        className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1 transition-all ${
+        className={`relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 transition-all ${
           selected
             ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
             : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
         }`}
       >
-        <div className="relative flex items-center justify-center">
+        <div className="relative mr-0.5 flex items-center justify-center">
           <WhatsAppAppIcon className="h-6 w-6" colorKey={colorKey} />
           {unread > 0 && !isMuted && (
             <span className="absolute -right-1.5 -top-1 rounded-full bg-[#ff3b30] px-1 text-[9px] font-bold leading-[14px] text-white tabular-nums ring-1 ring-[#16171a]">
@@ -484,6 +500,40 @@ export default function App() {
               <ExternalLink className="h-3.5 w-3.5" />
               Abrir WhatsApp Web
             </a>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#1d1f23] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[12.5px] font-medium text-[#f5f5f7]">
+                  Banner de notificación en macOS
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-[#98989f]">
+                  Muestra el ícono con el color de la cuenta en el cuadro izquierdo y mantiene el lado derecho limpio.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => triggerFloatingBannerPreview(tab)}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-[#2a2d33] px-2.5 py-1 text-[11.5px] font-medium text-[#f5f5f7] transition-colors hover:bg-white/15"
+              >
+                Probar flotante
+              </button>
+            </div>
+
+            <div className="mt-3.5 flex justify-center rounded-xl border border-white/[0.06] bg-[#131417] p-5">
+              <div className="flex w-full max-w-[390px] items-center gap-3.5 rounded-[20px] border border-white/[0.14] bg-[#2c2e33]/95 px-4 py-3 shadow-[0_14px_34px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+                <WhatsAppAppIcon className="h-10 w-10 shrink-0 drop-shadow" colorKey={colorKey} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
+                    {label} · Rachel Furati
+                  </div>
+                  <div className="truncate text-[12.5px] text-[#d1d1d6]">
+                    4
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -649,8 +699,8 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#16171a] text-[#f5f5f7] select-none">
       {/* macOS Top Navigation Bar */}
-      <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1c1e22] px-4">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-white/[0.08] bg-[#1c1e22] px-5">
+        <div className="flex min-w-0 items-center gap-4">
           <div className="leading-tight">
             <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#f5f5f7]">
               WhatsApp +
@@ -662,13 +712,13 @@ export default function App() {
 
           <div className="h-5 w-px shrink-0 bg-white/[0.12]" />
 
-          <nav className="flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="Cuentas de WhatsApp">
+          <nav className="flex items-center gap-3 overflow-x-auto py-0.5" aria-label="Cuentas de WhatsApp">
             {WHATSAPP_TABS.map((tab) => renderWhatsAppButton(tab))}
           </nav>
         </div>
 
         {/* Right Utility Actions */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={togglePrivacyMode}
@@ -734,6 +784,33 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Floating macOS-style Notification Preview */}
+      {floatingPreviewTab && (
+        <div className="pointer-events-none fixed right-4 top-16 z-50 w-full max-w-[360px]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab(floatingPreviewTab);
+              setFloatingPreviewTab(null);
+            }}
+            className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-white/[0.15] bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
+          >
+            <WhatsAppAppIcon
+              className="h-10 w-10 shrink-0 drop-shadow"
+              colorKey={tabColor(floatingPreviewTab)}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
+                {tabLabel(floatingPreviewTab)} · Rachel Furati
+              </div>
+              <div className="truncate text-[12.5px] text-[#d1d1d6]">
+                4
+              </div>
+            </div>
+          </button>
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main className="flex min-h-0 flex-1 overflow-hidden">

@@ -31,10 +31,10 @@ struct TopBarView: View {
         ZStack {
             WindowDragArea()
 
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 // Left Zone: WhatsApp + Brand + Divider + 3 Colored WhatsApp Accounts
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 18) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("WhatsApp +")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OrganizaTheme.textPrimary)
@@ -48,17 +48,17 @@ struct TopBarView: View {
 
                     Rectangle()
                         .fill(OrganizaTheme.borderStrong.opacity(0.65))
-                        .frame(width: 1, height: 18)
+                        .frame(width: 1, height: 20)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 14) {
                         iconGroup(whatsappTabs)
                     }
                 }
 
-                Spacer(minLength: 10)
+                Spacer(minLength: 16)
 
                 // Right Zone: Native macOS Utility Toolbar Buttons
-                HStack(spacing: 4) {
+                HStack(spacing: 8) {
                     ToolbarIconButton(
                         actionType: .privacyMode,
                         isActive: store.isPrivacyModeEnabled,
@@ -109,8 +109,8 @@ struct TopBarView: View {
                     }
                 }
             }
-            .padding(.leading, isFullScreen ? 18 : 78)
-            .padding(.trailing, 16)
+            .padding(.leading, isFullScreen ? 20 : 86)
+            .padding(.trailing, 18)
         }
         .frame(height: 52)
         .background(.bar)
@@ -170,7 +170,7 @@ private struct TopBarTabButton: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 6) {
+            HStack(spacing: 9) {
                 ZStack(alignment: .topTrailing) {
                     BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 22)
 
@@ -187,6 +187,7 @@ private struct TopBarTabButton: View {
                             .allowsHitTesting(false)
                     }
                 }
+                .padding(.trailing, 2)
 
                 Circle()
                     .fill(colorKey.accentColor)
@@ -204,8 +205,8 @@ private struct TopBarTabButton: View {
                         .help("No molestar activo")
                 }
             }
-            .padding(.horizontal, 9)
-            .frame(height: 34)
+            .padding(.horizontal, 13)
+            .frame(height: 36)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(
