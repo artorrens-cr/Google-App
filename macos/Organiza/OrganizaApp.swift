@@ -37,6 +37,17 @@ struct OrganizaApp: App {
                     }
                 }
                 Divider()
+                Button("Nuevo chat sin guardar…") {
+                    store.openNewChatModal()
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+
+                Button("Respuestas rápidas…") {
+                    store.openQuickRepliesModal()
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+
+                Divider()
                 Button(store.isPrivacyModeEnabled ? "Desactivar Modo Privacidad (Blur)" : "Activar Modo Privacidad (Blur)") {
                     store.togglePrivacyMode()
                 }

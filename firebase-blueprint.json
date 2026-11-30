@@ -90,6 +90,42 @@
         "whatsapp3Label",
         "updatedAt"
       ]
+    },
+    "QuickReply": {
+      "title": "QuickReply",
+      "description": "Synced quick-reply message template for WhatsApp accounts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Short template title."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Quick reply message body."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["all", "whatsapp1", "whatsapp2", "whatsapp3"],
+          "description": "Target account scope for this template."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last template update."
+        }
+      },
+      "required": ["ownerId", "title", "body", "scope", "updatedAt"]
     }
   },
   "firestore": {
@@ -99,7 +135,11 @@
     },
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
-      "description": "Labels and identifying colors for the 3 WhatsApp accounts."
+      "description": "Labels, identifying colors, and DND toggles for the 3 WhatsApp accounts."
+    },
+    "/users/{userId}/quickReplies/{replyId}": {
+      "schema": { "$ref": "#/entities/QuickReply" },
+      "description": "User quick-reply message templates synced across Mac and Web."
     }
   }
 }

@@ -630,6 +630,249 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         pdfPreviewPayload = nil
     }
 
+    func openChatWithPhone(_ rawPhone: String, initialText: String = "") {
+        let digits = rawPhone.filter(\.isNumber)
+        guard !digits.isEmpty else { return }
+        var components = URLComponents(string: "https://web.whatsapp.com/send")!
+        var items = [URLQueryItem(name: "phone", value: digits)]
+        let trimmedText = initialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedText.isEmpty {
+            items.append(URLQueryItem(name: "text", value: trimmedText))
+        }
+        components.queryItems = items
+        if let urlString = components.url?.absoluteString {
+            load(urlString: urlString)
+        }
+    }
+
+    func insertTextIntoActiveChat(_ text: String, completion: ((Bool) -> Void)? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            completion?(false)
+            return
+        }
+        ensureLoaded()
+        let encodedText = Self.jsonLiteral(text)
+        let js = """
+        (function(text) {
+          try {
+            const selectors = [
+              '#main footer [contenteditable="true"][data-tab]',
+              '#main footer [contenteditable="true"]',
+              '[data-testid="conversation-compose-box-input"]',
+              'footer [contenteditable="true"]'
+            ];
+            let composer = null;
+            for (let i = 0; i < selectors.length; i++) {
+              composer = document.querySelector(selectors[i]);
+              if (composer) break;
+            }
+            if (!composer) return false;
+            composer.focus();
+            const sel = window.getSelection();
+            if (sel && (!sel.rangeCount || !composer.contains(sel.anchorNode))) {
+              const range = document.createRange();
+              range.selectNodeContents(composer);
+              range.collapse(false);
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+            let ok = false;
+            try {
+              ok = document.execCommand('insertText', false, text);
+            } catch (e) {}
+            if (!ok) {
+              composer.dispatchEvent(new InputEvent('beforeinput', {
+                bubbles: true,
+                cancelable: true,
+                inputType: 'insertText',
+                data: text
+              }));
+              composer.textContent = (composer.textContent || '') + text;
+              composer.dispatchEvent(new InputEvent('input', {
+                bubbles: true,
+                inputType: 'insertText',
+                data: text
+              }));
+            }
+            return true;
+          } catch (e) {
+            return false;
+          }
+        })(\(encodedText));
+        """
+        webView.evaluateJavaScript(js) { result, _ in
+            let inserted = (result as? Bool) ?? false
+            completion?(inserted)
+        }
+    }
+
+    func focusChatByTitle(_ contactTitle: String) {
+        let cleaned = contactTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        ensureLoaded()
+        let encodedTitle = Self.jsonLiteral(cleaned)
+        let js = """
+        (function(rawTitle) {
+          try {
+            function normalize(str) {
+              return String(str || '')
+                .replace(/\\s*\\(\\d+\\s+(mensajes?|messages?)\\)\\s*$/i, '')
+                .trim()
+                .toLowerCase();
+            }
+            const target = normalize(rawTitle);
+            if (!target) return false;
+            const atParts = target.split(' @ ');
+            const candidates = atParts.length > 1 ? [target, atParts[atParts.length - 1], atParts[0]] : [target];
+
+            function findAndClickRow() {
+              const pane = document.querySelector('#pane-side');
+              if (!pane) return false;
+              const rows = pane.querySelectorAll('[role="row"], [data-testid="cell-frame-container"], [role="listitem"]');
+              let partialRow = null;
+              for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const titleNodes = row.querySelectorAll('span[title], [dir="auto"][title]');
+                for (let j = 0; j < titleNodes.length; j++) {
+                  const t = normalize(titleNodes[j].getAttribute('title') || titleNodes[j].textContent || '');
+                  if (!t) continue;
+                  for (let k = 0; k < candidates.length; k++) {
+                    if (t === candidates[k]) {
+                      row.scrollIntoView({ block: 'nearest' });
+                      row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                      row.click();
+                      return true;
+                    }
+                    if (!partialRow && (t.includes(candidates[k]) || candidates[k].includes(t))) {
+                      partialRow = row;
+                    }
+                  }
+                }
+              }
+              if (partialRow) {
+                partialRow.scrollIntoView({ block: 'nearest' });
+                partialRow.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                partialRow.click();
+                return true;
+              }
+              return false;
+            }
+
+            if (findAndClickRow()) return true;
+
+            const searchBox = document.querySelector('#side [contenteditable="true"], [data-testid="chat-list-search"]');
+            if (searchBox) {
+              searchBox.focus();
+              document.execCommand('selectAll', false);
+              document.execCommand('insertText', false, candidates[0]);
+              setTimeout(function() {
+                findAndClickRow();
+              }, 380);
+              return true;
+            }
+            return false;
+          } catch (e) {
+            return false;
+          }
+        })(\(encodedTitle));
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    func sendQuickReplyToContact(_ contactTitle: String, message: String) {
+        let trimmedMsg = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedMsg.isEmpty else { return }
+        ensureLoaded()
+
+        let cleanedTitle = contactTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let encodedTitle = Self.jsonLiteral(cleanedTitle)
+        let encodedMsg = Self.jsonLiteral(trimmedMsg)
+        let js = """
+        (function(rawTitle, text) {
+          try {
+            function normalize(str) {
+              return String(str || '')
+                .replace(/\\s*\\(\\d+\\s+(mensajes?|messages?)\\)\\s*$/i, '')
+                .trim()
+                .toLowerCase();
+            }
+
+            function insertAndSend() {
+              const composer = document.querySelector('#main footer [contenteditable="true"][data-tab], #main footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]');
+              if (!composer) return false;
+              composer.focus();
+              const sel = window.getSelection();
+              if (sel) {
+                const range = document.createRange();
+                range.selectNodeContents(composer);
+                range.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(range);
+              }
+              let ok = false;
+              try { ok = document.execCommand('insertText', false, text); } catch (e) {}
+              if (!ok) {
+                composer.textContent = (composer.textContent || '') + text;
+                composer.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+              }
+              setTimeout(function() {
+                const sendBtn = document.querySelector('#main footer button[data-testid="compose-btn-send"], #main footer [data-icon="send"], #main footer button[aria-label*="Enviar" i], #main footer button[aria-label*="Send" i]');
+                if (sendBtn) {
+                  const clickable = sendBtn.closest('button, [role="button"]') || sendBtn;
+                  clickable.click();
+                } else {
+                  composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                }
+              }, 140);
+              return true;
+            }
+
+            const target = normalize(rawTitle);
+            if (!target) {
+              return insertAndSend();
+            }
+
+            const mainHeader = document.querySelector('#main header span[title], #main header [dir="auto"]');
+            const currentChat = mainHeader ? normalize(mainHeader.getAttribute('title') || mainHeader.textContent || '') : '';
+            if (currentChat && (currentChat === target || currentChat.includes(target) || target.includes(currentChat))) {
+              return insertAndSend();
+            }
+
+            const pane = document.querySelector('#pane-side');
+            if (pane) {
+              const rows = pane.querySelectorAll('[role="row"], [data-testid="cell-frame-container"], [role="listitem"]');
+              for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const titleNode = row.querySelector('span[title], [dir="auto"][title]');
+                if (!titleNode) continue;
+                const t = normalize(titleNode.getAttribute('title') || titleNode.textContent || '');
+                if (t === target || t.includes(target) || target.includes(t)) {
+                  row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                  row.click();
+                  setTimeout(insertAndSend, 300);
+                  return true;
+                }
+              }
+            }
+            return false;
+          } catch (e) {
+            return false;
+          }
+        })(\(encodedTitle), \(encodedMsg));
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private static func jsonLiteral(_ value: String) -> String {
+        if let data = try? JSONSerialization.data(withJSONObject: [value]),
+           let jsonArray = String(data: data, encoding: .utf8),
+           jsonArray.count >= 2 {
+            return String(jsonArray.dropFirst().dropLast())
+        }
+        return "\"\""
+    }
+
     func savePdfToDownloads(filename: String, data: Data) -> URL? {
         let normalizedName = filename.lowercased().hasSuffix(".pdf") ? filename : "\(filename).pdf"
         let destination = Self.uniqueDownloadDestination(suggestedFilename: normalizedName)

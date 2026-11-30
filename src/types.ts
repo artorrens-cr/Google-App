@@ -77,6 +77,15 @@ export function getAccountColorMeta(key: AccountColorKey) {
   );
 }
 
+export type QuickReplyScope = 'all' | TabId;
+
+export interface QuickReplyTemplate {
+  id: string;
+  title: string;
+  body: string;
+  scope: QuickReplyScope;
+}
+
 export interface WorkspaceSettings {
   whatsapp1Label: string;
   whatsapp2Label: string;
@@ -92,4 +101,5 @@ export interface WorkspaceSettings {
 export interface WorkspaceState {
   settings: WorkspaceSettings;
   privacyMode: boolean;
+  quickReplies: QuickReplyTemplate[];
 }

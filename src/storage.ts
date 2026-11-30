@@ -1,7 +1,27 @@
-import {isValidAccountColor, WorkspaceState} from './types';
+import {
+  isValidAccountColor,
+  QuickReplyScope,
+  QuickReplyTemplate,
+  WorkspaceState,
+} from './types';
 
 const STORAGE_KEY = 'whatsapp_plus_workspace_v1';
 const LEGACY_STORAGE_KEY = 'organiza_workspace_v2';
+
+export const DEFAULT_QUICK_REPLIES: QuickReplyTemplate[] = [
+  {
+    id: 'qr_saludo',
+    title: 'Saludo inicial',
+    body: '¡Hola! ¿En qué te puedo ayudar hoy?',
+    scope: 'all',
+  },
+  {
+    id: 'qr_seguimiento',
+    title: 'Seguimiento rápido',
+    body: 'Hola, te escribo para dar seguimiento a lo que conversamos. Quedo atento.',
+    scope: 'all',
+  },
+];
 
 export const DEFAULT_WORKSPACE: WorkspaceState = {
   settings: {
@@ -16,7 +36,38 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
     whatsapp3Dnd: false,
   },
   privacyMode: false,
+  quickReplies: DEFAULT_QUICK_REPLIES,
 };
+
+function isValidQuickReplyScope(value: unknown): value is QuickReplyScope {
+  return (
+    value === 'all' ||
+    value === 'whatsapp1' ||
+    value === 'whatsapp2' ||
+    value === 'whatsapp3'
+  );
+}
+
+function sanitizeQuickReplies(raw: unknown): QuickReplyTemplate[] {
+  if (!Array.isArray(raw)) {
+    return DEFAULT_QUICK_REPLIES;
+  }
+  const result: QuickReplyTemplate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const id = /^[a-zA-Z0-9_-]{1,128}$/.test(rawId)
+      ? rawId
+      : `qr_${result.length + 1}`;
+    const title = typeof obj.title === 'string' ? obj.title.trim().slice(0, 60) : '';
+    const body = typeof obj.body === 'string' ? obj.body.trim().slice(0, 2000) : '';
+    const scope = isValidQuickReplyScope(obj.scope) ? obj.scope : 'all';
+    if (!title || !body) continue;
+    result.push({id, title, body, scope});
+  }
+  return result;
+}
 
 function sanitizeSettings(raw: Partial<WorkspaceState> | null): WorkspaceState {
   const s = raw?.settings;
@@ -48,6 +99,7 @@ function sanitizeSettings(raw: Partial<WorkspaceState> | null): WorkspaceState {
       whatsapp3Dnd: Boolean(s?.whatsapp3Dnd),
     },
     privacyMode: Boolean(raw?.privacyMode),
+    quickReplies: sanitizeQuickReplies(raw?.quickReplies),
   };
 }
 

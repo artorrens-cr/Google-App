@@ -5,31 +5,40 @@ import AppKit
 private struct SyncQueueState: Codable {
     var pendingSettingsUpsert: Bool = false
     var pendingSettingsUpdatedAt: Date? = nil
+    var pendingQuickReplyUpserts: [String: Date] = [:]
+    var pendingQuickReplyDeletes: [String: Date] = [:]
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case pendingSettingsUpsert, pendingSettingsUpdatedAt
+        case pendingQuickReplyUpserts, pendingQuickReplyDeletes
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pendingSettingsUpsert = try c.decodeIfPresent(Bool.self, forKey: .pendingSettingsUpsert) ?? false
         pendingSettingsUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .pendingSettingsUpdatedAt)
+        pendingQuickReplyUpserts = try c.decodeIfPresent([String: Date].self, forKey: .pendingQuickReplyUpserts) ?? [:]
+        pendingQuickReplyDeletes = try c.decodeIfPresent([String: Date].self, forKey: .pendingQuickReplyDeletes) ?? [:]
     }
 
     var totalPendingCount: Int {
-        pendingSettingsUpsert ? 1 : 0
+        (pendingSettingsUpsert ? 1 : 0) + pendingQuickReplyUpserts.count + pendingQuickReplyDeletes.count
     }
 }
 
 @MainActor
 final class WorkspaceStore: ObservableObject {
     @Published var settings: WorkspaceSettings = .defaults
+    @Published var quickReplies: [QuickReplyTemplate] = QuickReplyTemplate.defaults
     @Published var selectedTab: SidebarTab = .whatsapp1
     @Published var unreadCounts: [SidebarTab: Int] = [:]
     @Published var downloadHistory: [DownloadHistoryItem] = []
     @Published var isPrivacyModeEnabled: Bool = false
+
+    @Published var showingNewChatPopover: Bool = false
+    @Published var showingQuickRepliesPopover: Bool = false
 
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
@@ -183,8 +192,10 @@ final class WorkspaceStore: ObservableObject {
                 self.notificationManager.sendNativeNotification(
                     tab: sourceTab,
                     colorKey: self.accountColor(for: sourceTab),
+                    contactTitle: title,
                     title: finalTitle,
-                    body: body
+                    body: body,
+                    allowsActions: true
                 )
             }
             controller.onOpenExternalURL = { url in
@@ -198,8 +209,10 @@ final class WorkspaceStore: ObservableObject {
                     tab: sourceTab,
                     colorKey: self.accountColor(for: sourceTab),
                     subtitle: self.label(for: sourceTab),
+                    contactTitle: "",
                     title: "Descarga completada",
-                    body: fileURL.lastPathComponent
+                    body: fileURL.lastPathComponent,
+                    allowsActions: false
                 )
             }
             controller.setDnd(isDnd(for: tab))
@@ -225,6 +238,23 @@ final class WorkspaceStore: ObservableObject {
         notificationManager.onSelectTab = { [weak self] tab in
             guard let self else { return }
             self.selectTab(tab)
+        }
+        notificationManager.onSelectContact = { [weak self] tab, contactTitle in
+            guard let self else { return }
+            self.selectTab(tab)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
+                self?.webControllers[tab]?.focusChatByTitle(contactTitle)
+            }
+        }
+        notificationManager.onMuteTab = { [weak self] tab in
+            self?.setDnd(true, for: tab)
+        }
+        notificationManager.onQuickReplyToContact = { [weak self] tab, contactTitle, message in
+            guard let self else { return }
+            self.selectTab(tab)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                self?.webControllers[tab]?.sendQuickReplyToContact(contactTitle, message: message)
+            }
         }
     }
 
@@ -320,6 +350,96 @@ final class WorkspaceStore: ObservableObject {
 
     private func ensureTabLoaded(_ tab: SidebarTab) {
         webControllers[tab]?.ensureLoaded()
+    }
+
+    // MARK: - Unsaved Chat & Quick Replies
+
+    func openNewChatModal() {
+        showingQuickRepliesPopover = false
+        showingNewChatPopover = true
+    }
+
+    func openQuickRepliesModal() {
+        showingNewChatPopover = false
+        showingQuickRepliesPopover = true
+    }
+
+    func openUnsavedChat(phone: String, initialText: String, tab: SidebarTab) {
+        selectTab(tab)
+        webControllers[tab]?.openChatWithPhone(phone, initialText: initialText)
+        showingNewChatPopover = false
+    }
+
+    func insertQuickReply(_ reply: QuickReplyTemplate, completion: ((Bool) -> Void)? = nil) {
+        guard let controller = webControllers[selectedTab] else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(reply.body, forType: .string)
+            completion?(false)
+            return
+        }
+        controller.insertTextIntoActiveChat(reply.body) { inserted in
+            if !inserted {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(reply.body, forType: .string)
+            }
+            completion?(inserted)
+        }
+    }
+
+    func saveQuickReply(_ reply: QuickReplyTemplate) {
+        let title = String(reply.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        let body = String(reply.body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        guard !title.isEmpty, !body.isEmpty else { return }
+
+        var cleaned = reply
+        cleaned.title = title
+        cleaned.body = body
+        cleaned.updatedAt = Date()
+
+        if let idx = quickReplies.firstIndex(where: { $0.id == cleaned.id }) {
+            quickReplies[idx] = cleaned
+        } else {
+            quickReplies.append(cleaned)
+        }
+        quickReplies.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        saveLocal()
+
+        syncQueue.pendingQuickReplyDeletes.removeValue(forKey: cleaned.id)
+        syncQueue.pendingQuickReplyUpserts[cleaned.id] = cleaned.updatedAt
+        saveSyncQueue()
+
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.saveQuickReply(cleaned)
+                    syncQueue.pendingQuickReplyUpserts.removeValue(forKey: cleaned.id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue for automatic retry
+                }
+            }
+        }
+    }
+
+    func deleteQuickReply(id: String) {
+        quickReplies.removeAll { $0.id == id }
+        saveLocal()
+
+        syncQueue.pendingQuickReplyUpserts.removeValue(forKey: id)
+        syncQueue.pendingQuickReplyDeletes[id] = Date()
+        saveSyncQueue()
+
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.deleteQuickReply(id: id)
+                    syncQueue.pendingQuickReplyDeletes.removeValue(forKey: id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue for automatic retry
+                }
+            }
+        }
     }
 
     // MARK: - RAM Saving & Preload Configuration
@@ -491,6 +611,28 @@ final class WorkspaceStore: ObservableObject {
             }
         }
 
+        for id in Array(syncQueue.pendingQuickReplyUpserts.keys) {
+            if let reply = quickReplies.first(where: { $0.id == id }) {
+                do {
+                    try await firebaseSync.saveQuickReply(reply)
+                    syncQueue.pendingQuickReplyUpserts.removeValue(forKey: id)
+                } catch {
+                    hadFailure = true
+                }
+            } else {
+                syncQueue.pendingQuickReplyUpserts.removeValue(forKey: id)
+            }
+        }
+
+        for id in Array(syncQueue.pendingQuickReplyDeletes.keys) {
+            do {
+                try await firebaseSync.deleteQuickReply(id: id)
+                syncQueue.pendingQuickReplyDeletes.removeValue(forKey: id)
+            } catch {
+                hadFailure = true
+            }
+        }
+
         saveSyncQueue()
         return !hadFailure
     }
@@ -511,6 +653,22 @@ final class WorkspaceStore: ObservableObject {
 
             if !syncQueue.pendingSettingsUpsert, let remoteSettings = remote.settings, self.settings != remoteSettings {
                 self.settings = remoteSettings
+                changed = true
+            }
+
+            let pendingUpsertIDs = Set(syncQueue.pendingQuickReplyUpserts.keys)
+            let pendingDeleteIDs = Set(syncQueue.pendingQuickReplyDeletes.keys)
+            var mergedReplies = remote.quickReplies.filter {
+                !pendingDeleteIDs.contains($0.id) && !pendingUpsertIDs.contains($0.id)
+            }
+            for pendingId in pendingUpsertIDs {
+                if let localReply = quickReplies.first(where: { $0.id == pendingId }) {
+                    mergedReplies.append(localReply)
+                }
+            }
+            mergedReplies.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            if mergedReplies != self.quickReplies {
+                self.quickReplies = mergedReplies
                 changed = true
             }
 
@@ -574,7 +732,7 @@ final class WorkspaceStore: ObservableObject {
     // MARK: - Local JSON Cache
 
     private func saveLocal() {
-        let snapshot = WorkspaceSnapshot(settings: settings)
+        let snapshot = WorkspaceSnapshot(settings: settings, quickReplies: quickReplies)
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -589,6 +747,7 @@ final class WorkspaceStore: ObservableObject {
     private func loadLocal() {
         guard FileManager.default.fileExists(atPath: saveURL.path) else {
             settings = .defaults
+            quickReplies = QuickReplyTemplate.defaults
             saveLocal()
             return
         }
@@ -598,8 +757,10 @@ final class WorkspaceStore: ObservableObject {
             decoder.dateDecodingStrategy = .iso8601
             let snapshot = try decoder.decode(WorkspaceSnapshot.self, from: data)
             self.settings = snapshot.settings
+            self.quickReplies = snapshot.quickReplies ?? QuickReplyTemplate.defaults
         } catch {
             self.settings = .defaults
+            self.quickReplies = QuickReplyTemplate.defaults
             saveLocal()
         }
     }

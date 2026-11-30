@@ -125,6 +125,53 @@ struct MenuBarExtraView: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
+            // Quick Actions (Nuevo chat & Respuestas rápidas)
+            HStack(spacing: 6) {
+                Button {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openNewChatModal()
+                    }
+                } label: {
+                    Label("Nuevo chat", systemImage: "plus.bubble.fill")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Abrir chat sin guardar contacto (⌘⇧N)")
+
+                Button {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openQuickRepliesModal()
+                    }
+                } label: {
+                    Label("Plantillas", systemImage: "bolt.fill")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Respuestas rápidas (⌘⇧R)")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+
+            Rectangle()
+                .fill(OrganizaTheme.border)
+                .frame(height: 1)
+
             // Footer Actions
             HStack(spacing: 8) {
                 Button {

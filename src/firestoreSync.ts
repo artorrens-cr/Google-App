@@ -1,24 +1,47 @@
 import {User} from 'firebase/auth';
 import {
+  collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   Unsubscribe,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from './firebase';
-import {isValidAccountColor, WorkspaceSettings} from './types';
+import {
+  isValidAccountColor,
+  QuickReplyScope,
+  QuickReplyTemplate,
+  WorkspaceSettings,
+} from './types';
 
 // Blueprint-synchronized bounds (firebase-blueprint.json)
 export const LIMITS = {
   DISPLAY_NAME_MAX: 120,
   LABEL_MAX: 60,
+  QUICK_REPLY_TITLE_MAX: 60,
+  QUICK_REPLY_BODY_MAX: 2000,
 } as const;
 
 function clamp(value: string, max: number): string {
   return value.slice(0, max);
+}
+
+function validScope(value: unknown): QuickReplyScope {
+  if (
+    value === 'all' ||
+    value === 'whatsapp1' ||
+    value === 'whatsapp2' ||
+    value === 'whatsapp3'
+  ) {
+    return value;
+  }
+  return 'all';
 }
 
 export async function ensureUserBootstrap(
@@ -76,6 +99,7 @@ export function subscribeWorkspace(
   uid: string,
   callbacks: {
     onSettings: (settings: WorkspaceSettings) => void;
+    onQuickReplies?: (replies: QuickReplyTemplate[]) => void;
   },
 ): () => void {
   const unsubs: Unsubscribe[] = [];
@@ -118,6 +142,37 @@ export function subscribeWorkspace(
     ),
   );
 
+  if (callbacks.onQuickReplies) {
+    const repliesPath = `users/${uid}/quickReplies`;
+    const q = query(
+      collection(db, 'users', uid, 'quickReplies'),
+      where('ownerId', '==', uid),
+    );
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snapshot) => {
+          const items: QuickReplyTemplate[] = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            const title = typeof d.title === 'string' ? d.title.trim() : '';
+            const body = typeof d.body === 'string' ? d.body.trim() : '';
+            if (!title || !body) return;
+            items.push({
+              id: docSnap.id,
+              title: clamp(title, LIMITS.QUICK_REPLY_TITLE_MAX),
+              body: clamp(body, LIMITS.QUICK_REPLY_BODY_MAX),
+              scope: validScope(d.scope),
+            });
+          });
+          items.sort((a, b) => a.title.localeCompare(b.title));
+          callbacks.onQuickReplies?.(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, repliesPath),
+      ),
+    );
+  }
+
   return () => {
     unsubs.forEach((fn) => fn());
   };
@@ -149,5 +204,55 @@ export async function saveSettingsRemote(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveQuickReplyRemote(
+  uid: string,
+  reply: QuickReplyTemplate,
+): Promise<void> {
+  const safeId = /^[a-zA-Z0-9_-]{1,128}$/.test(reply.id)
+    ? reply.id
+    : `qr_${Date.now()}`;
+  const path = `users/${uid}/quickReplies/${safeId}`;
+  const ref = doc(db, 'users', uid, 'quickReplies', safeId);
+  const title = clamp(reply.title.trim() || 'Plantilla', LIMITS.QUICK_REPLY_TITLE_MAX);
+  const body = clamp(reply.body.trim() || ' ', LIMITS.QUICK_REPLY_BODY_MAX);
+  const scope = validScope(reply.scope);
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        title,
+        body,
+        scope,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        title,
+        body,
+        scope,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteQuickReplyRemote(
+  uid: string,
+  replyId: string,
+): Promise<void> {
+  const safeId = /^[a-zA-Z0-9_-]{1,128}$/.test(replyId) ? replyId : '';
+  if (!safeId) return;
+  const path = `users/${uid}/quickReplies/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'quickReplies', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

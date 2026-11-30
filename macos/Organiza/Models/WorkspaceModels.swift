@@ -208,20 +208,106 @@ struct DownloadHistoryItem: Identifiable, Codable, Equatable {
     }
 }
 
-struct WorkspaceSnapshot: Codable {
-    var settings: WorkspaceSettings
+enum QuickReplyScope: String, CaseIterable, Codable, Identifiable {
+    case all
+    case whatsapp1
+    case whatsapp2
+    case whatsapp3
 
-    init(settings: WorkspaceSettings) {
-        self.settings = settings
+    var id: String { rawValue }
+
+    func applies(to tab: SidebarTab) -> Bool {
+        switch self {
+        case .all: return true
+        case .whatsapp1: return tab == .whatsapp1
+        case .whatsapp2: return tab == .whatsapp2
+        case .whatsapp3: return tab == .whatsapp3
+        }
+    }
+
+    func displayName(using settings: WorkspaceSettings) -> String {
+        switch self {
+        case .all: return "Todas las cuentas"
+        case .whatsapp1: return settings.whatsapp1Label
+        case .whatsapp2: return settings.whatsapp2Label
+        case .whatsapp3: return settings.whatsapp3Label
+        }
+    }
+}
+
+struct QuickReplyTemplate: Identifiable, Codable, Equatable {
+    var id: String
+    var title: String
+    var body: String
+    var scope: QuickReplyScope
+    var updatedAt: Date
+
+    init(
+        id: String = "qr_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12))",
+        title: String,
+        body: String,
+        scope: QuickReplyScope = .all,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.scope = scope
+        self.updatedAt = updatedAt
     }
 
     enum CodingKeys: String, CodingKey {
-        case settings
+        case id, title, body, scope, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? "qr_\(UUID().uuidString.prefix(10))"
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Plantilla"
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        scope = try c.decodeIfPresent(QuickReplyScope.self, forKey: .scope) ?? .all
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+
+    static let defaults: [QuickReplyTemplate] = [
+        QuickReplyTemplate(
+            id: "qr_saludo_inicial",
+            title: "Saludo inicial",
+            body: "¡Hola! Gracias por comunicarte con nosotros. ¿En qué podemos ayudarte hoy?",
+            scope: .all
+        ),
+        QuickReplyTemplate(
+            id: "qr_horario",
+            title: "Horario de atención",
+            body: "Nuestro horario de atención es de lunes a viernes de 8:00 a.m. a 5:30 p.m.",
+            scope: .all
+        ),
+        QuickReplyTemplate(
+            id: "qr_confirmacion",
+            title: "Confirmación de recibido",
+            body: "Recibido, muchas gracias. Lo estamos revisando y te confirmamos a la brevedad.",
+            scope: .all
+        )
+    ]
+}
+
+struct WorkspaceSnapshot: Codable {
+    var settings: WorkspaceSettings
+    var quickReplies: [QuickReplyTemplate]?
+
+    init(settings: WorkspaceSettings, quickReplies: [QuickReplyTemplate]? = nil) {
+        self.settings = settings
+        self.quickReplies = quickReplies
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case settings, quickReplies
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         settings = try c.decodeIfPresent(WorkspaceSettings.self, forKey: .settings) ?? .defaults
+        quickReplies = try c.decodeIfPresent([QuickReplyTemplate].self, forKey: .quickReplies)
     }
 }
 

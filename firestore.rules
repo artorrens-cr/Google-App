@@ -34,6 +34,10 @@ service cloud.firestore {
       return color is string && color in ['green', 'blue', 'amber', 'purple', 'rose', 'cyan'];
     }
 
+    function isValidQuickReplyScope(scope) {
+      return scope is string && scope in ['all', 'whatsapp1', 'whatsapp2', 'whatsapp3'];
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -97,6 +101,24 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidQuickReply(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'body', 'scope', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'body', 'scope', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 60
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 2000
+        && isValidQuickReplyScope(data.scope)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // --- Collection Rules ---
 
     match /users/{userId} {
@@ -133,6 +155,22 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if false;
+      }
+
+      match /quickReplies/{replyId} {
+        allow get: if isValidId(userId) && isValidId(replyId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(replyId)
+          && isValidQuickReply(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(replyId)
+          && isValidQuickReply(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'scope', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(replyId);
       }
     }
   }

@@ -258,6 +258,7 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     struct RemoteWorkspaceData {
         let settings: WorkspaceSettings?
+        let quickReplies: [QuickReplyTemplate]
     }
 
     func fetchAll() async throws -> RemoteWorkspaceData {
@@ -283,7 +284,96 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             )
         }
 
-        return RemoteWorkspaceData(settings: fetchedSettings)
+        let fetchedReplies = try await fetchQuickReplies(uid: uid)
+
+        return RemoteWorkspaceData(settings: fetchedSettings, quickReplies: fetchedReplies)
+    }
+
+    private func fetchQuickReplies(uid: String) async throws -> [QuickReplyTemplate] {
+        let docs = try await runOwnerFilteredQuery(parentPath: "users/\(uid)", collectionId: "quickReplies", uid: uid)
+        var results: [QuickReplyTemplate] = []
+        for doc in docs {
+            guard let name = doc["name"] as? String,
+                  let docId = name.split(separator: "/").last.map(String.init),
+                  let fields = doc["fields"] as? [String: Any] else {
+                continue
+            }
+            let title = stringField(fields, "title", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = stringField(fields, "body", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, !body.isEmpty else { continue }
+            let scope = QuickReplyScope(rawValue: stringField(fields, "scope", default: "all")) ?? .all
+            let updatedAt = timestampField(fields, "updatedAt") ?? Date()
+            results.append(
+                QuickReplyTemplate(
+                    id: docId,
+                    title: String(title.prefix(60)),
+                    body: String(body.prefix(2000)),
+                    scope: scope,
+                    updatedAt: updatedAt
+                )
+            )
+        }
+        results.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return results
+    }
+
+    func saveQuickReply(_ reply: QuickReplyTemplate) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        let uid = session.uid
+        let safeId = sanitizedDocId(reply.id)
+        let title = String(reply.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        let body = String(reply.body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        guard !title.isEmpty, !body.isEmpty else { return }
+
+        let docPath = "users/\(uid)/quickReplies/\(safeId)"
+        let exists = try await getDocument(path: docPath) != nil
+
+        if exists {
+            let updateFields: [String: Any] = [
+                "title": ["stringValue": title],
+                "body": ["stringValue": body],
+                "scope": ["stringValue": reply.scope.rawValue]
+            ]
+            try await commitWrites([
+                makeWrite(
+                    docPath: docPath,
+                    fields: updateFields,
+                    serverTimestampFields: ["updatedAt"],
+                    existsPrecondition: true,
+                    updateMaskFields: ["title", "body", "scope"]
+                )
+            ])
+        } else {
+            let createFields: [String: Any] = [
+                "ownerId": ["stringValue": uid],
+                "title": ["stringValue": title],
+                "body": ["stringValue": body],
+                "scope": ["stringValue": reply.scope.rawValue]
+            ]
+            try await commitWrites([
+                makeWrite(
+                    docPath: docPath,
+                    fields: createFields,
+                    serverTimestampFields: ["updatedAt"],
+                    existsPrecondition: false,
+                    updateMaskFields: nil
+                )
+            ])
+        }
+    }
+
+    func deleteQuickReply(id: String) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        let uid = session.uid
+        let safeId = sanitizedDocId(id)
+        let docPath = "users/\(uid)/quickReplies/\(safeId)"
+        do {
+            try await commitWrites([
+                ["delete": fullDocName(docPath)]
+            ])
+        } catch let FirebaseSyncError.httpError(code, _) where code == 404 {
+            return
+        }
     }
 
     func saveSettings(_ settings: WorkspaceSettings) async throws {
@@ -320,6 +410,49 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
     }
 
     // MARK: - Low-level REST helpers
+
+    private func sanitizedDocId(_ raw: String) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        let filtered = String(raw.unicodeScalars.filter { allowed.contains($0) }.prefix(128))
+        return filtered.isEmpty ? "qr_\(Int(Date().timeIntervalSince1970 * 1000))" : filtered
+    }
+
+    private func runOwnerFilteredQuery(parentPath: String, collectionId: String, uid: String) async throws -> [[String: Any]] {
+        let token = try await validIdToken()
+        let url = URL(string: "\(baseDocumentsURL)/\(parentPath):runQuery")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let queryPayload: [String: Any] = [
+            "structuredQuery": [
+                "from": [
+                    ["collectionId": collectionId]
+                ],
+                "where": [
+                    "fieldFilter": [
+                        "field": ["fieldPath": "ownerId"],
+                        "op": "EQUAL",
+                        "value": ["stringValue": uid]
+                    ]
+                ]
+            ]
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: queryPayload)
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse else { return [] }
+        if http.statusCode == 404 { return [] }
+        guard (200...299).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? ""
+            throw FirebaseSyncError.httpError(http.statusCode, msg)
+        }
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return rows.compactMap { $0["document"] as? [String: Any] }
+    }
 
     private func fullDocName(_ path: String) -> String {
         "projects/\(Self.projectId)/databases/\(Self.databaseId)/documents/\(path)"
@@ -398,6 +531,17 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     private func booleanField(_ fields: [String: Any], _ key: String, default fallback: Bool = false) -> Bool {
         (fields[key] as? [String: Any])?["booleanValue"] as? Bool ?? fallback
+    }
+
+    private func timestampField(_ fields: [String: Any], _ key: String) -> Date? {
+        guard let raw = (fields[key] as? [String: Any])?["timestampValue"] as? String else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: raw) {
+            return date
+        }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: raw)
     }
 
     // MARK: - Keychain & Metadata Persistence

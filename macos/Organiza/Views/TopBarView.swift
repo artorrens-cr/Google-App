@@ -60,6 +60,34 @@ struct TopBarView: View {
                 // Right Zone: Native macOS Utility Toolbar Buttons
                 HStack(spacing: 8) {
                     ToolbarIconButton(
+                        actionType: .newChat,
+                        isActive: store.showingNewChatPopover,
+                        showsActiveIndicator: true,
+                        indicatorColor: OrganizaTheme.whatsappGreen,
+                        helpText: "Abrir chat sin guardar contacto (⌘⇧N)"
+                    ) {
+                        store.openNewChatModal()
+                    }
+                    .popover(isPresented: $store.showingNewChatPopover, arrowEdge: .bottom) {
+                        NewChatPopoverView()
+                            .environmentObject(store)
+                    }
+
+                    ToolbarIconButton(
+                        actionType: .quickReplies,
+                        isActive: store.showingQuickRepliesPopover,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 1.0, green: 0.702, blue: 0.251),
+                        helpText: "Respuestas rápidas (⌘⇧R)"
+                    ) {
+                        store.openQuickRepliesModal()
+                    }
+                    .popover(isPresented: $store.showingQuickRepliesPopover, arrowEdge: .bottom) {
+                        QuickRepliesPopoverView()
+                            .environmentObject(store)
+                    }
+
+                    ToolbarIconButton(
                         actionType: .privacyMode,
                         isActive: store.isPrivacyModeEnabled,
                         showsActiveIndicator: true,

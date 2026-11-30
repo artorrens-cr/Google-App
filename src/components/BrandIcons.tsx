@@ -158,3 +158,48 @@ export function PrivacyAppIcon({
     </MacTile>
   );
 }
+
+export function NewChatAppIcon({
+  className,
+  active = false,
+}: IconProps & {active?: boolean}) {
+  const id = useId();
+  return (
+    <MacTile
+      id={id}
+      topColor={active ? '#38D56F' : '#4E5B6B'}
+      bottomColor={active ? '#139B42' : '#2C333D'}
+      className={className}
+    >
+      <path
+        d="M16 9.5V22.5M9.5 16H22.5"
+        stroke="#FFFFFF"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+    </MacTile>
+  );
+}
+
+export function QuickRepliesAppIcon({
+  className,
+  active = false,
+}: IconProps & {active?: boolean}) {
+  const id = useId();
+  return (
+    <MacTile
+      id={id}
+      topColor={active ? '#FFB340' : '#586073'}
+      bottomColor={active ? '#E07A00' : '#323743'}
+      className={className}
+    >
+      <path
+        d="M17.2 8.8L10.8 17.1H15.6L14.5 23.2L21.2 14.7H16.3L17.2 8.8Z"
+        fill="#FFFFFF"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
+      />
+    </MacTile>
+  );
+}

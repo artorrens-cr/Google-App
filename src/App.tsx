@@ -14,15 +14,21 @@ import {
 } from 'lucide-react';
 import {
   CloudSyncAppIcon,
+  NewChatAppIcon,
   PrivacyAppIcon,
+  QuickRepliesAppIcon,
   SettingsAppIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
 import {CodemagicModal} from './components/CodemagicModal';
+import {NewChatModal} from './components/NewChatModal';
+import {QuickRepliesModal} from './components/QuickRepliesModal';
 import {auth, signInWithGoogleWorkspace} from './firebase';
 import {
+  deleteQuickReplyRemote,
   ensureUserBootstrap,
   LIMITS,
+  saveQuickReplyRemote,
   saveSettingsRemote,
   subscribeWorkspace,
 } from './firestoreSync';
@@ -31,6 +37,7 @@ import {
   ACCOUNT_COLOR_OPTIONS,
   AccountColorKey,
   getAccountColorMeta,
+  QuickReplyTemplate,
   TabId,
   WorkspaceSettings,
   WorkspaceState,
@@ -82,8 +89,10 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('macos_auth') === '1';
 
-  // Settings modal state
+  // Settings & feature modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [quickRepliesOpen, setQuickRepliesOpen] = useState(false);
   const [draftSettings, setDraftSettings] = useState<WorkspaceSettings>(workspace.settings);
   const [floatingPreviewTab, setFloatingPreviewTab] = useState<TabId | null>(null);
   const floatingPreviewTimerRef = useRef<number | null>(null);
@@ -94,9 +103,17 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'p') {
         event.preventDefault();
         setWorkspace((prev) => ({...prev, privacyMode: !prev.privacyMode}));
+      } else if (key === 'n') {
+        event.preventDefault();
+        setNewChatOpen((open) => !open);
+      } else if (key === 'r') {
+        event.preventDefault();
+        setQuickRepliesOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -124,6 +141,9 @@ export default function App() {
       unsubscribeFirestore = subscribeWorkspace(user.uid, {
         onSettings: (settings) => {
           setWorkspace((prev) => ({...prev, settings}));
+        },
+        onQuickReplies: (quickReplies) => {
+          setWorkspace((prev) => ({...prev, quickReplies}));
         },
       });
     })();
@@ -274,6 +294,30 @@ export default function App() {
 
   const togglePrivacyMode = () => {
     setWorkspace((prev) => ({...prev, privacyMode: !prev.privacyMode}));
+  };
+
+  const handleSaveQuickReply = (reply: QuickReplyTemplate) => {
+    setWorkspace((prev) => {
+      const exists = prev.quickReplies.some((item) => item.id === reply.id);
+      const next = exists
+        ? prev.quickReplies.map((item) => (item.id === reply.id ? reply : item))
+        : [...prev.quickReplies, reply];
+      next.sort((a, b) => a.title.localeCompare(b.title));
+      return {...prev, quickReplies: next};
+    });
+    if (user) {
+      void saveQuickReplyRemote(user.uid, reply);
+    }
+  };
+
+  const handleDeleteQuickReply = (id: string) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      quickReplies: prev.quickReplies.filter((item) => item.id !== id),
+    }));
+    if (user) {
+      void deleteQuickReplyRemote(user.uid, id);
+    }
   };
 
   const saveSettings = (e: React.FormEvent) => {
@@ -721,6 +765,32 @@ export default function App() {
         <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
+            onClick={() => setNewChatOpen(true)}
+            title="Abrir chat sin guardar contacto (⌘⇧N)"
+            className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              newChatOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <NewChatAppIcon className="h-5 w-5" active={newChatOpen} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuickRepliesOpen(true)}
+            title="Respuestas rápidas (⌘⇧R)"
+            className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              quickRepliesOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <QuickRepliesAppIcon className="h-5 w-5" active={quickRepliesOpen} />
+          </button>
+
+          <button
+            type="button"
             onClick={togglePrivacyMode}
             title={
               workspace.privacyMode
@@ -1041,6 +1111,38 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <NewChatModal
+        open={newChatOpen}
+        initialTab={activeTab}
+        accountLabels={{
+          whatsapp1: tabLabel('whatsapp1'),
+          whatsapp2: tabLabel('whatsapp2'),
+          whatsapp3: tabLabel('whatsapp3'),
+        }}
+        accountColors={{
+          whatsapp1: getAccountColorMeta(tabColor('whatsapp1')),
+          whatsapp2: getAccountColorMeta(tabColor('whatsapp2')),
+          whatsapp3: getAccountColorMeta(tabColor('whatsapp3')),
+        }}
+        onClose={() => setNewChatOpen(false)}
+        onSelectTab={setActiveTab}
+      />
+
+      <QuickRepliesModal
+        open={quickRepliesOpen}
+        activeTab={activeTab}
+        accountLabels={{
+          whatsapp1: tabLabel('whatsapp1'),
+          whatsapp2: tabLabel('whatsapp2'),
+          whatsapp3: tabLabel('whatsapp3'),
+        }}
+        replies={workspace.quickReplies}
+        isCloudConnected={Boolean(user)}
+        onClose={() => setQuickRepliesOpen(false)}
+        onSaveReply={handleSaveQuickReply}
+        onDeleteReply={handleDeleteQuickReply}
+      />
 
       <CodemagicModal open={codemagicOpen} onClose={() => setCodemagicOpen(false)} />
     </div>

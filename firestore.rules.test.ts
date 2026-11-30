@@ -93,4 +93,12 @@ export const DIRTY_DOZEN_CASES = [
     operation: 'get',
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '13. QuickReply invalid scope, empty body, or cross-tenant write',
+    auth: { uid: 'user1', token: { email_verified: true } },
+    path: '/users/user1/quickReplies/qr_1',
+    operation: 'create',
+    payload: { ownerId: 'user1', title: 'Test', body: '', scope: 'whatsapp9' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
