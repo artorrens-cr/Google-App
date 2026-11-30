@@ -37,6 +37,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published var loadErrorMessage: String? = nil
     @Published var downloadToast: WebDownloadToast?
     @Published var popupWebView: WKWebView? = nil
+    @Published var pdfPreviewPayload: PDFPreviewPayload? = nil
     @Published private(set) var isLoadedInMemory = false
     @Published private(set) var isSuspended = false
     @Published private(set) var isPrivacyModeEnabled = false
@@ -57,6 +58,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private var canGoBackObservation: NSKeyValueObservation?
     private var canGoForwardObservation: NSKeyValueObservation?
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var pdfPreviewDownloadIDs: Set<ObjectIdentifier> = []
     private var hiddenDownloadPopups: [ObjectIdentifier: WKWebView] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
 
@@ -117,9 +119,38 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
       } catch (e) {}
 
+      try {
+        Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', {
+          get: function() { return true; },
+          configurable: true
+        });
+      } catch (e) {}
+
+      const blobMetaMap = new Map();
+      if (window.URL && typeof URL.createObjectURL === 'function') {
+        const origCreateObjectURL = URL.createObjectURL;
+        URL.createObjectURL = function(obj) {
+          const url = origCreateObjectURL.apply(URL, arguments);
+          try {
+            if (obj && typeof obj === 'object') {
+              blobMetaMap.set(url, {
+                type: String(obj.type || '').toLowerCase(),
+                name: String(obj.name || ''),
+                size: Number(obj.size || 0)
+              });
+              if (blobMetaMap.size > 80) {
+                const firstKey = blobMetaMap.keys().next().value;
+                blobMetaMap.delete(firstKey);
+              }
+            }
+          } catch (e) {}
+          return url;
+        };
+      }
+
       function arrayBufferToBase64(buffer) {
         const bytes = new Uint8Array(buffer);
-        const chunkSize = 0x8000;
+        const chunkSize = 0x4000;
         let binary = '';
         for (let i = 0; i < bytes.length; i += chunkSize) {
           const chunk = bytes.subarray(i, i + chunkSize);
@@ -150,6 +181,129 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         return map[m] || '';
       }
 
+      function isPdfBuffer(buf) {
+        if (!buf || buf.byteLength < 5) return false;
+        const head = new Uint8Array(buf, 0, 5);
+        return head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 && head[4] === 0x2D;
+      }
+
+      function guessViewerPdfFilename(fallbackName) {
+        try {
+          const candidates = document.querySelectorAll(
+            '[data-testid="media-viewer"] span[title], [data-testid="media-viewer"] header span, [role="dialog"] span[title], [role="dialog"] header span'
+          );
+          for (let i = 0; i < candidates.length; i++) {
+            const txt = (candidates[i].getAttribute('title') || candidates[i].textContent || '').trim();
+            if (txt && txt.toLowerCase().includes('.pdf')) {
+              return txt;
+            }
+          }
+          for (let i = 0; i < candidates.length; i++) {
+            const txt = (candidates[i].getAttribute('title') || candidates[i].textContent || '').trim();
+            if (txt && txt.length >= 3 && txt.length <= 160 && !/^(cerrar|close|descargar|download)$/i.test(txt)) {
+              return txt.toLowerCase().endsWith('.pdf') ? txt : (txt + '.pdf');
+            }
+          }
+        } catch (e) {}
+        const fb = (fallbackName || '').trim();
+        if (fb) return fb.toLowerCase().endsWith('.pdf') ? fb : (fb + '.pdf');
+        return 'Documento.pdf';
+      }
+
+      function closeWebMediaViewerOverlay() {
+        setTimeout(function() {
+          try {
+            const closeBtn = document.querySelector(
+              '[data-testid="media-viewer"] [data-icon="x-viewer"], [data-testid="media-viewer"] [data-testid="x-viewer"], [data-testid="media-viewer"] button[aria-label*="Cerrar" i], [data-testid="media-viewer"] button[aria-label*="Close" i], [role="dialog"] [data-icon="x-viewer"]'
+            );
+            if (closeBtn) {
+              const clickable = closeBtn.closest('button, [role="button"]') || closeBtn;
+              clickable.click();
+            }
+          } catch (e) {}
+        }, 160);
+      }
+
+      const seenPdfPreviewUrls = new Set();
+
+      async function tryPreviewPdfElement(el) {
+        try {
+          if (!el || !window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaPdfPreview) {
+            return;
+          }
+          const rawUrl = el.tagName === 'OBJECT'
+            ? (el.getAttribute('data') || el.data || '')
+            : (el.getAttribute('src') || el.src || '');
+          if (!rawUrl || (!rawUrl.startsWith('blob:') && !rawUrl.startsWith('data:'))) {
+            return;
+          }
+          if (seenPdfPreviewUrls.has(rawUrl)) return;
+
+          const meta = blobMetaMap.get(rawUrl);
+          const declaredType = String(el.getAttribute('type') || '').toLowerCase();
+          const looksPdf = (meta && meta.type.includes('pdf')) || declaredType.includes('pdf') || rawUrl.startsWith('data:application/pdf');
+
+          const resp = await fetch(rawUrl);
+          if (!resp.ok) return;
+          const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+          const buf = await resp.arrayBuffer();
+          if (buf.byteLength === 0 || buf.byteLength > 60 * 1024 * 1024) return;
+          if (!looksPdf && !contentType.includes('pdf') && !isPdfBuffer(buf)) {
+            return;
+          }
+
+          seenPdfPreviewUrls.add(rawUrl);
+          if (seenPdfPreviewUrls.size > 40) {
+            const first = seenPdfPreviewUrls.values().next().value;
+            seenPdfPreviewUrls.delete(first);
+          }
+
+          const filename = guessViewerPdfFilename(meta ? meta.name : '');
+          const base64 = arrayBufferToBase64(buf);
+          window.webkit.messageHandlers.organizaPdfPreview.postMessage({
+            filename: filename,
+            base64: base64
+          });
+          closeWebMediaViewerOverlay();
+        } catch (e) {}
+      }
+
+      function scanPdfEmbeds(root) {
+        try {
+          if (!root || root.nodeType !== 1) return;
+          if (root.matches && root.matches('iframe, embed, object')) {
+            tryPreviewPdfElement(root);
+          }
+          if (root.querySelectorAll) {
+            const nodes = root.querySelectorAll('iframe, embed, object');
+            for (let i = 0; i < nodes.length; i++) {
+              tryPreviewPdfElement(nodes[i]);
+            }
+          }
+        } catch (e) {}
+      }
+
+      try {
+        const pdfObserver = new MutationObserver(function(mutations) {
+          for (let i = 0; i < mutations.length; i++) {
+            const m = mutations[i];
+            if (m.type === 'attributes' && m.target) {
+              scanPdfEmbeds(m.target);
+            } else if (m.addedNodes && m.addedNodes.length) {
+              for (let j = 0; j < m.addedNodes.length; j++) {
+                scanPdfEmbeds(m.addedNodes[j]);
+              }
+            }
+          }
+        });
+        pdfObserver.observe(document, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['src', 'data', 'type']
+        });
+      } catch (e) {}
+
       async function sendBlobOrData(href, suggestedName) {
         try {
           if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaDownload) {
@@ -159,15 +313,16 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           if (!resp.ok) return false;
           const contentType = resp.headers.get('content-type') || '';
           const buf = await resp.arrayBuffer();
-          if (buf.byteLength > 35 * 1024 * 1024) {
+          if (buf.byteLength > 60 * 1024 * 1024) {
             return false;
           }
-          let name = (suggestedName || '').trim();
+          const meta = blobMetaMap.get(href);
+          let name = (suggestedName || (meta && meta.name) || '').trim();
           if (!name) {
-            const ext = inferExtension(contentType);
+            const ext = inferExtension(contentType || (meta && meta.type) || '') || (isPdfBuffer(buf) ? 'pdf' : '');
             name = ext ? ('archivo.' + ext) : 'archivo';
           } else if (!name.includes('.')) {
-            const ext = inferExtension(contentType);
+            const ext = inferExtension(contentType || (meta && meta.type) || '') || (isPdfBuffer(buf) ? 'pdf' : '');
             if (ext) name += '.' + ext;
           }
           const base64 = arrayBufferToBase64(buf);
@@ -190,7 +345,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         URL.revokeObjectURL = function(url) {
           setTimeout(function() {
             try { origRevoke.call(URL, url); } catch (e) {}
-          }, 1500);
+          }, 3000);
         };
       }
 
@@ -311,6 +466,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         let weakHandler = WeakScriptMessageHandler(delegate: self)
         contentController.add(weakHandler, name: "organizaNotify")
         contentController.add(weakHandler, name: "organizaDownload")
+        contentController.add(weakHandler, name: "organizaPdfPreview")
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
@@ -462,6 +618,30 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     func closePopup() {
         popupWebView = nil
+    }
+
+    func closePdfPreview() {
+        pdfPreviewPayload = nil
+    }
+
+    func savePdfToDownloads(filename: String, data: Data) -> URL? {
+        let normalizedName = filename.lowercased().hasSuffix(".pdf") ? filename : "\(filename).pdf"
+        let destination = Self.uniqueDownloadDestination(suggestedFilename: normalizedName)
+        do {
+            try data.write(to: destination, options: .atomic)
+            recordCompletedDownload(url: destination)
+            return destination
+        } catch {
+            showDownloadToast(
+                WebDownloadToast(
+                    filename: destination.lastPathComponent,
+                    destinationURL: destination,
+                    isCompleted: false,
+                    errorMessage: error.localizedDescription
+                )
+            )
+            return nil
+        }
     }
 
     func clearSession(reloadURL: String) {
@@ -633,6 +813,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 let rawFilename = (dict["filename"] as? String) ?? "archivo"
                 let base64 = (dict["base64"] as? String) ?? ""
                 self.saveInlineDownload(suggestedFilename: rawFilename, base64: base64)
+            } else if message.name == "organizaPdfPreview" {
+                let rawFilename = ((dict["filename"] as? String) ?? "Documento.pdf").trimmingCharacters(in: .whitespacesAndNewlines)
+                let base64 = (dict["base64"] as? String) ?? ""
+                if let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty {
+                    let safeName = rawFilename.isEmpty ? "Documento.pdf" : (rawFilename.lowercased().hasSuffix(".pdf") ? rawFilename : "\(rawFilename).pdf")
+                    self.pdfPreviewPayload = PDFPreviewPayload(filename: safeName, data: data)
+                }
             }
         }
     }
@@ -710,6 +897,11 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         decidePolicyFor navigationResponse: WKNavigationResponse,
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
+        let mime = navigationResponse.response.mimeType?.lowercased() ?? ""
+        if !navigationResponse.isForMainFrame && mime == "application/pdf" {
+            decisionHandler(.download)
+            return
+        }
         if !navigationResponse.canShowMIMEType {
             decisionHandler(.download)
         } else {
@@ -727,6 +919,10 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         download.delegate = self
+        let mime = navigationResponse.response.mimeType?.lowercased() ?? ""
+        if !navigationResponse.isForMainFrame && mime == "application/pdf" {
+            pdfPreviewDownloadIDs.insert(ObjectIdentifier(download))
+        }
         if webView === self.popupWebView {
             self.popupWebView = nil
         }
@@ -829,6 +1025,10 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         let key = ObjectIdentifier(download)
         Task { @MainActor in
             if let url = self.downloadDestinations.removeValue(forKey: key) {
+                let isSubframePdfPreview = self.pdfPreviewDownloadIDs.remove(key) != nil
+                if isSubframePdfPreview, let data = try? Data(contentsOf: url), !data.isEmpty {
+                    self.pdfPreviewPayload = PDFPreviewPayload(filename: url.lastPathComponent, data: data)
+                }
                 self.recordCompletedDownload(url: url)
             }
         }
@@ -838,6 +1038,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         let message = error.localizedDescription
         let key = ObjectIdentifier(download)
         Task { @MainActor in
+            self.pdfPreviewDownloadIDs.remove(key)
             if let url = self.downloadDestinations.removeValue(forKey: key) {
                 self.showDownloadToast(
                     WebDownloadToast(
@@ -1372,6 +1573,26 @@ struct WebWorkspaceContainer: View {
                     }
                 )
             }
+        }
+        .sheet(
+            item: Binding(
+                get: { isActive ? controller.pdfPreviewPayload : nil },
+                set: { payload in
+                    if payload == nil {
+                        controller.closePdfPreview()
+                    }
+                }
+            )
+        ) { payload in
+            PDFPreviewSheet(
+                payload: payload,
+                onSaveToDownloads: { filename, data in
+                    controller.savePdfToDownloads(filename: filename, data: data)
+                },
+                onClose: {
+                    controller.closePdfPreview()
+                }
+            )
         }
     }
 }
