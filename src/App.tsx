@@ -651,19 +651,12 @@ export default function App() {
       {/* macOS Top Navigation Bar */}
       <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1c1e22] px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/whatsapp-plus-icon.png"
-              alt="WhatsApp +"
-              className="h-7 w-7 shrink-0 object-contain"
-            />
-            <div className="leading-tight">
-              <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#f5f5f7]">
-                WhatsApp +
-              </div>
-              <div className="font-mono text-[9.5px] text-[#98989f] tabular-nums">
-                v1.1.0
-              </div>
+          <div className="leading-tight">
+            <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#f5f5f7]">
+              WhatsApp +
+            </div>
+            <div className="font-mono text-[9.5px] text-[#98989f] tabular-nums">
+              v1.1.0
             </div>
           </div>
 

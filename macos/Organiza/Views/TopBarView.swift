@@ -34,23 +34,16 @@ struct TopBarView: View {
             HStack(spacing: 12) {
                 // Left Zone: WhatsApp + Brand + Divider + 3 Colored WhatsApp Accounts
                 HStack(spacing: 12) {
-                    HStack(spacing: 7) {
-                        Image("OrganizaMark")
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: 22, height: 22)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("WhatsApp +")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                            .lineLimit(1)
 
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("WhatsApp +")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(OrganizaTheme.textPrimary)
-                                .lineLimit(1)
-
-                            Text(appVersionLabel)
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.85))
-                                .lineLimit(1)
-                        }
+                        Text(appVersionLabel)
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(OrganizaTheme.textSecondary.opacity(0.85))
+                            .lineLimit(1)
                     }
 
                     Rectangle()
