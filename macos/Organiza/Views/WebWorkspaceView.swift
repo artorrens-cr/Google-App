@@ -22,6 +22,12 @@ struct WebDownloadToast: Identifiable, Equatable {
     var errorMessage: String?
 }
 
+final class OrganizaWKWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
 @MainActor
 final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     let tab: SidebarTab
@@ -455,7 +461,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         contentController.addUserScript(privacyScript)
         config.userContentController = contentController
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = OrganizaWKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15"
         webView.allowsBackForwardNavigationGestures = true
         self.webView = webView
@@ -1151,7 +1157,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             }
         }
 
-        let popup = WKWebView(frame: .zero, configuration: configuration)
+        let popup = OrganizaWKWebView(frame: .zero, configuration: configuration)
         popup.customUserAgent = webView.customUserAgent
         popup.allowsBackForwardNavigationGestures = true
         popup.navigationDelegate = self
@@ -1260,6 +1266,10 @@ final class WebViewHostContainerView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
     func attach(_ webView: WKWebView, isVisible: Bool) {
         hostedWebView = webView
         shouldShowWebView = isVisible
@@ -1283,6 +1293,23 @@ final class WebViewHostContainerView: NSView {
         if isVisible && window != nil {
             needsLayout = true
             layoutSubtreeIfNeeded()
+            ensureWebViewFirstResponder(webView)
+        }
+    }
+
+    private func ensureWebViewFirstResponder(_ webView: WKWebView) {
+        DispatchQueue.main.async { [weak self, weak webView] in
+            guard let self, let webView,
+                  self.shouldShowWebView,
+                  let window = self.window,
+                  window.isKeyWindow,
+                  window.attachedSheet == nil else { return }
+            let responderView = window.firstResponder as? NSView
+            let alreadyFocused = responderView === webView || (responderView?.isDescendant(of: webView) == true)
+            if !alreadyFocused {
+                window.makeFirstResponder(webView)
+                webView.evaluateJavaScript("window.focus && window.focus();", completionHandler: nil)
+            }
         }
     }
 
