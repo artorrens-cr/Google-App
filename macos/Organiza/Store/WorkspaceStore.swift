@@ -563,7 +563,10 @@ final class WorkspaceStore: ObservableObject {
             guard (200...299).contains(http.statusCode),
                   let transcript = (json["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !transcript.isEmpty else {
-                let errMsg = (json["error"] as? String) ?? "No se pudo transcribir el audio (\(http.statusCode))."
+                let fallbackMsg = http.statusCode == 404
+                    ? "Falta republicar/desplegar la app Web en Google AI Studio para activar /api/transcribe (404)."
+                    : "No se pudo transcribir el audio (\(http.statusCode))."
+                let errMsg = (json["error"] as? String) ?? fallbackMsg
                 throw NSError(domain: "OrganizaTranscribe", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: errMsg])
             }
 

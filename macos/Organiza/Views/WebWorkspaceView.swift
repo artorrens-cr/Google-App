@@ -1590,13 +1590,39 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         return false;
       };
 
+      function findVoicePlayButton(container) {
+        return container.querySelector(
+          'button[aria-label*="Reproducir" i], button[aria-label*="Play" i], span[data-icon="audio-play"], span[data-icon="ptt-play"], [data-testid="audio-play"], [data-testid="ptt-play"], button'
+        );
+      }
+
+      function isVoiceBubble(bubble) {
+        if (!bubble || bubble.querySelector('video')) return false;
+        if (bubble.querySelector('[data-testid="ptt-player"], [data-testid="audio-player"], audio')) return true;
+        if (bubble.querySelector('span[data-icon="audio-play"], span[data-icon="ptt-play"], span[data-icon="audio-pause"], span[data-icon="ptt-pause"], [data-testid="audio-play"], [data-testid="ptt-play"]')) return true;
+        if (bubble.querySelector('button[aria-label*="mensaje de voz" i], button[aria-label*="voice message" i], button[aria-label*="audio" i]')) return true;
+        if (bubble.querySelector('[role="slider"][aria-label*="audio" i], [role="slider"][aria-label*="voz" i], [role="slider"][aria-label*="voice" i], [role="slider"][aria-label*="reproducci" i], [role="slider"][aria-label*="playback" i]')) return true;
+        return false;
+      }
+
       function injectVoiceButtons() {
         try {
           ensureStyle();
-          const players = document.querySelectorAll('#main [data-testid="ptt-player"], #main [data-testid="audio-player"]');
-          for (let i = 0; i < players.length; i++) {
-            const player = players[i];
-            if (player.querySelector('.organiza-voice-btn')) continue;
+          const bubbles = document.querySelectorAll('#main [data-id], #main [data-testid="msg-container"], #main .message-in, #main .message-out');
+          for (let i = 0; i < bubbles.length; i++) {
+            const bubble = bubbles[i];
+            if (!isVoiceBubble(bubble)) continue;
+            if (bubble.querySelector('.organiza-voice-btn')) continue;
+
+            const hostTarget =
+              bubble.querySelector('[data-testid="ptt-player"], [data-testid="audio-player"]') ||
+              (bubble.querySelector('[role="slider"]') && bubble.querySelector('[role="slider"]').parentElement && bubble.querySelector('[role="slider"]').parentElement.parentElement) ||
+              bubble.querySelector('.copyable-text') ||
+              bubble.firstElementChild ||
+              bubble;
+
+            if (!hostTarget || hostTarget.querySelector('.organiza-voice-btn')) continue;
+
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'organiza-voice-btn';
@@ -1605,30 +1631,30 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             btn.addEventListener('click', function(e) {
               e.preventDefault();
               e.stopPropagation();
-              const audioEl = player.querySelector('audio') || (player.closest('[data-id]') && player.closest('[data-id]').querySelector('audio'));
+              const audioEl = bubble.querySelector('audio');
               const src = audioEl ? (audioEl.currentSrc || audioEl.src || '') : '';
               if (src) {
                 sendAudioSourceForTranscription(src, 'audio/ogg', false);
+                return;
+              }
+              const playBtn = findVoicePlayButton(bubble);
+              if (playBtn) {
+                const clickable = playBtn.closest('button, [role="button"]') || playBtn;
+                clickable.click();
+                setTimeout(function() {
+                  const el = bubble.querySelector('audio') || document.querySelector('audio[src^="blob:"]');
+                  if (el && (el.currentSrc || el.src)) {
+                    try { el.pause(); } catch (err) {}
+                    sendAudioSourceForTranscription(el.currentSrc || el.src, 'audio/ogg', false);
+                  } else {
+                    window.__organizaCaptureLastVoiceNote();
+                  }
+                }, 360);
               } else {
-                const playBtn = player.querySelector('button[aria-label*="Reproducir" i], button[aria-label*="Play" i], span[data-icon="audio-play"]');
-                if (playBtn) {
-                  const clickable = playBtn.closest('button, [role="button"]') || playBtn;
-                  clickable.click();
-                  setTimeout(function() {
-                    const el = player.querySelector('audio') || document.querySelector('audio[src^="blob:"]');
-                    if (el && (el.currentSrc || el.src)) {
-                      try { el.pause(); } catch (err) {}
-                      sendAudioSourceForTranscription(el.currentSrc || el.src, 'audio/ogg', false);
-                    } else {
-                      window.__organizaCaptureLastVoiceNote();
-                    }
-                  }, 320);
-                } else {
-                  window.__organizaCaptureLastVoiceNote();
-                }
+                window.__organizaCaptureLastVoiceNote();
               }
             });
-            player.appendChild(btn);
+            hostTarget.appendChild(btn);
           }
         } catch (e) {}
       }
