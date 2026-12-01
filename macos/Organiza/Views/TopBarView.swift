@@ -74,21 +74,6 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
-                        actionType: .voiceTranscribe,
-                        isActive: store.showingVoiceTranscribePopover || store.isTranscribingVoice,
-                        showsActiveIndicator: true,
-                        indicatorColor: Color(red: 0.188, green: 0.820, blue: 0.345),
-                        badgeCount: store.voiceTranscripts.count,
-                        helpText: "Transcribir notas de voz (⌘⇧T)"
-                    ) {
-                        store.openVoiceTranscribeModal()
-                    }
-                    .popover(isPresented: $store.showingVoiceTranscribePopover, arrowEdge: .bottom) {
-                        VoiceTranscribePopoverView()
-                            .environmentObject(store)
-                    }
-
-                    ToolbarIconButton(
                         actionType: .newChat,
                         isActive: store.showingNewChatPopover,
                         showsActiveIndicator: true,

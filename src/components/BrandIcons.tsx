@@ -250,24 +250,3 @@ export function GlobalSearchAppIcon({
   );
 }
 
-export function VoiceTranscribeAppIcon({
-  className,
-  active = false,
-}: IconProps & {active?: boolean}) {
-  const id = useId();
-  return (
-    <MacTile
-      id={id}
-      topColor={active ? '#30D158' : '#586073'}
-      bottomColor={active ? '#198754' : '#323743'}
-      className={className}
-    >
-      <path
-        d="M9.5 16V16M12.75 12V20M16 9V23M19.25 12.5V19.5M22.5 15V17"
-        stroke="#FFFFFF"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </MacTile>
-  );
-}

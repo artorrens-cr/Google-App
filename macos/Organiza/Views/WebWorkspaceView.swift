@@ -58,14 +58,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published private(set) var isSuspended = false
     @Published private(set) var isPrivacyModeEnabled = false
     @Published private(set) var isDndEnabled = false
-    @Published private(set) var isAutoTranscribeEnabled = false
     private(set) var lastAccessedAt: Date = Date()
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
     var onDownloadRecorded: ((SidebarTab, URL) -> Void)?
-    var onVoiceAudioCaptured: ((SidebarTab, Data, String, String, Bool) -> Void)?
 
     private(set) var initialURLString: String
     private(set) var hasStartedInitialLoad = false
@@ -148,9 +146,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
       const blobMetaMap = new Map();
       const recentPdfBlobs = [];
       const recentAnyBlobs = [];
-      const recentAudioBlobs = [];
-      window.__organizaRecentAudioBlobs = recentAudioBlobs;
-      window.__organizaBlobMetaMap = blobMetaMap;
 
       function isPdfBuffer(buf) {
         if (!buf || buf.byteLength < 5) return false;
@@ -177,11 +172,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
               if (typeof obj.slice === 'function' && obj.size >= 5 && obj.size <= 60 * 1024 * 1024) {
                 recentAnyBlobs.push({ url: url, blob: obj, name: meta.name, type: meta.type, createdAt: Date.now() });
                 if (recentAnyBlobs.length > 18) recentAnyBlobs.shift();
-
-                if (meta.type.includes('audio') || meta.type.includes('ogg') || meta.type.includes('opus') || /\\.(ogg|opus|mp3|m4a|wav|webm)$/i.test(meta.name)) {
-                  recentAudioBlobs.push({ url: url, blob: obj, type: meta.type || 'audio/ogg', createdAt: Date.now() });
-                  if (recentAudioBlobs.length > 16) recentAudioBlobs.shift();
-                }
 
                 if (meta.type.includes('pdf') || meta.name.toLowerCase().endsWith('.pdf')) {
                   recentPdfBlobs.push({ url: url, blob: obj, name: meta.name, createdAt: Date.now() });
@@ -658,7 +648,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         contentController.addUserScript(privacyScript)
 
         let interactionScript = WKUserScript(
-            source: Self.interactionAndVoiceBridgeScript,
+            source: Self.chatInteractionBridgeScript,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         )
@@ -678,7 +668,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         contentController.add(weakHandler, name: "organizaDownload")
         contentController.add(weakHandler, name: "organizaPdfPreview")
         contentController.add(weakHandler, name: "organizaPendingPdf")
-        contentController.add(weakHandler, name: "organizaVoiceAudio")
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
@@ -732,18 +721,11 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         applyPrivacyAndDndStateToPage()
     }
 
-    func setAutoTranscribe(_ enabled: Bool) {
-        isAutoTranscribeEnabled = enabled
-        applyPrivacyAndDndStateToPage()
-    }
-
     private func applyPrivacyAndDndStateToPage() {
         let privLiteral = isPrivacyModeEnabled ? "true" : "false"
         let dndLiteral = isDndEnabled ? "true" : "false"
-        let autoVoiceLiteral = isAutoTranscribeEnabled ? "true" : "false"
         let js = """
         window.__organizaDndMuted = \(dndLiteral);
-        window.__organizaAutoTranscribeEnabled = \(autoVoiceLiteral);
         if (window.__organizaSetPrivacyMode) {
           window.__organizaSetPrivacyMode(\(privLiteral));
         }
@@ -1191,24 +1173,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
-    func captureLastPlayedVoiceNote(completion: @escaping (Bool) -> Void) {
-        guard hasStartedInitialLoad, !isSuspended else {
-            completion(false)
-            return
-        }
-        let js = """
-        (function() {
-          if (typeof window.__organizaCaptureLastVoiceNote === 'function') {
-            return window.__organizaCaptureLastVoiceNote();
-          }
-          return false;
-        })();
-        """
-        webView.evaluateJavaScript(js) { result, _ in
-            completion((result as? Bool) ?? false)
-        }
-    }
-
     private static func jsonLiteral(_ value: String) -> String {
         if let data = try? JSONSerialization.data(withJSONObject: [value]),
            let jsonArray = String(data: data, encoding: .utf8),
@@ -1394,45 +1358,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     })();
     """
 
-    private static let interactionAndVoiceBridgeScript = #"""
+    private static let chatInteractionBridgeScript = #"""
     (function() {
-      if (window.__organizaInteractionVoiceInstalled) return;
-      window.__organizaInteractionVoiceInstalled = true;
+      if (window.__organizaChatInteractionInstalled) return;
+      window.__organizaChatInteractionInstalled = true;
 
-      const styleId = 'organiza-interaction-voice-style';
-      function ensureStyle() {
-        if (document.getElementById(styleId)) return;
-        const style = document.createElement('style');
-        style.id = styleId;
-        style.textContent = `
-          .organiza-voice-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            margin-left: 6px;
-            padding: 2px 7px;
-            border-radius: 6px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            background: rgba(24, 26, 30, 0.82);
-            color: #d1d1d6;
-            font-size: 10.5px;
-            font-weight: 500;
-            line-height: 15px;
-            cursor: pointer;
-            transition: background 0.14s ease, color 0.14s ease;
-            vertical-align: middle;
-          }
-          .organiza-voice-btn:hover {
-            background: rgba(48, 209, 88, 0.20);
-            border-color: rgba(48, 209, 88, 0.45);
-            color: #ffffff;
-          }
-        `;
-        (document.head || document.documentElement).appendChild(style);
-      }
-      ensureStyle();
-
-      // 1) Single-click chat switch normalizer
+      // Single-click chat switch normalizer
       let lastPointerRow = null;
       let lastPointerAt = 0;
 
@@ -1481,195 +1412,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           }, 115);
         } catch (e) {}
       }, true);
-
-      // 2) Voice note capture & transcription bridge
-      function arrayBufferToBase64(buffer) {
-        const bytes = new Uint8Array(buffer);
-        const chunkSize = 0x4000;
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          const chunk = bytes.subarray(i, i + chunkSize);
-          binary += String.fromCharCode.apply(null, chunk);
-        }
-        return btoa(binary);
-      }
-
-      function getCurrentChatName() {
-        const node = document.querySelector('#main header span[title], #main header [dir="auto"]');
-        return node ? (node.getAttribute('title') || node.textContent || '').trim() : '';
-      }
-
-      async function sendAudioSourceForTranscription(src, mimeHint, isAuto) {
-        try {
-          if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaVoiceAudio) {
-            return false;
-          }
-          let buf = null;
-          let mimeType = mimeHint || 'audio/ogg';
-          if (src && (src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('https:'))) {
-            const resp = await fetch(src);
-            if (resp.ok) {
-              const ct = resp.headers.get('content-type') || '';
-              if (ct) mimeType = ct;
-              buf = await resp.arrayBuffer();
-            }
-          }
-          if ((!buf || buf.byteLength === 0) && Array.isArray(window.__organizaRecentAudioBlobs) && window.__organizaRecentAudioBlobs.length > 0) {
-            const latest = window.__organizaRecentAudioBlobs[window.__organizaRecentAudioBlobs.length - 1];
-            buf = await latest.blob.arrayBuffer();
-            mimeType = latest.type || mimeType;
-          }
-          if (!buf || buf.byteLength < 64 || buf.byteLength > 20 * 1024 * 1024) {
-            return false;
-          }
-          const base64 = arrayBufferToBase64(buf);
-          window.webkit.messageHandlers.organizaVoiceAudio.postMessage({
-            base64: base64,
-            mimeType: mimeType,
-            chatTitle: getCurrentChatName(),
-            auto: Boolean(isAuto)
-          });
-          return true;
-        } catch (e) {
-          return false;
-        }
-      }
-
-      const autoTranscribedUrls = new Set();
-
-      document.addEventListener('play', function(ev) {
-        try {
-          const media = ev.target;
-          if (!media || (media.tagName !== 'AUDIO' && media.tagName !== 'VIDEO')) return;
-          const src = media.currentSrc || media.src || '';
-          if (!src) return;
-          const metaMap = window.__organizaBlobMetaMap;
-          const meta = metaMap && metaMap.get ? metaMap.get(src) : null;
-          const mime = (meta && meta.type) || (media.tagName === 'AUDIO' ? 'audio/ogg' : '');
-          const isVoiceElement = media.tagName === 'AUDIO' ||
-            Boolean(media.closest && media.closest('[data-testid="ptt-player"], [data-testid="audio-player"]')) ||
-            (mime && mime.includes('audio'));
-          if (!isVoiceElement) return;
-
-          window.__organizaLastVoiceNote = {
-            src: src,
-            mimeType: mime || 'audio/ogg',
-            capturedAt: Date.now()
-          };
-
-          if (window.__organizaAutoTranscribeEnabled && !autoTranscribedUrls.has(src)) {
-            autoTranscribedUrls.add(src);
-            if (autoTranscribedUrls.size > 40) {
-              autoTranscribedUrls.delete(autoTranscribedUrls.values().next().value);
-            }
-            sendAudioSourceForTranscription(src, mime || 'audio/ogg', true);
-          }
-        } catch (e) {}
-      }, true);
-
-      window.__organizaCaptureLastVoiceNote = function() {
-        const last = window.__organizaLastVoiceNote;
-        if (last && last.src) {
-          sendAudioSourceForTranscription(last.src, last.mimeType, false);
-          return true;
-        }
-        const audios = document.querySelectorAll('audio[src]');
-        if (audios.length > 0) {
-          const el = audios[audios.length - 1];
-          const src = el.currentSrc || el.src || '';
-          if (src) {
-            sendAudioSourceForTranscription(src, 'audio/ogg', false);
-            return true;
-          }
-        }
-        if (Array.isArray(window.__organizaRecentAudioBlobs) && window.__organizaRecentAudioBlobs.length > 0) {
-          const latest = window.__organizaRecentAudioBlobs[window.__organizaRecentAudioBlobs.length - 1];
-          sendAudioSourceForTranscription(latest.url, latest.type, false);
-          return true;
-        }
-        return false;
-      };
-
-      function findVoicePlayButton(container) {
-        return container.querySelector(
-          'button[aria-label*="Reproducir" i], button[aria-label*="Play" i], span[data-icon="audio-play"], span[data-icon="ptt-play"], [data-testid="audio-play"], [data-testid="ptt-play"], button'
-        );
-      }
-
-      function isVoiceBubble(bubble) {
-        if (!bubble || bubble.querySelector('video')) return false;
-        if (bubble.querySelector('[data-testid="ptt-player"], [data-testid="audio-player"], audio')) return true;
-        if (bubble.querySelector('span[data-icon="audio-play"], span[data-icon="ptt-play"], span[data-icon="audio-pause"], span[data-icon="ptt-pause"], [data-testid="audio-play"], [data-testid="ptt-play"]')) return true;
-        if (bubble.querySelector('button[aria-label*="mensaje de voz" i], button[aria-label*="voice message" i], button[aria-label*="audio" i]')) return true;
-        if (bubble.querySelector('[role="slider"][aria-label*="audio" i], [role="slider"][aria-label*="voz" i], [role="slider"][aria-label*="voice" i], [role="slider"][aria-label*="reproducci" i], [role="slider"][aria-label*="playback" i]')) return true;
-        return false;
-      }
-
-      function injectVoiceButtons() {
-        try {
-          ensureStyle();
-          const bubbles = document.querySelectorAll('#main [data-id], #main [data-testid="msg-container"], #main .message-in, #main .message-out');
-          for (let i = 0; i < bubbles.length; i++) {
-            const bubble = bubbles[i];
-            if (!isVoiceBubble(bubble)) continue;
-            if (bubble.querySelector('.organiza-voice-btn')) continue;
-
-            const hostTarget =
-              bubble.querySelector('[data-testid="ptt-player"], [data-testid="audio-player"]') ||
-              (bubble.querySelector('[role="slider"]') && bubble.querySelector('[role="slider"]').parentElement && bubble.querySelector('[role="slider"]').parentElement.parentElement) ||
-              bubble.querySelector('.copyable-text') ||
-              bubble.firstElementChild ||
-              bubble;
-
-            if (!hostTarget || hostTarget.querySelector('.organiza-voice-btn')) continue;
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'organiza-voice-btn';
-            btn.textContent = 'Transcribir';
-            btn.title = 'Transcribir nota de voz';
-            btn.addEventListener('click', function(e) {
-              e.preventDefault();
-              e.stopPropagation();
-              const audioEl = bubble.querySelector('audio');
-              const src = audioEl ? (audioEl.currentSrc || audioEl.src || '') : '';
-              if (src) {
-                sendAudioSourceForTranscription(src, 'audio/ogg', false);
-                return;
-              }
-              const playBtn = findVoicePlayButton(bubble);
-              if (playBtn) {
-                const clickable = playBtn.closest('button, [role="button"]') || playBtn;
-                clickable.click();
-                setTimeout(function() {
-                  const el = bubble.querySelector('audio') || document.querySelector('audio[src^="blob:"]');
-                  if (el && (el.currentSrc || el.src)) {
-                    try { el.pause(); } catch (err) {}
-                    sendAudioSourceForTranscription(el.currentSrc || el.src, 'audio/ogg', false);
-                  } else {
-                    window.__organizaCaptureLastVoiceNote();
-                  }
-                }, 360);
-              } else {
-                window.__organizaCaptureLastVoiceNote();
-              }
-            });
-            hostTarget.appendChild(btn);
-          }
-        } catch (e) {}
-      }
-
-      let voiceScanPending = false;
-      const voiceObserver = new MutationObserver(function() {
-        if (voiceScanPending) return;
-        voiceScanPending = true;
-        requestAnimationFrame(function() {
-          voiceScanPending = false;
-          injectVoiceButtons();
-        });
-      });
-      voiceObserver.observe(document.documentElement, { childList: true, subtree: true });
-      injectVoiceButtons();
     })();
     """#
 
@@ -1695,14 +1437,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 if let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty {
                     let safeName = rawFilename.isEmpty ? "Documento.pdf" : (rawFilename.lowercased().hasSuffix(".pdf") ? rawFilename : "\(rawFilename).pdf")
                     self.pdfPreviewPayload = PDFPreviewPayload(filename: safeName, data: data)
-                }
-            } else if message.name == "organizaVoiceAudio" {
-                let base64 = (dict["base64"] as? String) ?? ""
-                let mimeType = (dict["mimeType"] as? String) ?? "audio/ogg"
-                let chatTitle = (dict["chatTitle"] as? String) ?? ""
-                let isAuto = (dict["auto"] as? Bool) ?? false
-                if let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty {
-                    self.onVoiceAudioCaptured?(self.tab, data, mimeType, chatTitle, isAuto)
                 }
             }
         }

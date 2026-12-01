@@ -48,7 +48,6 @@ final class WorkspaceStore: ObservableObject {
     @Published var isPrivacyModeEnabled: Bool = false
 
     @Published var showingGlobalSearchPopover: Bool = false
-    @Published var showingVoiceTranscribePopover: Bool = false
     @Published var showingNewChatPopover: Bool = false
     @Published var showingQuickRepliesPopover: Bool = false
     @Published var showingNotesPopover: Bool = false
@@ -57,16 +56,10 @@ final class WorkspaceStore: ObservableObject {
     @Published var cachedChatsByTab: [SidebarTab: [GlobalChatSearchHit]] = [:]
     @Published var isRefreshingGlobalChats: Bool = false
 
-    @Published var autoTranscribeOnPlay: Bool = false
-    @Published var isTranscribingVoice: Bool = false
-    @Published var voiceTranscribeError: String? = nil
-    @Published var voiceTranscripts: [VoiceTranscriptEntry] = []
-
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
     private let preloadPrefsDefaultsKey = "organiza_web_preload_prefs_v1"
     private let privacyModeDefaultsKey = "organiza_privacy_mode_v1"
-    private let autoTranscribeDefaultsKey = "organiza_auto_transcribe_v1"
 
     @Published var isSyncing = false
     @Published var syncError: String? = nil
@@ -108,7 +101,6 @@ final class WorkspaceStore: ObservableObject {
         loadDownloadHistory()
         loadPreloadPreferences()
         isPrivacyModeEnabled = UserDefaults.standard.bool(forKey: privacyModeDefaultsKey)
-        autoTranscribeOnPlay = UserDefaults.standard.bool(forKey: autoTranscribeDefaultsKey)
         setupControllers()
         setupNotifications()
         setupSyncLifecycle()
@@ -194,19 +186,10 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func setAutoTranscribeOnPlay(_ enabled: Bool) {
-        autoTranscribeOnPlay = enabled
-        UserDefaults.standard.set(enabled, forKey: autoTranscribeDefaultsKey)
-        for controller in webControllers.values {
-            controller.setAutoTranscribe(enabled)
-        }
-    }
-
     private func applyAccountStatesToControllers() {
         for (tab, controller) in webControllers {
             controller.setDnd(isDnd(for: tab))
             controller.setPrivacyMode(isPrivacyModeEnabled)
-            controller.setAutoTranscribe(autoTranscribeOnPlay)
         }
         notificationManager.updateDockBadge(totalUnread: totalUnreadCount)
     }
@@ -264,21 +247,8 @@ final class WorkspaceStore: ObservableObject {
                     allowsActions: false
                 )
             }
-            controller.onVoiceAudioCaptured = { [weak self] sourceTab, data, mimeType, chatTitle, isAuto in
-                guard let self else { return }
-                Task { @MainActor in
-                    await self.transcribeAudioData(
-                        data,
-                        mimeType: mimeType,
-                        tab: sourceTab,
-                        contactName: chatTitle,
-                        autoTriggered: isAuto
-                    )
-                }
-            }
             controller.setDnd(isDnd(for: tab))
             controller.setPrivacyMode(isPrivacyModeEnabled)
-            controller.setAutoTranscribe(autoTranscribeOnPlay)
             webControllers[tab] = controller
         }
 
@@ -414,11 +384,10 @@ final class WorkspaceStore: ObservableObject {
         webControllers[tab]?.ensureLoaded()
     }
 
-    // MARK: - Popovers, Global Search & Voice Transcription
+    // MARK: - Popovers & Global Search
 
     private func closeUtilityPopovers(except keep: String? = nil) {
         if keep != "search" { showingGlobalSearchPopover = false }
-        if keep != "voice" { showingVoiceTranscribePopover = false }
         if keep != "newChat" { showingNewChatPopover = false }
         if keep != "quickReplies" { showingQuickRepliesPopover = false }
         if keep != "notes" { showingNotesPopover = false }
@@ -428,12 +397,6 @@ final class WorkspaceStore: ObservableObject {
         closeUtilityPopovers(except: "search")
         showingGlobalSearchPopover = true
         refreshGlobalSearchChats()
-    }
-
-    func openVoiceTranscribeModal() {
-        closeUtilityPopovers(except: "voice")
-        refreshActiveChatTitle()
-        showingVoiceTranscribePopover = true
     }
 
     func openNewChatModal() {
@@ -491,135 +454,6 @@ final class WorkspaceStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
             self?.webControllers[tab]?.focusChatByTitle(cleaned)
         }
-    }
-
-    private var transcribeEndpointURL: URL? {
-        if let bridge = URL(string: firebaseSync.authBridgeURL),
-           let scheme = bridge.scheme,
-           let host = bridge.host {
-            var comps = URLComponents()
-            comps.scheme = scheme
-            comps.host = host
-            comps.port = bridge.port
-            comps.path = "/api/transcribe"
-            if let url = comps.url {
-                return url
-            }
-        }
-        return URL(string: "https://ais-pre-cm7kbllugsst365inbmzvj-334700713672.us-east1.run.app/api/transcribe")
-    }
-
-    func transcribeLatestVoiceNote() {
-        voiceTranscribeError = nil
-        guard let controller = webControllers[selectedTab] else {
-            voiceTranscribeError = "Activa una cuenta de WhatsApp primero."
-            return
-        }
-        controller.captureLastPlayedVoiceNote { [weak self] captured in
-            guard let self else { return }
-            if !captured {
-                self.voiceTranscribeError = "Reproduce una nota de voz o usa el botón Transcribir junto al audio."
-            }
-        }
-    }
-
-    func transcribeAudioData(
-        _ data: Data,
-        mimeType: String,
-        tab: SidebarTab,
-        contactName: String,
-        autoTriggered: Bool
-    ) async {
-        guard !data.isEmpty else { return }
-        guard let endpoint = transcribeEndpointURL else {
-            voiceTranscribeError = "URL de transcripción inválida."
-            return
-        }
-
-        if !autoTriggered {
-            openVoiceTranscribeModal()
-        }
-
-        isTranscribingVoice = true
-        voiceTranscribeError = nil
-        defer { isTranscribingVoice = false }
-
-        do {
-            var req = URLRequest(url: endpoint)
-            req.httpMethod = "POST"
-            req.timeoutInterval = 45
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: [
-                "audioBase64": data.base64EncodedString(),
-                "mimeType": mimeType.isEmpty ? "audio/ogg" : mimeType,
-                "contactName": contactName
-            ])
-
-            let (respData, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse else {
-                throw NSError(domain: "OrganizaTranscribe", code: -1, userInfo: [NSLocalizedDescriptionKey: "Respuesta inválida del servidor."])
-            }
-            let json = (try? JSONSerialization.jsonObject(with: respData) as? [String: Any]) ?? [:]
-            guard (200...299).contains(http.statusCode),
-                  let transcript = (json["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !transcript.isEmpty else {
-                let fallbackMsg = http.statusCode == 404
-                    ? "Falta republicar/desplegar la app Web en Google AI Studio para activar /api/transcribe (404)."
-                    : "No se pudo transcribir el audio (\(http.statusCode))."
-                let errMsg = (json["error"] as? String) ?? fallbackMsg
-                throw NSError(domain: "OrganizaTranscribe", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: errMsg])
-            }
-
-            let entry = VoiceTranscriptEntry(
-                tab: tab,
-                contactName: contactName.trimmingCharacters(in: .whitespacesAndNewlines),
-                text: transcript,
-                mimeType: mimeType
-            )
-            voiceTranscripts.insert(entry, at: 0)
-            if voiceTranscripts.count > 25 {
-                voiceTranscripts = Array(voiceTranscripts.prefix(25))
-            }
-
-            if autoTriggered && !showingVoiceTranscribePopover {
-                let header = entry.contactName.isEmpty
-                    ? "Nota de voz · \(label(for: tab))"
-                    : "Nota de voz · \(entry.contactName)"
-                notificationManager.sendNativeNotification(
-                    tab: tab,
-                    colorKey: accountColor(for: tab),
-                    subtitle: "",
-                    contactTitle: entry.contactName,
-                    title: header,
-                    body: transcript,
-                    allowsActions: false
-                )
-            }
-            if !showingVoiceTranscribePopover {
-                openVoiceTranscribeModal()
-            }
-        } catch {
-            voiceTranscribeError = error.localizedDescription
-            if !showingVoiceTranscribePopover {
-                openVoiceTranscribeModal()
-            }
-        }
-    }
-
-    func saveTranscriptAsNote(_ entry: VoiceTranscriptEntry) {
-        let scope: QuickReplyScope = {
-            switch entry.tab {
-            case .whatsapp1: return .whatsapp1
-            case .whatsapp2: return .whatsapp2
-            case .whatsapp3: return .whatsapp3
-            }
-        }()
-        let note = WorkspaceNote(
-            text: entry.text,
-            contactName: entry.contactName,
-            scope: scope
-        )
-        saveNote(note)
     }
 
     func openUnsavedChat(phone: String, initialText: String, tab: SidebarTab) {

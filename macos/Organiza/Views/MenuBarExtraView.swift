@@ -210,7 +210,7 @@ struct MenuBarExtraView: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
-            // Quick Actions Grid (Buscar, Transcribir, Nuevo chat, Plantillas, Notas)
+            // Quick Actions Grid (Buscar, Nuevo chat, Plantillas, Notas)
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     menuQuickButton(title: "Buscar", symbol: "magnifyingglass", help: "Buscador global (⌘⇧K)") {
@@ -220,22 +220,15 @@ struct MenuBarExtraView: View {
                         }
                     }
 
-                    menuQuickButton(title: "Audio a texto", symbol: "waveform", help: "Transcribir notas de voz (⌘⇧T)") {
-                        store.activateOrOpenMainWindow(openWindow: openWindow)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.openVoiceTranscribeModal()
-                        }
-                    }
-                }
-
-                HStack(spacing: 6) {
                     menuQuickButton(title: "Nuevo chat", symbol: "plus.bubble.fill", help: "Abrir chat sin guardar contacto (⌘⇧N)") {
                         store.activateOrOpenMainWindow(openWindow: openWindow)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                             store.openNewChatModal()
                         }
                     }
+                }
 
+                HStack(spacing: 6) {
                     menuQuickButton(title: "Plantillas", symbol: "bolt.fill", help: "Respuestas rápidas (⌘⇧R)") {
                         store.activateOrOpenMainWindow(openWindow: openWindow)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {

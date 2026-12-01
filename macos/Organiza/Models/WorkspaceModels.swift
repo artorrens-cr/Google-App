@@ -397,28 +397,3 @@ struct GlobalChatSearchHit: Identifiable, Equatable {
     let timeLabel: String
     let unreadCount: Int
 }
-
-struct VoiceTranscriptEntry: Identifiable, Equatable {
-    let id: UUID
-    let tab: SidebarTab
-    let contactName: String
-    let text: String
-    let mimeType: String
-    let createdAt: Date
-
-    init(
-        id: UUID = UUID(),
-        tab: SidebarTab,
-        contactName: String,
-        text: String,
-        mimeType: String,
-        createdAt: Date = Date()
-    ) {
-        self.id = id
-        self.tab = tab
-        self.contactName = contactName
-        self.text = text
-        self.mimeType = mimeType
-        self.createdAt = createdAt
-    }
-}

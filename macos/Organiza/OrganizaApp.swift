@@ -42,11 +42,6 @@ struct OrganizaApp: App {
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
 
-                Button("Transcribir notas de voz…") {
-                    store.openVoiceTranscribeModal()
-                }
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-
                 Button("Nuevo chat sin guardar…") {
                     store.openNewChatModal()
                 }
