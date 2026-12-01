@@ -212,9 +212,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
       function extractPdfNameFromText(text) {
         if (!text) return '';
-        const quoted = text.match(/["“]([^"”]+?\.pdf)["”]/i);
+        const quoted = text.match(/["“]([^"”]+?\\.pdf)["”]/i);
         if (quoted && quoted[1]) return quoted[1].trim();
-        const plain = text.match(/([^\s"“”]+?\.pdf)\b/i);
+        const plain = text.match(/([^\\s"“”]+?\\.pdf)\\b/i);
         if (plain && plain[1]) return plain[1].trim();
         return '';
       }
@@ -357,8 +357,8 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           const extractedName = extractPdfNameFromText(found.text) || guessViewerPdfFilename('');
           const isPdfContext =
             extractedName.toLowerCase().endsWith('.pdf') ||
-            /\.pdf/i.test(found.text) ||
-            /\.pdf/i.test((document.body && document.body.innerText ? document.body.innerText : '').slice(0, 1200));
+            /\\.pdf/i.test(found.text) ||
+            /\\.pdf/i.test((document.body && document.body.innerText ? document.body.innerText : '').slice(0, 1200));
 
           if (!isPdfContext) return;
 
