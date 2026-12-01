@@ -26,6 +26,16 @@ final class OrganizaWKWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
+
+    override func mouseDown(with event: NSEvent) {
+        if let window, window.isKeyWindow {
+            let responderView = window.firstResponder as? NSView
+            if responderView !== self && responderView?.isDescendant(of: self) != true {
+                window.makeFirstResponder(self)
+            }
+        }
+        super.mouseDown(with: event)
+    }
 }
 
 @MainActor
@@ -48,12 +58,14 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published private(set) var isSuspended = false
     @Published private(set) var isPrivacyModeEnabled = false
     @Published private(set) var isDndEnabled = false
+    @Published private(set) var isAutoTranscribeEnabled = false
     private(set) var lastAccessedAt: Date = Date()
 
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
     var onDownloadRecorded: ((SidebarTab, URL) -> Void)?
+    var onVoiceAudioCaptured: ((SidebarTab, Data, String, String, Bool) -> Void)?
 
     private(set) var initialURLString: String
     private(set) var hasStartedInitialLoad = false
@@ -65,6 +77,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private var canGoForwardObservation: NSKeyValueObservation?
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     private var pdfPreviewDownloadIDs: Set<ObjectIdentifier> = []
+    private var pendingPdfPreviewUntil: Date? = nil
     private var hiddenDownloadPopups: [ObjectIdentifier: WKWebView] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
 
@@ -134,6 +147,10 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
       const blobMetaMap = new Map();
       const recentPdfBlobs = [];
+      const recentAnyBlobs = [];
+      const recentAudioBlobs = [];
+      window.__organizaRecentAudioBlobs = recentAudioBlobs;
+      window.__organizaBlobMetaMap = blobMetaMap;
 
       function isPdfBuffer(buf) {
         if (!buf || buf.byteLength < 5) return false;
@@ -153,20 +170,28 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 size: Number(obj.size || 0)
               };
               blobMetaMap.set(url, meta);
-              if (blobMetaMap.size > 80) {
+              if (blobMetaMap.size > 100) {
                 const firstKey = blobMetaMap.keys().next().value;
                 blobMetaMap.delete(firstKey);
               }
               if (typeof obj.slice === 'function' && obj.size >= 5 && obj.size <= 60 * 1024 * 1024) {
+                recentAnyBlobs.push({ url: url, blob: obj, name: meta.name, type: meta.type, createdAt: Date.now() });
+                if (recentAnyBlobs.length > 18) recentAnyBlobs.shift();
+
+                if (meta.type.includes('audio') || meta.type.includes('ogg') || meta.type.includes('opus') || /\\.(ogg|opus|mp3|m4a|wav|webm)$/i.test(meta.name)) {
+                  recentAudioBlobs.push({ url: url, blob: obj, type: meta.type || 'audio/ogg', createdAt: Date.now() });
+                  if (recentAudioBlobs.length > 16) recentAudioBlobs.shift();
+                }
+
                 if (meta.type.includes('pdf') || meta.name.toLowerCase().endsWith('.pdf')) {
                   recentPdfBlobs.push({ url: url, blob: obj, name: meta.name, createdAt: Date.now() });
-                  if (recentPdfBlobs.length > 10) recentPdfBlobs.shift();
+                  if (recentPdfBlobs.length > 12) recentPdfBlobs.shift();
                 } else if (!meta.type || meta.type === 'application/octet-stream') {
                   obj.slice(0, 5).arrayBuffer().then(function(headBuf) {
                     if (isPdfBuffer(headBuf)) {
                       meta.type = 'application/pdf';
                       recentPdfBlobs.push({ url: url, blob: obj, name: meta.name, createdAt: Date.now() });
-                      if (recentPdfBlobs.length > 10) recentPdfBlobs.shift();
+                      if (recentPdfBlobs.length > 12) recentPdfBlobs.shift();
                     }
                   }).catch(function() {});
                 }
@@ -365,7 +390,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           const now = Date.now();
           for (let i = recentPdfBlobs.length - 1; i >= 0; i--) {
             const entry = recentPdfBlobs[i];
-            if (now - entry.createdAt <= 15000) {
+            if (now - entry.createdAt <= 30000) {
               try {
                 const buf = await entry.blob.arrayBuffer();
                 if (buf.byteLength > 0 && (isPdfBuffer(buf) || (entry.name && entry.name.toLowerCase().endsWith('.pdf')))) {
@@ -376,10 +401,29 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             }
           }
 
+          for (let i = recentAnyBlobs.length - 1; i >= 0; i--) {
+            const entry = recentAnyBlobs[i];
+            if (now - entry.createdAt <= 30000) {
+              try {
+                const headBuf = await entry.blob.slice(0, 5).arrayBuffer();
+                if (isPdfBuffer(headBuf)) {
+                  const fullBuf = await entry.blob.arrayBuffer();
+                  if (fullBuf.byteLength > 0) {
+                    postNativePdfPreview(extractedName || entry.name, fullBuf);
+                    return;
+                  }
+                }
+              } catch (e) {}
+            }
+          }
+
           window.__organizaPendingPdfPreview = {
             filename: extractedName,
-            expiresAt: Date.now() + 10000
+            expiresAt: Date.now() + 12000
           };
+          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.organizaPendingPdf) {
+            window.webkit.messageHandlers.organizaPendingPdf.postMessage({ filename: extractedName });
+          }
           btn.click();
         } catch (e) {}
       }
@@ -612,6 +656,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             forMainFrameOnly: true
         )
         contentController.addUserScript(privacyScript)
+
+        let interactionScript = WKUserScript(
+            source: Self.interactionAndVoiceBridgeScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
+        contentController.addUserScript(interactionScript)
         config.userContentController = contentController
 
         let webView = OrganizaWKWebView(frame: .zero, configuration: config)
@@ -626,6 +677,8 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         contentController.add(weakHandler, name: "organizaNotify")
         contentController.add(weakHandler, name: "organizaDownload")
         contentController.add(weakHandler, name: "organizaPdfPreview")
+        contentController.add(weakHandler, name: "organizaPendingPdf")
+        contentController.add(weakHandler, name: "organizaVoiceAudio")
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
@@ -679,11 +732,18 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         applyPrivacyAndDndStateToPage()
     }
 
+    func setAutoTranscribe(_ enabled: Bool) {
+        isAutoTranscribeEnabled = enabled
+        applyPrivacyAndDndStateToPage()
+    }
+
     private func applyPrivacyAndDndStateToPage() {
         let privLiteral = isPrivacyModeEnabled ? "true" : "false"
         let dndLiteral = isDndEnabled ? "true" : "false"
+        let autoVoiceLiteral = isAutoTranscribeEnabled ? "true" : "false"
         let js = """
         window.__organizaDndMuted = \(dndLiteral);
+        window.__organizaAutoTranscribeEnabled = \(autoVoiceLiteral);
         if (window.__organizaSetPrivacyMode) {
           window.__organizaSetPrivacyMode(\(privLiteral));
         }
@@ -1050,6 +1110,105 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
+    func fetchVisibleChats(completion: @escaping ([GlobalChatSearchHit]) -> Void) {
+        guard hasStartedInitialLoad, !isSuspended else {
+            completion([])
+            return
+        }
+        let js = #"""
+        (function() {
+          try {
+            const pane = document.querySelector('#pane-side');
+            if (!pane) return [];
+            const rows = pane.querySelectorAll('[role="row"], [data-testid="cell-frame-container"], [role="listitem"]');
+            const seen = new Set();
+            const hits = [];
+            for (let i = 0; i < rows.length && hits.length < 45; i++) {
+              const row = rows[i];
+              const titleEl = row.querySelector('span[title], [dir="auto"][title]');
+              const title = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent || '').trim() : '';
+              if (!title || seen.has(title)) continue;
+              seen.add(title);
+
+              let snippet = '';
+              const secondarySpans = row.querySelectorAll('[data-testid="last-msg-status"] ~ span, span[dir="ltr"], span[dir="auto"]');
+              for (let j = 0; j < secondarySpans.length; j++) {
+                const candidate = (secondarySpans[j].textContent || '').trim();
+                if (!candidate || candidate === title) continue;
+                if (candidate.length >= 2) {
+                  snippet = candidate;
+                }
+              }
+
+              let timeLabel = '';
+              const timeNode = row.querySelector('[data-testid="cell-frame-secondary"] div, [data-testid="cell-frame-primary-detail"]');
+              if (timeNode) {
+                timeLabel = (timeNode.textContent || '').trim().slice(0, 24);
+              }
+
+              let unreadCount = 0;
+              const unreadNode = row.querySelector('[data-testid="icon-unread-count"], span[aria-label*="no leído" i], span[aria-label*="unread" i]');
+              if (unreadNode) {
+                const rawNum = parseInt((unreadNode.textContent || '').replace(/[^\d]/g, ''), 10);
+                unreadCount = Number.isFinite(rawNum) && rawNum > 0 ? rawNum : 1;
+              }
+
+              hits.push({
+                chatTitle: title.slice(0, 120),
+                snippet: snippet.slice(0, 160),
+                timeLabel: timeLabel,
+                unreadCount: unreadCount
+              });
+            }
+            return hits;
+          } catch (e) {
+            return [];
+          }
+        })();
+        """#
+        let currentTab = self.tab
+        webView.evaluateJavaScript(js) { result, _ in
+            guard let array = result as? [[String: Any]] else {
+                completion([])
+                return
+            }
+            let mapped: [GlobalChatSearchHit] = array.compactMap { dict in
+                guard let chatTitle = (dict["chatTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !chatTitle.isEmpty else { return nil }
+                let snippet = (dict["snippet"] as? String) ?? ""
+                let timeLabel = (dict["timeLabel"] as? String) ?? ""
+                let unreadCount = (dict["unreadCount"] as? Int) ?? ((dict["unreadCount"] as? NSNumber)?.intValue ?? 0)
+                return GlobalChatSearchHit(
+                    id: "\(currentTab.rawValue)::\(chatTitle)",
+                    tab: currentTab,
+                    chatTitle: chatTitle,
+                    snippet: snippet,
+                    timeLabel: timeLabel,
+                    unreadCount: unreadCount
+                )
+            }
+            completion(mapped)
+        }
+    }
+
+    func captureLastPlayedVoiceNote(completion: @escaping (Bool) -> Void) {
+        guard hasStartedInitialLoad, !isSuspended else {
+            completion(false)
+            return
+        }
+        let js = """
+        (function() {
+          if (typeof window.__organizaCaptureLastVoiceNote === 'function') {
+            return window.__organizaCaptureLastVoiceNote();
+          }
+          return false;
+        })();
+        """
+        webView.evaluateJavaScript(js) { result, _ in
+            completion((result as? Bool) ?? false)
+        }
+    }
+
     private static func jsonLiteral(_ value: String) -> String {
         if let data = try? JSONSerialization.data(withJSONObject: [value]),
            let jsonArray = String(data: data, encoding: .utf8),
@@ -1235,6 +1394,259 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     })();
     """
 
+    private static let interactionAndVoiceBridgeScript = #"""
+    (function() {
+      if (window.__organizaInteractionVoiceInstalled) return;
+      window.__organizaInteractionVoiceInstalled = true;
+
+      const styleId = 'organiza-interaction-voice-style';
+      function ensureStyle() {
+        if (document.getElementById(styleId)) return;
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          .organiza-voice-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: 6px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(24, 26, 30, 0.82);
+            color: #d1d1d6;
+            font-size: 10.5px;
+            font-weight: 500;
+            line-height: 15px;
+            cursor: pointer;
+            transition: background 0.14s ease, color 0.14s ease;
+            vertical-align: middle;
+          }
+          .organiza-voice-btn:hover {
+            background: rgba(48, 209, 88, 0.20);
+            border-color: rgba(48, 209, 88, 0.45);
+            color: #ffffff;
+          }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+      }
+      ensureStyle();
+
+      // 1) Single-click chat switch normalizer
+      let lastPointerRow = null;
+      let lastPointerAt = 0;
+
+      function currentActiveHeaderTitle() {
+        const node = document.querySelector('#main header span[title], #main header [dir="auto"], #main header h1');
+        return node ? (node.getAttribute('title') || node.textContent || '').trim().toLowerCase() : '';
+      }
+
+      function rowTitleText(row) {
+        if (!row) return '';
+        const node = row.querySelector('span[title], [dir="auto"][title]');
+        return node ? (node.getAttribute('title') || node.textContent || '').trim().toLowerCase() : '';
+      }
+
+      document.addEventListener('pointerdown', function(ev) {
+        try {
+          if (ev.button !== 0) return;
+          const row = ev.target && ev.target.closest
+            ? ev.target.closest('#pane-side [role="row"], #pane-side [data-testid="cell-frame-container"], #pane-side [role="listitem"]')
+            : null;
+          if (!row) return;
+
+          if (!document.hasFocus()) {
+            try { window.focus(); } catch (e) {}
+          }
+
+          const targetTitle = rowTitleText(row);
+          const beforeHeader = currentActiveHeaderTitle();
+          if (!targetTitle || targetTitle === beforeHeader) return;
+
+          const now = Date.now();
+          if (lastPointerRow === row && now - lastPointerAt < 350) return;
+          lastPointerRow = row;
+          lastPointerAt = now;
+
+          setTimeout(function() {
+            try {
+              const afterHeader = currentActiveHeaderTitle();
+              if (afterHeader !== beforeHeader && afterHeader.includes(targetTitle)) return;
+              if (afterHeader === targetTitle) return;
+              const clickTarget = row.querySelector('[data-testid="cell-frame-container"], [role="gridcell"], [tabindex]') || row;
+              clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+              clickTarget.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+              clickTarget.click();
+            } catch (e) {}
+          }, 115);
+        } catch (e) {}
+      }, true);
+
+      // 2) Voice note capture & transcription bridge
+      function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        const chunkSize = 0x4000;
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const chunk = bytes.subarray(i, i + chunkSize);
+          binary += String.fromCharCode.apply(null, chunk);
+        }
+        return btoa(binary);
+      }
+
+      function getCurrentChatName() {
+        const node = document.querySelector('#main header span[title], #main header [dir="auto"]');
+        return node ? (node.getAttribute('title') || node.textContent || '').trim() : '';
+      }
+
+      async function sendAudioSourceForTranscription(src, mimeHint, isAuto) {
+        try {
+          if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaVoiceAudio) {
+            return false;
+          }
+          let buf = null;
+          let mimeType = mimeHint || 'audio/ogg';
+          if (src && (src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('https:'))) {
+            const resp = await fetch(src);
+            if (resp.ok) {
+              const ct = resp.headers.get('content-type') || '';
+              if (ct) mimeType = ct;
+              buf = await resp.arrayBuffer();
+            }
+          }
+          if ((!buf || buf.byteLength === 0) && Array.isArray(window.__organizaRecentAudioBlobs) && window.__organizaRecentAudioBlobs.length > 0) {
+            const latest = window.__organizaRecentAudioBlobs[window.__organizaRecentAudioBlobs.length - 1];
+            buf = await latest.blob.arrayBuffer();
+            mimeType = latest.type || mimeType;
+          }
+          if (!buf || buf.byteLength < 64 || buf.byteLength > 20 * 1024 * 1024) {
+            return false;
+          }
+          const base64 = arrayBufferToBase64(buf);
+          window.webkit.messageHandlers.organizaVoiceAudio.postMessage({
+            base64: base64,
+            mimeType: mimeType,
+            chatTitle: getCurrentChatName(),
+            auto: Boolean(isAuto)
+          });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      const autoTranscribedUrls = new Set();
+
+      document.addEventListener('play', function(ev) {
+        try {
+          const media = ev.target;
+          if (!media || (media.tagName !== 'AUDIO' && media.tagName !== 'VIDEO')) return;
+          const src = media.currentSrc || media.src || '';
+          if (!src) return;
+          const metaMap = window.__organizaBlobMetaMap;
+          const meta = metaMap && metaMap.get ? metaMap.get(src) : null;
+          const mime = (meta && meta.type) || (media.tagName === 'AUDIO' ? 'audio/ogg' : '');
+          const isVoiceElement = media.tagName === 'AUDIO' ||
+            Boolean(media.closest && media.closest('[data-testid="ptt-player"], [data-testid="audio-player"]')) ||
+            (mime && mime.includes('audio'));
+          if (!isVoiceElement) return;
+
+          window.__organizaLastVoiceNote = {
+            src: src,
+            mimeType: mime || 'audio/ogg',
+            capturedAt: Date.now()
+          };
+
+          if (window.__organizaAutoTranscribeEnabled && !autoTranscribedUrls.has(src)) {
+            autoTranscribedUrls.add(src);
+            if (autoTranscribedUrls.size > 40) {
+              autoTranscribedUrls.delete(autoTranscribedUrls.values().next().value);
+            }
+            sendAudioSourceForTranscription(src, mime || 'audio/ogg', true);
+          }
+        } catch (e) {}
+      }, true);
+
+      window.__organizaCaptureLastVoiceNote = function() {
+        const last = window.__organizaLastVoiceNote;
+        if (last && last.src) {
+          sendAudioSourceForTranscription(last.src, last.mimeType, false);
+          return true;
+        }
+        const audios = document.querySelectorAll('audio[src]');
+        if (audios.length > 0) {
+          const el = audios[audios.length - 1];
+          const src = el.currentSrc || el.src || '';
+          if (src) {
+            sendAudioSourceForTranscription(src, 'audio/ogg', false);
+            return true;
+          }
+        }
+        if (Array.isArray(window.__organizaRecentAudioBlobs) && window.__organizaRecentAudioBlobs.length > 0) {
+          const latest = window.__organizaRecentAudioBlobs[window.__organizaRecentAudioBlobs.length - 1];
+          sendAudioSourceForTranscription(latest.url, latest.type, false);
+          return true;
+        }
+        return false;
+      };
+
+      function injectVoiceButtons() {
+        try {
+          ensureStyle();
+          const players = document.querySelectorAll('#main [data-testid="ptt-player"], #main [data-testid="audio-player"]');
+          for (let i = 0; i < players.length; i++) {
+            const player = players[i];
+            if (player.querySelector('.organiza-voice-btn')) continue;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'organiza-voice-btn';
+            btn.textContent = 'Transcribir';
+            btn.title = 'Transcribir nota de voz';
+            btn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              const audioEl = player.querySelector('audio') || (player.closest('[data-id]') && player.closest('[data-id]').querySelector('audio'));
+              const src = audioEl ? (audioEl.currentSrc || audioEl.src || '') : '';
+              if (src) {
+                sendAudioSourceForTranscription(src, 'audio/ogg', false);
+              } else {
+                const playBtn = player.querySelector('button[aria-label*="Reproducir" i], button[aria-label*="Play" i], span[data-icon="audio-play"]');
+                if (playBtn) {
+                  const clickable = playBtn.closest('button, [role="button"]') || playBtn;
+                  clickable.click();
+                  setTimeout(function() {
+                    const el = player.querySelector('audio') || document.querySelector('audio[src^="blob:"]');
+                    if (el && (el.currentSrc || el.src)) {
+                      try { el.pause(); } catch (err) {}
+                      sendAudioSourceForTranscription(el.currentSrc || el.src, 'audio/ogg', false);
+                    } else {
+                      window.__organizaCaptureLastVoiceNote();
+                    }
+                  }, 320);
+                } else {
+                  window.__organizaCaptureLastVoiceNote();
+                }
+              }
+            });
+            player.appendChild(btn);
+          }
+        } catch (e) {}
+      }
+
+      let voiceScanPending = false;
+      const voiceObserver = new MutationObserver(function() {
+        if (voiceScanPending) return;
+        voiceScanPending = true;
+        requestAnimationFrame(function() {
+          voiceScanPending = false;
+          injectVoiceButtons();
+        });
+      });
+      voiceObserver.observe(document.documentElement, { childList: true, subtree: true });
+      injectVoiceButtons();
+    })();
+    """#
+
     // MARK: - WKScriptMessageHandler
 
     nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -1248,12 +1660,23 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 let rawFilename = (dict["filename"] as? String) ?? "archivo"
                 let base64 = (dict["base64"] as? String) ?? ""
                 self.saveInlineDownload(suggestedFilename: rawFilename, base64: base64)
+            } else if message.name == "organizaPendingPdf" {
+                self.pendingPdfPreviewUntil = Date().addingTimeInterval(15)
             } else if message.name == "organizaPdfPreview" {
+                self.pendingPdfPreviewUntil = nil
                 let rawFilename = ((dict["filename"] as? String) ?? "Documento.pdf").trimmingCharacters(in: .whitespacesAndNewlines)
                 let base64 = (dict["base64"] as? String) ?? ""
                 if let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty {
                     let safeName = rawFilename.isEmpty ? "Documento.pdf" : (rawFilename.lowercased().hasSuffix(".pdf") ? rawFilename : "\(rawFilename).pdf")
                     self.pdfPreviewPayload = PDFPreviewPayload(filename: safeName, data: data)
+                }
+            } else if message.name == "organizaVoiceAudio" {
+                let base64 = (dict["base64"] as? String) ?? ""
+                let mimeType = (dict["mimeType"] as? String) ?? "audio/ogg"
+                let chatTitle = (dict["chatTitle"] as? String) ?? ""
+                let isAuto = (dict["auto"] as? Bool) ?? false
+                if let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty {
+                    self.onVoiceAudioCaptured?(self.tab, data, mimeType, chatTitle, isAuto)
                 }
             }
         }
@@ -1461,7 +1884,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         Task { @MainActor in
             if let url = self.downloadDestinations.removeValue(forKey: key) {
                 let isSubframePdfPreview = self.pdfPreviewDownloadIDs.remove(key) != nil
-                if isSubframePdfPreview, let data = try? Data(contentsOf: url), !data.isEmpty {
+                let isPendingFallbackPdf = (self.pendingPdfPreviewUntil.map { Date() < $0 } ?? false) && url.pathExtension.lowercased() == "pdf"
+                if (isSubframePdfPreview || isPendingFallbackPdf), let data = try? Data(contentsOf: url), !data.isEmpty {
+                    self.pendingPdfPreviewUntil = nil
                     self.pdfPreviewPayload = PDFPreviewPayload(filename: url.lastPathComponent, data: data)
                 }
                 self.recordCompletedDownload(url: url)
@@ -1727,6 +2152,16 @@ final class WebViewHostContainerView: NSView {
     }
 
     private func ensureWebViewFirstResponder(_ webView: WKWebView) {
+        if let window = self.window,
+           shouldShowWebView,
+           window.isKeyWindow,
+           window.attachedSheet == nil {
+            let responderView = window.firstResponder as? NSView
+            let alreadyFocused = responderView === webView || (responderView?.isDescendant(of: webView) == true)
+            if !alreadyFocused {
+                window.makeFirstResponder(webView)
+            }
+        }
         DispatchQueue.main.async { [weak self, weak webView] in
             guard let self, let webView,
                   self.shouldShowWebView,

@@ -388,3 +388,37 @@ struct WebPreloadPreferences: Codable, Equatable {
 
     static let configurableTabs: [SidebarTab] = [.whatsapp1, .whatsapp2, .whatsapp3]
 }
+
+struct GlobalChatSearchHit: Identifiable, Equatable {
+    let id: String
+    let tab: SidebarTab
+    let chatTitle: String
+    let snippet: String
+    let timeLabel: String
+    let unreadCount: Int
+}
+
+struct VoiceTranscriptEntry: Identifiable, Equatable {
+    let id: UUID
+    let tab: SidebarTab
+    let contactName: String
+    let text: String
+    let mimeType: String
+    let createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        tab: SidebarTab,
+        contactName: String,
+        text: String,
+        mimeType: String,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.tab = tab
+        self.contactName = contactName
+        self.text = text
+        self.mimeType = mimeType
+        self.createdAt = createdAt
+    }
+}

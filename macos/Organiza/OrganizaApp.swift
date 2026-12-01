@@ -37,6 +37,16 @@ struct OrganizaApp: App {
                     }
                 }
                 Divider()
+                Button("Buscador global entre cuentas…") {
+                    store.openGlobalSearchModal()
+                }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+
+                Button("Transcribir notas de voz…") {
+                    store.openVoiceTranscribeModal()
+                }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+
                 Button("Nuevo chat sin guardar…") {
                     store.openNewChatModal()
                 }

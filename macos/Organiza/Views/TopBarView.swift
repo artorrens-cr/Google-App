@@ -60,6 +60,35 @@ struct TopBarView: View {
                 // Right Zone: Native macOS Utility Toolbar Buttons
                 HStack(spacing: 8) {
                     ToolbarIconButton(
+                        actionType: .globalSearch,
+                        isActive: store.showingGlobalSearchPopover,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 0.353, green: 0.784, blue: 0.980),
+                        helpText: "Buscador global entre cuentas (⌘⇧K)"
+                    ) {
+                        store.openGlobalSearchModal()
+                    }
+                    .popover(isPresented: $store.showingGlobalSearchPopover, arrowEdge: .bottom) {
+                        GlobalSearchPopoverView()
+                            .environmentObject(store)
+                    }
+
+                    ToolbarIconButton(
+                        actionType: .voiceTranscribe,
+                        isActive: store.showingVoiceTranscribePopover || store.isTranscribingVoice,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 0.188, green: 0.820, blue: 0.345),
+                        badgeCount: store.voiceTranscripts.count,
+                        helpText: "Transcribir notas de voz (⌘⇧T)"
+                    ) {
+                        store.openVoiceTranscribeModal()
+                    }
+                    .popover(isPresented: $store.showingVoiceTranscribePopover, arrowEdge: .bottom) {
+                        VoiceTranscribePopoverView()
+                            .environmentObject(store)
+                    }
+
+                    ToolbarIconButton(
                         actionType: .newChat,
                         isActive: store.showingNewChatPopover,
                         showsActiveIndicator: true,

@@ -14,17 +14,21 @@ import {
 } from 'lucide-react';
 import {
   CloudSyncAppIcon,
+  GlobalSearchAppIcon,
   NewChatAppIcon,
   NotesAppIcon,
   PrivacyAppIcon,
   QuickRepliesAppIcon,
   SettingsAppIcon,
+  VoiceTranscribeAppIcon,
   WhatsAppAppIcon,
 } from './components/BrandIcons';
 import {CodemagicModal} from './components/CodemagicModal';
+import {GlobalSearchModal} from './components/GlobalSearchModal';
 import {NewChatModal} from './components/NewChatModal';
 import {NotesModal} from './components/NotesModal';
 import {QuickRepliesModal} from './components/QuickRepliesModal';
+import {VoiceTranscribeModal} from './components/VoiceTranscribeModal';
 import {auth, signInWithGoogleWorkspace} from './firebase';
 import {
   deleteNoteRemote,
@@ -96,6 +100,8 @@ export default function App() {
 
   // Settings & feature modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [voiceTranscribeOpen, setVoiceTranscribeOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [quickRepliesOpen, setQuickRepliesOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -115,6 +121,12 @@ export default function App() {
       if (key === 'p') {
         event.preventDefault();
         setWorkspace((prev) => ({...prev, privacyMode: !prev.privacyMode}));
+      } else if (key === 'k') {
+        event.preventDefault();
+        setGlobalSearchOpen((open) => !open);
+      } else if (key === 't') {
+        event.preventDefault();
+        setVoiceTranscribeOpen((open) => !open);
       } else if (key === 'n') {
         event.preventDefault();
         setNewChatOpen((open) => !open);
@@ -846,6 +858,32 @@ export default function App() {
         <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
+            onClick={() => setGlobalSearchOpen(true)}
+            title="Buscador global entre cuentas (⌘⇧K)"
+            className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              globalSearchOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <GlobalSearchAppIcon className="h-5 w-5" active={globalSearchOpen} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setVoiceTranscribeOpen(true)}
+            title="Transcribir nota de voz (⌘⇧T)"
+            className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              voiceTranscribeOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <VoiceTranscribeAppIcon className="h-5 w-5" active={voiceTranscribeOpen} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setNewChatOpen(true)}
             title="Abrir chat sin guardar contacto (⌘⇧N)"
             className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
@@ -1282,6 +1320,40 @@ export default function App() {
         onSaveNote={handleSaveNote}
         onToggleDone={handleToggleNoteDone}
         onDeleteNote={handleDeleteNote}
+      />
+
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        accountLabels={{
+          whatsapp1: tabLabel('whatsapp1'),
+          whatsapp2: tabLabel('whatsapp2'),
+          whatsapp3: tabLabel('whatsapp3'),
+        }}
+        accountColors={{
+          whatsapp1: tabColor('whatsapp1'),
+          whatsapp2: tabColor('whatsapp2'),
+          whatsapp3: tabColor('whatsapp3'),
+        }}
+        unreadCounts={unreadCounts}
+        notes={workspace.notes}
+        quickReplies={workspace.quickReplies}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectTab={setActiveTab}
+        onOpenNotes={() => setNotesOpen(true)}
+        onOpenQuickReplies={() => setQuickRepliesOpen(true)}
+        onToggleNoteDone={handleToggleNoteDone}
+      />
+
+      <VoiceTranscribeModal
+        open={voiceTranscribeOpen}
+        activeTab={activeTab}
+        accountLabels={{
+          whatsapp1: tabLabel('whatsapp1'),
+          whatsapp2: tabLabel('whatsapp2'),
+          whatsapp3: tabLabel('whatsapp3'),
+        }}
+        onClose={() => setVoiceTranscribeOpen(false)}
+        onSaveAsNote={handleSaveNote}
       />
 
       <CodemagicModal open={codemagicOpen} onClose={() => setCodemagicOpen(false)} />

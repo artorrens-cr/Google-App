@@ -8,8 +8,16 @@ struct PDFPreviewPayload: Identifiable, Equatable {
     let data: Data
 }
 
+private enum PDFZoomCommand {
+    case zoomIn
+    case zoomOut
+    case fitWidth
+}
+
 private struct PDFKitRepresentableView: NSViewRepresentable {
     let data: Data
+    @Binding var zoomCommand: PDFZoomCommand?
+    @Binding var zoomNonce: Int
 
     func makeNSView(context: Context) -> PDFView {
         let pdfView = PDFView()
@@ -26,6 +34,26 @@ private struct PDFKitRepresentableView: NSViewRepresentable {
         if pdfView.document == nil {
             pdfView.document = PDFDocument(data: data)
         }
+        guard context.coordinator.lastHandledNonce != zoomNonce, let cmd = zoomCommand else { return }
+        context.coordinator.lastHandledNonce = zoomNonce
+        switch cmd {
+        case .zoomIn:
+            pdfView.autoScales = false
+            pdfView.scaleFactor = min(4.0, pdfView.scaleFactor * 1.18)
+        case .zoomOut:
+            pdfView.autoScales = false
+            pdfView.scaleFactor = max(0.35, pdfView.scaleFactor / 1.18)
+        case .fitWidth:
+            pdfView.autoScales = true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    final class Coordinator {
+        var lastHandledNonce: Int = 0
     }
 }
 
@@ -36,6 +64,9 @@ struct PDFPreviewSheet: View {
 
     @State private var savedURL: URL? = nil
     @State private var saveError: String? = nil
+    @State private var copiedText = false
+    @State private var zoomCommand: PDFZoomCommand? = nil
+    @State private var zoomNonce: Int = 0
 
     private var pdfDocument: PDFDocument? {
         PDFDocument(data: payload.data)
@@ -50,9 +81,13 @@ struct PDFPreviewSheet: View {
         ByteCountFormatter.string(fromByteCount: Int64(payload.data.count), countStyle: .file)
     }
 
+    private var hasExtractableText: Bool {
+        !(pdfDocument?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color(red: 1.0, green: 0.271, blue: 0.227).opacity(0.18))
@@ -81,13 +116,68 @@ struct PDFPreviewSheet: View {
 
                 Spacer()
 
+                if pdfDocument != nil {
+                    HStack(spacing: 2) {
+                        Button {
+                            triggerZoom(.zoomOut)
+                        } label: {
+                            Image(systemName: "minus.magnifyingglass")
+                                .font(.system(size: 11.5))
+                                .frame(width: 24, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Alejar")
+
+                        Button {
+                            triggerZoom(.fitWidth)
+                        } label: {
+                            Text("Ajustar")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .padding(.horizontal, 6)
+                                .frame(height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ajustar al ancho")
+
+                        Button {
+                            triggerZoom(.zoomIn)
+                        } label: {
+                            Image(systemName: "plus.magnifyingglass")
+                                .font(.system(size: 11.5))
+                                .frame(width: 24, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Acercar")
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.white.opacity(0.06))
+                    )
+                }
+
+                if hasExtractableText {
+                    Button {
+                        copyPdfText()
+                    } label: {
+                        Label(copiedText ? "Texto copiado" : "Copiar texto", systemImage: copiedText ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
                 if let saveError {
                     Text(saveError)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.red)
                         .lineLimit(1)
                 } else if savedURL != nil {
-                    Label("Guardado en Descargas", systemImage: "checkmark.circle.fill")
+                    Label("Guardado", systemImage: "checkmark.circle.fill")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Color(red: 0.188, green: 0.820, blue: 0.345))
                 }
@@ -95,7 +185,7 @@ struct PDFPreviewSheet: View {
                 Button {
                     saveToDownloads()
                 } label: {
-                    Label(savedURL == nil ? "Guardar en Descargas" : "Mostrar en Finder", systemImage: savedURL == nil ? "arrow.down.circle.fill" : "folder")
+                    Label(savedURL == nil ? "Guardar en Descargas" : "Finder", systemImage: savedURL == nil ? "arrow.down.circle.fill" : "folder")
                         .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(.borderedProminent)
@@ -105,7 +195,7 @@ struct PDFPreviewSheet: View {
                 Button {
                     openInPreviewApp()
                 } label: {
-                    Label("Abrir en Vista Previa", systemImage: "arrow.up.forward.app")
+                    Label("Vista Previa", systemImage: "arrow.up.forward.app")
                         .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -133,7 +223,7 @@ struct PDFPreviewSheet: View {
                 .frame(height: 1)
 
             if pdfDocument != nil {
-                PDFKitRepresentableView(data: payload.data)
+                PDFKitRepresentableView(data: payload.data, zoomCommand: $zoomCommand, zoomNonce: $zoomNonce)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 12) {
@@ -153,8 +243,25 @@ struct PDFPreviewSheet: View {
                 .background(OrganizaTheme.canvasBg)
             }
         }
-        .frame(minWidth: 780, idealWidth: 920, minHeight: 580, idealHeight: 680)
+        .frame(minWidth: 820, idealWidth: 960, minHeight: 600, idealHeight: 700)
         .background(OrganizaTheme.canvasBg)
+    }
+
+    private func triggerZoom(_ cmd: PDFZoomCommand) {
+        zoomCommand = cmd
+        zoomNonce += 1
+    }
+
+    private func copyPdfText() {
+        guard let text = pdfDocument?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copiedText = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            copiedText = false
+        }
     }
 
     private func saveToDownloads() {
