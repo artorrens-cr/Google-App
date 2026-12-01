@@ -125,7 +125,7 @@ struct MenuBarExtraView: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
-            // Quick Actions (Nuevo chat & Respuestas rápidas)
+            // Quick Actions (Nuevo chat, Plantillas & Notas)
             HStack(spacing: 6) {
                 Button {
                     store.activateOrOpenMainWindow(openWindow: openWindow)
@@ -134,7 +134,7 @@ struct MenuBarExtraView: View {
                     }
                 } label: {
                     Label("Nuevo chat", systemImage: "plus.bubble.fill")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(OrganizaTheme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5.5)
@@ -153,7 +153,7 @@ struct MenuBarExtraView: View {
                     }
                 } label: {
                     Label("Plantillas", systemImage: "bolt.fill")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(OrganizaTheme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5.5)
@@ -164,6 +164,25 @@ struct MenuBarExtraView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Respuestas rápidas (⌘⇧R)")
+
+                Button {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openNotesModal()
+                    }
+                } label: {
+                    Label("Notas", systemImage: "note.text")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Notas y recordatorios (⌘⇧L)")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

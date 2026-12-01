@@ -291,23 +291,73 @@ struct QuickReplyTemplate: Identifiable, Codable, Equatable {
     ]
 }
 
-struct WorkspaceSnapshot: Codable {
-    var settings: WorkspaceSettings
-    var quickReplies: [QuickReplyTemplate]?
+struct WorkspaceNote: Identifiable, Codable, Equatable {
+    var id: String
+    var text: String
+    var contactName: String
+    var scope: QuickReplyScope
+    var isDone: Bool
+    var reminderAt: Date?
+    var reminderFired: Bool
+    var updatedAt: Date
 
-    init(settings: WorkspaceSettings, quickReplies: [QuickReplyTemplate]? = nil) {
-        self.settings = settings
-        self.quickReplies = quickReplies
+    init(
+        id: String = "note_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12))",
+        text: String,
+        contactName: String = "",
+        scope: QuickReplyScope = .all,
+        isDone: Bool = false,
+        reminderAt: Date? = nil,
+        reminderFired: Bool = false,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.text = text
+        self.contactName = contactName
+        self.scope = scope
+        self.isDone = isDone
+        self.reminderAt = reminderAt
+        self.reminderFired = reminderFired
+        self.updatedAt = updatedAt
     }
 
     enum CodingKeys: String, CodingKey {
-        case settings, quickReplies
+        case id, text, contactName, scope, isDone, reminderAt, reminderFired, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? "note_\(UUID().uuidString.prefix(10))"
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        contactName = try c.decodeIfPresent(String.self, forKey: .contactName) ?? ""
+        scope = try c.decodeIfPresent(QuickReplyScope.self, forKey: .scope) ?? .all
+        isDone = try c.decodeIfPresent(Bool.self, forKey: .isDone) ?? false
+        reminderAt = try c.decodeIfPresent(Date.self, forKey: .reminderAt)
+        reminderFired = try c.decodeIfPresent(Bool.self, forKey: .reminderFired) ?? false
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+}
+
+struct WorkspaceSnapshot: Codable {
+    var settings: WorkspaceSettings
+    var quickReplies: [QuickReplyTemplate]?
+    var notes: [WorkspaceNote]?
+
+    init(settings: WorkspaceSettings, quickReplies: [QuickReplyTemplate]? = nil, notes: [WorkspaceNote]? = nil) {
+        self.settings = settings
+        self.quickReplies = quickReplies
+        self.notes = notes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case settings, quickReplies, notes
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         settings = try c.decodeIfPresent(WorkspaceSettings.self, forKey: .settings) ?? .defaults
         quickReplies = try c.decodeIfPresent([QuickReplyTemplate].self, forKey: .quickReplies)
+        notes = try c.decodeIfPresent([WorkspaceNote].self, forKey: .notes)
     }
 }
 

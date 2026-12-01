@@ -126,6 +126,55 @@
         }
       },
       "required": ["ownerId", "title", "body", "scope", "updatedAt"]
+    },
+    "WorkspaceNote": {
+      "title": "WorkspaceNote",
+      "description": "Synced quick note and optional reminder attached to an account or chat contact.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Note body text."
+        },
+        "contactName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional WhatsApp contact or chat title."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["all", "whatsapp1", "whatsapp2", "whatsapp3"],
+          "description": "WhatsApp account scope for this note."
+        },
+        "isDone": {
+          "type": "boolean",
+          "description": "Completion state of the note/reminder."
+        },
+        "reminderAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4102444800000,
+          "description": "Optional reminder timestamp in Unix milliseconds (0 if none)."
+        },
+        "reminderFired": {
+          "type": "boolean",
+          "description": "Whether the scheduled reminder notification has already been triggered."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last note update."
+        }
+      },
+      "required": ["ownerId", "text", "contactName", "scope", "isDone", "reminderAtMs", "reminderFired", "updatedAt"]
     }
   },
   "firestore": {
@@ -140,6 +189,10 @@
     "/users/{userId}/quickReplies/{replyId}": {
       "schema": { "$ref": "#/entities/QuickReply" },
       "description": "User quick-reply message templates synced across Mac and Web."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceNote" },
+      "description": "User notes and reminders synced across Mac and Web."
     }
   }
 }

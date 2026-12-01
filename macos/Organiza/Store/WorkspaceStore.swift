@@ -7,12 +7,15 @@ private struct SyncQueueState: Codable {
     var pendingSettingsUpdatedAt: Date? = nil
     var pendingQuickReplyUpserts: [String: Date] = [:]
     var pendingQuickReplyDeletes: [String: Date] = [:]
+    var pendingNoteUpserts: [String: Date] = [:]
+    var pendingNoteDeletes: [String: Date] = [:]
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case pendingSettingsUpsert, pendingSettingsUpdatedAt
         case pendingQuickReplyUpserts, pendingQuickReplyDeletes
+        case pendingNoteUpserts, pendingNoteDeletes
     }
 
     init(from decoder: Decoder) throws {
@@ -21,10 +24,16 @@ private struct SyncQueueState: Codable {
         pendingSettingsUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .pendingSettingsUpdatedAt)
         pendingQuickReplyUpserts = try c.decodeIfPresent([String: Date].self, forKey: .pendingQuickReplyUpserts) ?? [:]
         pendingQuickReplyDeletes = try c.decodeIfPresent([String: Date].self, forKey: .pendingQuickReplyDeletes) ?? [:]
+        pendingNoteUpserts = try c.decodeIfPresent([String: Date].self, forKey: .pendingNoteUpserts) ?? [:]
+        pendingNoteDeletes = try c.decodeIfPresent([String: Date].self, forKey: .pendingNoteDeletes) ?? [:]
     }
 
     var totalPendingCount: Int {
-        (pendingSettingsUpsert ? 1 : 0) + pendingQuickReplyUpserts.count + pendingQuickReplyDeletes.count
+        (pendingSettingsUpsert ? 1 : 0)
+            + pendingQuickReplyUpserts.count
+            + pendingQuickReplyDeletes.count
+            + pendingNoteUpserts.count
+            + pendingNoteDeletes.count
     }
 }
 
@@ -32,6 +41,7 @@ private struct SyncQueueState: Codable {
 final class WorkspaceStore: ObservableObject {
     @Published var settings: WorkspaceSettings = .defaults
     @Published var quickReplies: [QuickReplyTemplate] = QuickReplyTemplate.defaults
+    @Published var notes: [WorkspaceNote] = []
     @Published var selectedTab: SidebarTab = .whatsapp1
     @Published var unreadCounts: [SidebarTab: Int] = [:]
     @Published var downloadHistory: [DownloadHistoryItem] = []
@@ -39,6 +49,8 @@ final class WorkspaceStore: ObservableObject {
 
     @Published var showingNewChatPopover: Bool = false
     @Published var showingQuickRepliesPopover: Bool = false
+    @Published var showingNotesPopover: Bool = false
+    @Published var activeChatTitleForSelectedTab: String = ""
 
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
@@ -102,6 +114,10 @@ final class WorkspaceStore: ObservableObject {
         unreadCounts.reduce(0) { sum, entry in
             isDnd(for: entry.key) ? sum : (sum + entry.value)
         }
+    }
+
+    var pendingNotesCount: Int {
+        notes.filter { !$0.isDone }.count
     }
 
     func label(for tab: SidebarTab) -> String {
@@ -356,12 +372,29 @@ final class WorkspaceStore: ObservableObject {
 
     func openNewChatModal() {
         showingQuickRepliesPopover = false
+        showingNotesPopover = false
         showingNewChatPopover = true
     }
 
     func openQuickRepliesModal() {
         showingNewChatPopover = false
+        showingNotesPopover = false
         showingQuickRepliesPopover = true
+    }
+
+    func openNotesModal() {
+        showingNewChatPopover = false
+        showingQuickRepliesPopover = false
+        refreshActiveChatTitle()
+        showingNotesPopover = true
+    }
+
+    func refreshActiveChatTitle() {
+        let currentTab = selectedTab
+        webControllers[currentTab]?.fetchActiveChatTitle { [weak self] title in
+            guard let self, self.selectedTab == currentTab else { return }
+            self.activeChatTitleForSelectedTab = title
+        }
     }
 
     func openUnsavedChat(phone: String, initialText: String, tab: SidebarTab) {
@@ -439,6 +472,140 @@ final class WorkspaceStore: ObservableObject {
                     // Kept in queue for automatic retry
                 }
             }
+        }
+    }
+
+    // MARK: - Notes & Reminders
+
+    private static func sortNotes(_ list: [WorkspaceNote]) -> [WorkspaceNote] {
+        list.sorted { a, b in
+            if a.isDone != b.isDone { return !a.isDone }
+            switch (a.reminderAt, b.reminderAt) {
+            case let (da?, db?):
+                return da < db
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return a.updatedAt > b.updatedAt
+            }
+        }
+    }
+
+    func saveNote(_ note: WorkspaceNote) {
+        let text = String(note.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+        guard !text.isEmpty else { return }
+        let contactName = String(note.contactName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+
+        var cleaned = note
+        cleaned.text = text
+        cleaned.contactName = contactName
+        cleaned.updatedAt = Date()
+
+        if let idx = notes.firstIndex(where: { $0.id == cleaned.id }) {
+            notes[idx] = cleaned
+        } else {
+            notes.append(cleaned)
+        }
+        notes = Self.sortNotes(notes)
+        saveLocal()
+
+        syncQueue.pendingNoteDeletes.removeValue(forKey: cleaned.id)
+        syncQueue.pendingNoteUpserts[cleaned.id] = cleaned.updatedAt
+        saveSyncQueue()
+
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.saveNote(cleaned)
+                    syncQueue.pendingNoteUpserts.removeValue(forKey: cleaned.id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue for automatic retry
+                }
+            }
+        }
+    }
+
+    func toggleNoteDone(_ note: WorkspaceNote) {
+        var updated = note
+        updated.isDone.toggle()
+        saveNote(updated)
+    }
+
+    func deleteNote(id: String) {
+        notes.removeAll { $0.id == id }
+        saveLocal()
+
+        syncQueue.pendingNoteUpserts.removeValue(forKey: id)
+        syncQueue.pendingNoteDeletes[id] = Date()
+        saveSyncQueue()
+
+        if firebaseSync.isSignedIn {
+            Task {
+                do {
+                    try await firebaseSync.deleteNote(id: id)
+                    syncQueue.pendingNoteDeletes.removeValue(forKey: id)
+                    saveSyncQueue()
+                } catch {
+                    // Kept in queue for automatic retry
+                }
+            }
+        }
+    }
+
+    func jumpToNoteChat(_ note: WorkspaceNote) {
+        let targetTab: SidebarTab = {
+            switch note.scope {
+            case .whatsapp1: return .whatsapp1
+            case .whatsapp2: return .whatsapp2
+            case .whatsapp3: return .whatsapp3
+            case .all: return selectedTab
+            }
+        }()
+        selectTab(targetTab)
+        let contact = note.contactName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !contact.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
+                self?.webControllers[targetTab]?.focusChatByTitle(contact)
+            }
+        }
+        showingNotesPopover = false
+    }
+
+    private func checkDueNoteReminders() {
+        let now = Date()
+        let dueNotes = notes.filter { note in
+            !note.isDone && !note.reminderFired && (note.reminderAt.map { $0 <= now } ?? false)
+        }
+        guard !dueNotes.isEmpty else { return }
+
+        for due in dueNotes {
+            var updated = due
+            updated.reminderFired = true
+            saveNote(updated)
+
+            let targetTab: SidebarTab = {
+                switch due.scope {
+                case .whatsapp1: return .whatsapp1
+                case .whatsapp2: return .whatsapp2
+                case .whatsapp3: return .whatsapp3
+                case .all: return selectedTab
+                }
+            }()
+            let header = due.contactName.isEmpty
+                ? "Recordatorio · \(label(for: targetTab))"
+                : "Recordatorio · \(due.contactName)"
+            notificationManager.sendNativeNotification(
+                tab: targetTab,
+                colorKey: accountColor(for: targetTab),
+                subtitle: "",
+                contactTitle: due.contactName,
+                title: header,
+                body: due.text,
+                allowsActions: !due.contactName.isEmpty
+            )
         }
     }
 
@@ -535,6 +702,7 @@ final class WorkspaceStore: ObservableObject {
     // MARK: - Cloud Sync Lifecycle
 
     private func setupSyncLifecycle() {
+        checkDueNoteReminders()
         if firebaseSync.isSignedIn {
             Task { await syncFromCloud() }
         }
@@ -543,6 +711,7 @@ final class WorkspaceStore: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 self.evaluateAutoSuspendIfNeeded()
+                self.checkDueNoteReminders()
                 if self.firebaseSync.isSignedIn {
                     await self.syncFromCloud()
                 }
@@ -556,6 +725,7 @@ final class WorkspaceStore: ObservableObject {
         ) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
+                self.checkDueNoteReminders()
                 if self.firebaseSync.isSignedIn {
                     await self.syncFromCloud()
                 }
@@ -633,6 +803,28 @@ final class WorkspaceStore: ObservableObject {
             }
         }
 
+        for id in Array(syncQueue.pendingNoteUpserts.keys) {
+            if let note = notes.first(where: { $0.id == id }) {
+                do {
+                    try await firebaseSync.saveNote(note)
+                    syncQueue.pendingNoteUpserts.removeValue(forKey: id)
+                } catch {
+                    hadFailure = true
+                }
+            } else {
+                syncQueue.pendingNoteUpserts.removeValue(forKey: id)
+            }
+        }
+
+        for id in Array(syncQueue.pendingNoteDeletes.keys) {
+            do {
+                try await firebaseSync.deleteNote(id: id)
+                syncQueue.pendingNoteDeletes.removeValue(forKey: id)
+            } catch {
+                hadFailure = true
+            }
+        }
+
         saveSyncQueue()
         return !hadFailure
     }
@@ -672,6 +864,22 @@ final class WorkspaceStore: ObservableObject {
                 changed = true
             }
 
+            let pendingNoteUpsertIDs = Set(syncQueue.pendingNoteUpserts.keys)
+            let pendingNoteDeleteIDs = Set(syncQueue.pendingNoteDeletes.keys)
+            var mergedNotes = remote.notes.filter {
+                !pendingNoteDeleteIDs.contains($0.id) && !pendingNoteUpsertIDs.contains($0.id)
+            }
+            for pendingId in pendingNoteUpsertIDs {
+                if let localNote = notes.first(where: { $0.id == pendingId }) {
+                    mergedNotes.append(localNote)
+                }
+            }
+            mergedNotes = Self.sortNotes(mergedNotes)
+            if mergedNotes != self.notes {
+                self.notes = mergedNotes
+                changed = true
+            }
+
             if syncQueue.totalPendingCount > 0 {
                 _ = await flushPendingMutations()
             } else {
@@ -683,6 +891,7 @@ final class WorkspaceStore: ObservableObject {
                 saveLocal()
                 applyAccountStatesToControllers()
             }
+            checkDueNoteReminders()
         } catch {
             self.syncError = error.localizedDescription
         }
@@ -732,7 +941,7 @@ final class WorkspaceStore: ObservableObject {
     // MARK: - Local JSON Cache
 
     private func saveLocal() {
-        let snapshot = WorkspaceSnapshot(settings: settings, quickReplies: quickReplies)
+        let snapshot = WorkspaceSnapshot(settings: settings, quickReplies: quickReplies, notes: notes)
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -748,6 +957,7 @@ final class WorkspaceStore: ObservableObject {
         guard FileManager.default.fileExists(atPath: saveURL.path) else {
             settings = .defaults
             quickReplies = QuickReplyTemplate.defaults
+            notes = []
             saveLocal()
             return
         }
@@ -758,9 +968,11 @@ final class WorkspaceStore: ObservableObject {
             let snapshot = try decoder.decode(WorkspaceSnapshot.self, from: data)
             self.settings = snapshot.settings
             self.quickReplies = snapshot.quickReplies ?? QuickReplyTemplate.defaults
+            self.notes = Self.sortNotes(snapshot.notes ?? [])
         } catch {
             self.settings = .defaults
             self.quickReplies = QuickReplyTemplate.defaults
+            self.notes = []
             saveLocal()
         }
     }

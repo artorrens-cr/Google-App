@@ -17,6 +17,7 @@ import {
   isValidAccountColor,
   QuickReplyScope,
   QuickReplyTemplate,
+  WorkspaceNote,
   WorkspaceSettings,
 } from './types';
 
@@ -26,6 +27,9 @@ export const LIMITS = {
   LABEL_MAX: 60,
   QUICK_REPLY_TITLE_MAX: 60,
   QUICK_REPLY_BODY_MAX: 2000,
+  NOTE_TEXT_MAX: 1000,
+  NOTE_CONTACT_MAX: 120,
+  REMINDER_MS_MAX: 4102444800000,
 } as const;
 
 function clamp(value: string, max: number): string {
@@ -100,6 +104,7 @@ export function subscribeWorkspace(
   callbacks: {
     onSettings: (settings: WorkspaceSettings) => void;
     onQuickReplies?: (replies: QuickReplyTemplate[]) => void;
+    onNotes?: (notes: WorkspaceNote[]) => void;
   },
 ): () => void {
   const unsubs: Unsubscribe[] = [];
@@ -169,6 +174,60 @@ export function subscribeWorkspace(
           callbacks.onQuickReplies?.(items);
         },
         (error) => handleFirestoreError(error, OperationType.LIST, repliesPath),
+      ),
+    );
+  }
+
+  if (callbacks.onNotes) {
+    const notesPath = `users/${uid}/notes`;
+    const notesQuery = query(
+      collection(db, 'users', uid, 'notes'),
+      where('ownerId', '==', uid),
+    );
+    unsubs.push(
+      onSnapshot(
+        notesQuery,
+        (snapshot) => {
+          const items: WorkspaceNote[] = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            const text = typeof d.text === 'string' ? d.text.trim() : '';
+            if (!text) return;
+            const contactName =
+              typeof d.contactName === 'string' ? d.contactName.trim() : '';
+            const rawReminder =
+              typeof d.reminderAtMs === 'number' && Number.isFinite(d.reminderAtMs)
+                ? Math.trunc(d.reminderAtMs)
+                : 0;
+            const reminderAtMs = Math.max(0, Math.min(LIMITS.REMINDER_MS_MAX, rawReminder));
+            const updatedAtObj = d.updatedAt as {toMillis?: () => number} | undefined;
+            const updatedAtMs =
+              typeof updatedAtObj?.toMillis === 'function'
+                ? updatedAtObj.toMillis()
+                : Date.now();
+            items.push({
+              id: docSnap.id,
+              text: clamp(text, LIMITS.NOTE_TEXT_MAX),
+              contactName: clamp(contactName, LIMITS.NOTE_CONTACT_MAX),
+              scope: validScope(d.scope),
+              isDone: Boolean(d.isDone),
+              reminderAtMs,
+              reminderFired: Boolean(d.reminderFired),
+              updatedAtMs,
+            });
+          });
+          items.sort((a, b) => {
+            if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+            if (a.reminderAtMs > 0 && b.reminderAtMs > 0) {
+              return a.reminderAtMs - b.reminderAtMs;
+            }
+            if (a.reminderAtMs > 0) return -1;
+            if (b.reminderAtMs > 0) return 1;
+            return b.updatedAtMs - a.updatedAtMs;
+          });
+          callbacks.onNotes?.(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, notesPath),
       ),
     );
   }
@@ -252,6 +311,68 @@ export async function deleteQuickReplyRemote(
   const path = `users/${uid}/quickReplies/${safeId}`;
   try {
     await deleteDoc(doc(db, 'users', uid, 'quickReplies', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function saveNoteRemote(
+  uid: string,
+  note: WorkspaceNote,
+): Promise<void> {
+  const safeId = /^[a-zA-Z0-9_-]{1,128}$/.test(note.id)
+    ? note.id
+    : `note_${Date.now()}`;
+  const path = `users/${uid}/notes/${safeId}`;
+  const ref = doc(db, 'users', uid, 'notes', safeId);
+  const text = clamp(note.text.trim() || 'Nota', LIMITS.NOTE_TEXT_MAX);
+  const contactName = clamp(note.contactName.trim(), LIMITS.NOTE_CONTACT_MAX);
+  const scope = validScope(note.scope);
+  const isDone = Boolean(note.isDone);
+  const reminderAtMs = Math.max(
+    0,
+    Math.min(LIMITS.REMINDER_MS_MAX, Math.trunc(note.reminderAtMs || 0)),
+  );
+  const reminderFired = Boolean(note.reminderFired);
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        text,
+        contactName,
+        scope,
+        isDone,
+        reminderAtMs,
+        reminderFired,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        text,
+        contactName,
+        scope,
+        isDone,
+        reminderAtMs,
+        reminderFired,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteNoteRemote(
+  uid: string,
+  noteId: string,
+): Promise<void> {
+  const safeId = /^[a-zA-Z0-9_-]{1,128}$/.test(noteId) ? noteId : '';
+  if (!safeId) return;
+  const path = `users/${uid}/notes/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'notes', safeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

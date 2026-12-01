@@ -133,20 +133,43 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
       } catch (e) {}
 
       const blobMetaMap = new Map();
+      const recentPdfBlobs = [];
+
+      function isPdfBuffer(buf) {
+        if (!buf || buf.byteLength < 5) return false;
+        const head = new Uint8Array(buf, 0, 5);
+        return head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 && head[4] === 0x2D;
+      }
+
       if (window.URL && typeof URL.createObjectURL === 'function') {
         const origCreateObjectURL = URL.createObjectURL;
         URL.createObjectURL = function(obj) {
           const url = origCreateObjectURL.apply(URL, arguments);
           try {
             if (obj && typeof obj === 'object') {
-              blobMetaMap.set(url, {
+              const meta = {
                 type: String(obj.type || '').toLowerCase(),
                 name: String(obj.name || ''),
                 size: Number(obj.size || 0)
-              });
+              };
+              blobMetaMap.set(url, meta);
               if (blobMetaMap.size > 80) {
                 const firstKey = blobMetaMap.keys().next().value;
                 blobMetaMap.delete(firstKey);
+              }
+              if (typeof obj.slice === 'function' && obj.size >= 5 && obj.size <= 60 * 1024 * 1024) {
+                if (meta.type.includes('pdf') || meta.name.toLowerCase().endsWith('.pdf')) {
+                  recentPdfBlobs.push({ url: url, blob: obj, name: meta.name, createdAt: Date.now() });
+                  if (recentPdfBlobs.length > 10) recentPdfBlobs.shift();
+                } else if (!meta.type || meta.type === 'application/octet-stream') {
+                  obj.slice(0, 5).arrayBuffer().then(function(headBuf) {
+                    if (isPdfBuffer(headBuf)) {
+                      meta.type = 'application/pdf';
+                      recentPdfBlobs.push({ url: url, blob: obj, name: meta.name, createdAt: Date.now() });
+                      if (recentPdfBlobs.length > 10) recentPdfBlobs.shift();
+                    }
+                  }).catch(function() {});
+                }
               }
             }
           } catch (e) {}
@@ -187,16 +210,19 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         return map[m] || '';
       }
 
-      function isPdfBuffer(buf) {
-        if (!buf || buf.byteLength < 5) return false;
-        const head = new Uint8Array(buf, 0, 5);
-        return head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 && head[4] === 0x2D;
+      function extractPdfNameFromText(text) {
+        if (!text) return '';
+        const quoted = text.match(/["“]([^"”]+?\.pdf)["”]/i);
+        if (quoted && quoted[1]) return quoted[1].trim();
+        const plain = text.match(/([^\s"“”]+?\.pdf)\b/i);
+        if (plain && plain[1]) return plain[1].trim();
+        return '';
       }
 
       function guessViewerPdfFilename(fallbackName) {
         try {
           const candidates = document.querySelectorAll(
-            '[data-testid="media-viewer"] span[title], [data-testid="media-viewer"] header span, [role="dialog"] span[title], [role="dialog"] header span'
+            '[data-testid="media-viewer"] span[title], [data-testid="media-viewer"] header span, [role="dialog"] span[title], [role="dialog"] header span, span[title$=".pdf" i], span[title$=".PDF"]'
           );
           for (let i = 0; i < candidates.length; i++) {
             const txt = (candidates[i].getAttribute('title') || candidates[i].textContent || '').trim();
@@ -204,9 +230,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
               return txt;
             }
           }
+          const headingText = (document.body ? document.body.innerText : '') || '';
+          const fromHeading = extractPdfNameFromText(headingText.slice(0, 1200));
+          if (fromHeading) return fromHeading;
+
           for (let i = 0; i < candidates.length; i++) {
             const txt = (candidates[i].getAttribute('title') || candidates[i].textContent || '').trim();
-            if (txt && txt.length >= 3 && txt.length <= 160 && !/^(cerrar|close|descargar|download)$/i.test(txt)) {
+            if (txt && txt.length >= 3 && txt.length <= 160 && !/^(cerrar|close|descargar|download|editar pdf|edit pdf)$/i.test(txt)) {
               return txt.toLowerCase().endsWith('.pdf') ? txt : (txt + '.pdf');
             }
           }
@@ -220,17 +250,39 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         setTimeout(function() {
           try {
             const closeBtn = document.querySelector(
-              '[data-testid="media-viewer"] [data-icon="x-viewer"], [data-testid="media-viewer"] [data-testid="x-viewer"], [data-testid="media-viewer"] button[aria-label*="Cerrar" i], [data-testid="media-viewer"] button[aria-label*="Close" i], [role="dialog"] [data-icon="x-viewer"]'
+              '[data-testid="media-viewer"] [data-icon="x-viewer"], [data-testid="media-viewer"] [data-testid="x-viewer"], [data-testid="media-viewer"] button[aria-label*="Cerrar" i], [data-testid="media-viewer"] button[aria-label*="Close" i], [role="dialog"] [data-icon="x-viewer"], button[aria-label="Cerrar"], button[aria-label="Close"]'
             );
             if (closeBtn) {
               const clickable = closeBtn.closest('button, [role="button"]') || closeBtn;
               clickable.click();
+              return;
             }
+            const xIcon = document.querySelector('span[data-icon="x"], span[data-icon="x-viewer"]');
+            if (xIcon && xIcon.closest('button, [role="button"]')) {
+              xIcon.closest('button, [role="button"]').click();
+              return;
+            }
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
           } catch (e) {}
-        }, 160);
+        }, 180);
       }
 
       const seenPdfPreviewUrls = new Set();
+
+      function postNativePdfPreview(filename, buf) {
+        if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaPdfPreview) {
+          return false;
+        }
+        const safeName = (filename && filename.trim()) ? filename.trim() : 'Documento.pdf';
+        const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : (safeName + '.pdf');
+        const base64 = arrayBufferToBase64(buf);
+        window.webkit.messageHandlers.organizaPdfPreview.postMessage({
+          filename: finalName,
+          base64: base64
+        });
+        closeWebMediaViewerOverlay();
+        return true;
+      }
 
       async function tryPreviewPdfElement(el) {
         try {
@@ -265,13 +317,79 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           }
 
           const filename = guessViewerPdfFilename(meta ? meta.name : '');
-          const base64 = arrayBufferToBase64(buf);
-          window.webkit.messageHandlers.organizaPdfPreview.postMessage({
-            filename: filename,
-            base64: base64
-          });
-          closeWebMediaViewerOverlay();
+          postNativePdfPreview(filename, buf);
         } catch (e) {}
+      }
+
+      const handledErrorButtons = new WeakSet();
+      let errorScanTimer = null;
+
+      function getErrorContextText(btn) {
+        let node = btn;
+        for (let k = 0; k < 4 && node && node.parentElement; k++) {
+          node = node.parentElement;
+        }
+        return (node && (node.innerText || node.textContent)) || '';
+      }
+
+      function findPdfFallbackButton() {
+        const buttons = document.querySelectorAll('button, [role="button"]');
+        for (let i = 0; i < buttons.length; i++) {
+          const btn = buttons[i];
+          const label = (btn.innerText || btn.textContent || '').trim();
+          if (!/^(descargar archivo|download file)$/i.test(label)) continue;
+          const contextText = getErrorContextText(btn);
+          if (/no se pudo abrir|no pudimos abrir|couldn't open|couldn’t open|we couldn't open|we couldn’t open/i.test(contextText)) {
+            return { button: btn, text: contextText };
+          }
+        }
+        return null;
+      }
+
+      async function recoverFailedPdfViewer() {
+        try {
+          const found = findPdfFallbackButton();
+          if (!found) return;
+          const btn = found.button;
+          if (handledErrorButtons.has(btn)) return;
+          handledErrorButtons.add(btn);
+
+          const extractedName = extractPdfNameFromText(found.text) || guessViewerPdfFilename('');
+          const isPdfContext =
+            extractedName.toLowerCase().endsWith('.pdf') ||
+            /\.pdf/i.test(found.text) ||
+            /\.pdf/i.test((document.body && document.body.innerText ? document.body.innerText : '').slice(0, 1200));
+
+          if (!isPdfContext) return;
+
+          const now = Date.now();
+          for (let i = recentPdfBlobs.length - 1; i >= 0; i--) {
+            const entry = recentPdfBlobs[i];
+            if (now - entry.createdAt <= 15000) {
+              try {
+                const buf = await entry.blob.arrayBuffer();
+                if (buf.byteLength > 0 && (isPdfBuffer(buf) || (entry.name && entry.name.toLowerCase().endsWith('.pdf')))) {
+                  postNativePdfPreview(extractedName || entry.name, buf);
+                  return;
+                }
+              } catch (e) {}
+            }
+          }
+
+          window.__organizaPendingPdfPreview = {
+            filename: extractedName,
+            expiresAt: Date.now() + 10000
+          };
+          btn.click();
+        } catch (e) {}
+      }
+
+      function schedulePdfFallbackScan() {
+        if (errorScanTimer) return;
+        errorScanTimer = setTimeout(function() {
+          errorScanTimer = null;
+          recoverFailedPdfViewer();
+        }, 120);
       }
 
       function scanPdfEmbeds(root) {
@@ -286,20 +404,26 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
               tryPreviewPdfElement(nodes[i]);
             }
           }
+          schedulePdfFallbackScan();
         } catch (e) {}
       }
 
       try {
         const pdfObserver = new MutationObserver(function(mutations) {
+          let needsFallbackCheck = false;
           for (let i = 0; i < mutations.length; i++) {
             const m = mutations[i];
             if (m.type === 'attributes' && m.target) {
               scanPdfEmbeds(m.target);
             } else if (m.addedNodes && m.addedNodes.length) {
+              needsFallbackCheck = true;
               for (let j = 0; j < m.addedNodes.length; j++) {
                 scanPdfEmbeds(m.addedNodes[j]);
               }
             }
+          }
+          if (needsFallbackCheck) {
+            schedulePdfFallbackScan();
           }
         });
         pdfObserver.observe(document, {
@@ -312,9 +436,6 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
       async function sendBlobOrData(href, suggestedName) {
         try {
-          if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaDownload) {
-            return false;
-          }
           const resp = await fetch(href);
           if (!resp.ok) return false;
           const contentType = resp.headers.get('content-type') || '';
@@ -324,12 +445,30 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           }
           const meta = blobMetaMap.get(href);
           let name = (suggestedName || (meta && meta.name) || '').trim();
+          const detectedPdf = contentType.toLowerCase().includes('pdf') ||
+            (meta && meta.type.includes('pdf')) ||
+            name.toLowerCase().endsWith('.pdf') ||
+            isPdfBuffer(buf);
+
           if (!name) {
             const ext = inferExtension(contentType || (meta && meta.type) || '') || (isPdfBuffer(buf) ? 'pdf' : '');
             name = ext ? ('archivo.' + ext) : 'archivo';
           } else if (!name.includes('.')) {
             const ext = inferExtension(contentType || (meta && meta.type) || '') || (isPdfBuffer(buf) ? 'pdf' : '');
             if (ext) name += '.' + ext;
+          }
+
+          const pendingPreview = window.__organizaPendingPdfPreview;
+          if (detectedPdf && pendingPreview && Date.now() < pendingPreview.expiresAt) {
+            window.__organizaPendingPdfPreview = null;
+            const preferredName = (name && name !== 'archivo.pdf') ? name : (pendingPreview.filename || name);
+            if (postNativePdfPreview(preferredName, buf)) {
+              return true;
+            }
+          }
+
+          if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.organizaDownload) {
+            return false;
           }
           const base64 = arrayBufferToBase64(buf);
           window.webkit.messageHandlers.organizaDownload.postMessage({
@@ -404,6 +543,20 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
       document.addEventListener('click', function(ev) {
         try {
+          const fallbackBtn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"]') : null;
+          if (fallbackBtn) {
+            const btnText = (fallbackBtn.innerText || fallbackBtn.textContent || '').trim();
+            if (/^(descargar archivo|download file)$/i.test(btnText)) {
+              const ctxText = getErrorContextText(fallbackBtn);
+              if (/no se pudo abrir|no pudimos abrir|couldn't open|couldn’t open/i.test(ctxText)) {
+                window.__organizaPendingPdfPreview = {
+                  filename: extractPdfNameFromText(ctxText) || guessViewerPdfFilename(''),
+                  expiresAt: Date.now() + 10000
+                };
+              }
+            }
+          }
+
           const target = ev.target && ev.target.closest ? ev.target.closest('a') : null;
           if (!target) return;
           const href = target.getAttribute('href') || target.href || '';
@@ -862,6 +1015,39 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         })(\(encodedTitle), \(encodedMsg));
         """
         webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    func fetchActiveChatTitle(completion: @escaping (String) -> Void) {
+        guard hasStartedInitialLoad else {
+            completion("")
+            return
+        }
+        let js = """
+        (function() {
+          try {
+            const selectors = [
+              '#main header span[title]',
+              '#main header [dir="auto"]',
+              '#main header h1, #main header h2'
+            ];
+            for (let i = 0; i < selectors.length; i++) {
+              const node = document.querySelector(selectors[i]);
+              if (!node) continue;
+              const txt = (node.getAttribute('title') || node.textContent || '').trim();
+              if (txt && txt.length <= 120) {
+                return txt;
+              }
+            }
+            return '';
+          } catch (e) {
+            return '';
+          }
+        })();
+        """
+        webView.evaluateJavaScript(js) { result, _ in
+            let title = (result as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            completion(title)
+        }
     }
 
     private static func jsonLiteral(_ value: String) -> String {

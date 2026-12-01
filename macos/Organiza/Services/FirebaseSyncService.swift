@@ -259,6 +259,7 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
     struct RemoteWorkspaceData {
         let settings: WorkspaceSettings?
         let quickReplies: [QuickReplyTemplate]
+        let notes: [WorkspaceNote]
     }
 
     func fetchAll() async throws -> RemoteWorkspaceData {
@@ -284,9 +285,14 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
             )
         }
 
-        let fetchedReplies = try await fetchQuickReplies(uid: uid)
+        async let fetchedReplies = fetchQuickReplies(uid: uid)
+        async let fetchedNotes = fetchNotes(uid: uid)
 
-        return RemoteWorkspaceData(settings: fetchedSettings, quickReplies: fetchedReplies)
+        return RemoteWorkspaceData(
+            settings: fetchedSettings,
+            quickReplies: try await fetchedReplies,
+            notes: try await fetchedNotes
+        )
     }
 
     private func fetchQuickReplies(uid: String) async throws -> [QuickReplyTemplate] {
@@ -376,6 +382,107 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
         }
     }
 
+    private func fetchNotes(uid: String) async throws -> [WorkspaceNote] {
+        let docs = try await runOwnerFilteredQuery(parentPath: "users/\(uid)", collectionId: "notes", uid: uid)
+        var results: [WorkspaceNote] = []
+        for doc in docs {
+            guard let name = doc["name"] as? String,
+                  let docId = name.split(separator: "/").last.map(String.init),
+                  let fields = doc["fields"] as? [String: Any] else {
+                continue
+            }
+            let text = stringField(fields, "text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let contactName = stringField(fields, "contactName", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let scope = QuickReplyScope(rawValue: stringField(fields, "scope", default: "all")) ?? .all
+            let isDone = booleanField(fields, "isDone", default: false)
+            let reminderAtMs = integerField(fields, "reminderAtMs", default: 0)
+            let reminderAt: Date? = reminderAtMs > 0 ? Date(timeIntervalSince1970: Double(reminderAtMs) / 1000.0) : nil
+            let reminderFired = booleanField(fields, "reminderFired", default: false)
+            let updatedAt = timestampField(fields, "updatedAt") ?? Date()
+            results.append(
+                WorkspaceNote(
+                    id: docId,
+                    text: String(text.prefix(1000)),
+                    contactName: String(contactName.prefix(120)),
+                    scope: scope,
+                    isDone: isDone,
+                    reminderAt: reminderAt,
+                    reminderFired: reminderFired,
+                    updatedAt: updatedAt
+                )
+            )
+        }
+        return results
+    }
+
+    func saveNote(_ note: WorkspaceNote) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        let uid = session.uid
+        let safeId = sanitizedDocId(note.id, fallbackPrefix: "note")
+        let text = String(note.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+        guard !text.isEmpty else { return }
+        let contactName = String(note.contactName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let rawMs = note.reminderAt.map { Int64(($0.timeIntervalSince1970 * 1000.0).rounded()) } ?? 0
+        let reminderAtMs = max(0, min(4_102_444_800_000, rawMs))
+
+        let docPath = "users/\(uid)/notes/\(safeId)"
+        let exists = try await getDocument(path: docPath) != nil
+
+        if exists {
+            let updateFields: [String: Any] = [
+                "text": ["stringValue": text],
+                "contactName": ["stringValue": contactName],
+                "scope": ["stringValue": note.scope.rawValue],
+                "isDone": ["booleanValue": note.isDone],
+                "reminderAtMs": ["integerValue": String(reminderAtMs)],
+                "reminderFired": ["booleanValue": note.reminderFired]
+            ]
+            try await commitWrites([
+                makeWrite(
+                    docPath: docPath,
+                    fields: updateFields,
+                    serverTimestampFields: ["updatedAt"],
+                    existsPrecondition: true,
+                    updateMaskFields: ["text", "contactName", "scope", "isDone", "reminderAtMs", "reminderFired"]
+                )
+            ])
+        } else {
+            let createFields: [String: Any] = [
+                "ownerId": ["stringValue": uid],
+                "text": ["stringValue": text],
+                "contactName": ["stringValue": contactName],
+                "scope": ["stringValue": note.scope.rawValue],
+                "isDone": ["booleanValue": note.isDone],
+                "reminderAtMs": ["integerValue": String(reminderAtMs)],
+                "reminderFired": ["booleanValue": note.reminderFired]
+            ]
+            try await commitWrites([
+                makeWrite(
+                    docPath: docPath,
+                    fields: createFields,
+                    serverTimestampFields: ["updatedAt"],
+                    existsPrecondition: false,
+                    updateMaskFields: nil
+                )
+            ])
+        }
+    }
+
+    func deleteNote(id: String) async throws {
+        guard let session else { throw FirebaseSyncError.notSignedIn }
+        let uid = session.uid
+        let safeId = sanitizedDocId(id, fallbackPrefix: "note")
+        let docPath = "users/\(uid)/notes/\(safeId)"
+        do {
+            try await commitWrites([
+                ["delete": fullDocName(docPath)]
+            ])
+        } catch let FirebaseSyncError.httpError(code, _) where code == 404 {
+            return
+        }
+    }
+
     func saveSettings(_ settings: WorkspaceSettings) async throws {
         guard let session else { throw FirebaseSyncError.notSignedIn }
         let uid = session.uid
@@ -411,10 +518,10 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     // MARK: - Low-level REST helpers
 
-    private func sanitizedDocId(_ raw: String) -> String {
+    private func sanitizedDocId(_ raw: String, fallbackPrefix: String = "qr") -> String {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
         let filtered = String(raw.unicodeScalars.filter { allowed.contains($0) }.prefix(128))
-        return filtered.isEmpty ? "qr_\(Int(Date().timeIntervalSince1970 * 1000))" : filtered
+        return filtered.isEmpty ? "\(fallbackPrefix)_\(Int(Date().timeIntervalSince1970 * 1000))" : filtered
     }
 
     private func runOwnerFilteredQuery(parentPath: String, collectionId: String, uid: String) async throws -> [[String: Any]] {
@@ -531,6 +638,16 @@ final class FirebaseSyncService: NSObject, ObservableObject, ASWebAuthentication
 
     private func booleanField(_ fields: [String: Any], _ key: String, default fallback: Bool = false) -> Bool {
         (fields[key] as? [String: Any])?["booleanValue"] as? Bool ?? fallback
+    }
+
+    private func integerField(_ fields: [String: Any], _ key: String, default fallback: Int64 = 0) -> Int64 {
+        if let raw = (fields[key] as? [String: Any])?["integerValue"] as? String, let parsed = Int64(raw) {
+            return parsed
+        }
+        if let num = (fields[key] as? [String: Any])?["integerValue"] as? Int64 {
+            return num
+        }
+        return fallback
     }
 
     private func timestampField(_ fields: [String: Any], _ key: String) -> Date? {

@@ -47,6 +47,11 @@ struct OrganizaApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
 
+                Button("Notas y recordatorios…") {
+                    store.openNotesModal()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+
                 Divider()
                 Button(store.isPrivacyModeEnabled ? "Desactivar Modo Privacidad (Blur)" : "Activar Modo Privacidad (Blur)") {
                     store.togglePrivacyMode()

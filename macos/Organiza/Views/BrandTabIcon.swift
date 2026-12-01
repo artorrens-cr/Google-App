@@ -91,6 +91,7 @@ private struct WhatsAppTileIcon: View {
 enum UtilityBarAction {
     case newChat
     case quickReplies
+    case notes
     case privacyMode
     case downloads
     case cloudSync
@@ -126,6 +127,18 @@ struct UtilityBarTileIcon: View {
                     ? Color(red: 0.878, green: 0.478, blue: 0.000)
                     : Color(red: 0.196, green: 0.216, blue: 0.263),
                 symbolName: "bolt.fill",
+                symbolScale: 0.50
+            )
+        case .notes:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 1.000, green: 0.831, blue: 0.231)
+                    : Color(red: 0.345, green: 0.376, blue: 0.451),
+                bottomColor: isActive
+                    ? Color(red: 0.878, green: 0.569, blue: 0.000)
+                    : Color(red: 0.196, green: 0.216, blue: 0.263),
+                symbolName: "note.text",
                 symbolScale: 0.50
             )
         case .privacyMode:

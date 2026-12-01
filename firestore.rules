@@ -119,6 +119,32 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidWorkspaceNote(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'text', 'contactName', 'scope', 'isDone', 'reminderAtMs', 'reminderFired', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'text', 'contactName', 'scope', 'isDone', 'reminderAtMs', 'reminderFired', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 1000
+        && data.contactName is string
+        && data.contactName.size() <= 120
+        && isValidQuickReplyScope(data.scope)
+        && data.isDone is bool
+        && data.reminderAtMs is int
+        && data.reminderAtMs >= 0
+        && data.reminderAtMs <= 4102444800000
+        && data.reminderFired is bool
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // --- Collection Rules ---
 
     match /users/{userId} {
@@ -171,6 +197,24 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'scope', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(replyId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidWorkspaceNote(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidWorkspaceNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'text', 'contactName', 'scope', 'isDone', 'reminderAtMs', 'reminderFired', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(noteId);
       }
     }
   }

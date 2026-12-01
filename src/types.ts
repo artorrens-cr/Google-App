@@ -86,6 +86,17 @@ export interface QuickReplyTemplate {
   scope: QuickReplyScope;
 }
 
+export interface WorkspaceNote {
+  id: string;
+  text: string;
+  contactName: string;
+  scope: QuickReplyScope;
+  isDone: boolean;
+  reminderAtMs: number;
+  reminderFired: boolean;
+  updatedAtMs: number;
+}
+
 export interface WorkspaceSettings {
   whatsapp1Label: string;
   whatsapp2Label: string;
@@ -102,4 +113,5 @@ export interface WorkspaceState {
   settings: WorkspaceSettings;
   privacyMode: boolean;
   quickReplies: QuickReplyTemplate[];
+  notes: WorkspaceNote[];
 }

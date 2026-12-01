@@ -88,6 +88,21 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
+                        actionType: .notes,
+                        isActive: store.showingNotesPopover,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 1.0, green: 0.831, blue: 0.231),
+                        badgeCount: store.pendingNotesCount,
+                        helpText: "Notas y recordatorios (⌘⇧L)"
+                    ) {
+                        store.openNotesModal()
+                    }
+                    .popover(isPresented: $store.showingNotesPopover, arrowEdge: .bottom) {
+                        NotesPopoverView()
+                            .environmentObject(store)
+                    }
+
+                    ToolbarIconButton(
                         actionType: .privacyMode,
                         isActive: store.isPrivacyModeEnabled,
                         showsActiveIndicator: true,

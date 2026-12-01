@@ -203,3 +203,26 @@ export function QuickRepliesAppIcon({
     </MacTile>
   );
 }
+
+export function NotesAppIcon({
+  className,
+  active = false,
+}: IconProps & {active?: boolean}) {
+  const id = useId();
+  return (
+    <MacTile
+      id={id}
+      topColor={active ? '#FFD43B' : '#586073'}
+      bottomColor={active ? '#E09100' : '#323743'}
+      className={className}
+    >
+      <rect x="9.5" y="8.5" width="13" height="15" rx="2.4" stroke="#FFFFFF" strokeWidth="1.8" />
+      <path
+        d="M12.5 13H19.5M12.5 16.5H19.5M12.5 20H16.8"
+        stroke="#FFFFFF"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </MacTile>
+  );
+}

@@ -15,6 +15,7 @@ import {
 import {
   CloudSyncAppIcon,
   NewChatAppIcon,
+  NotesAppIcon,
   PrivacyAppIcon,
   QuickRepliesAppIcon,
   SettingsAppIcon,
@@ -22,12 +23,15 @@ import {
 } from './components/BrandIcons';
 import {CodemagicModal} from './components/CodemagicModal';
 import {NewChatModal} from './components/NewChatModal';
+import {NotesModal} from './components/NotesModal';
 import {QuickRepliesModal} from './components/QuickRepliesModal';
 import {auth, signInWithGoogleWorkspace} from './firebase';
 import {
+  deleteNoteRemote,
   deleteQuickReplyRemote,
   ensureUserBootstrap,
   LIMITS,
+  saveNoteRemote,
   saveQuickReplyRemote,
   saveSettingsRemote,
   subscribeWorkspace,
@@ -39,6 +43,7 @@ import {
   getAccountColorMeta,
   QuickReplyTemplate,
   TabId,
+  WorkspaceNote,
   WorkspaceSettings,
   WorkspaceState,
 } from './types';
@@ -93,8 +98,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [quickRepliesOpen, setQuickRepliesOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [draftSettings, setDraftSettings] = useState<WorkspaceSettings>(workspace.settings);
   const [floatingPreviewTab, setFloatingPreviewTab] = useState<TabId | null>(null);
+  const [dueNoteAlert, setDueNoteAlert] = useState<WorkspaceNote | null>(null);
   const floatingPreviewTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -114,6 +121,9 @@ export default function App() {
       } else if (key === 'r') {
         event.preventDefault();
         setQuickRepliesOpen((open) => !open);
+      } else if (key === 'l') {
+        event.preventDefault();
+        setNotesOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -145,6 +155,9 @@ export default function App() {
         onQuickReplies: (quickReplies) => {
           setWorkspace((prev) => ({...prev, quickReplies}));
         },
+        onNotes: (notes) => {
+          setWorkspace((prev) => ({...prev, notes}));
+        },
       });
     })();
 
@@ -155,6 +168,33 @@ export default function App() {
       }
     };
   }, [authReady, user]);
+
+  useEffect(() => {
+    const checkDueReminders = () => {
+      const now = Date.now();
+      const due = workspace.notes.find(
+        (n) => !n.isDone && !n.reminderFired && n.reminderAtMs > 0 && n.reminderAtMs <= now,
+      );
+      if (!due) return;
+
+      const updated: WorkspaceNote = {...due, reminderFired: true, updatedAtMs: now};
+      setWorkspace((prev) => ({
+        ...prev,
+        notes: prev.notes.map((item) => (item.id === updated.id ? updated : item)),
+      }));
+      if (user) {
+        void saveNoteRemote(user.uid, updated);
+      }
+      setDueNoteAlert(updated);
+      window.setTimeout(() => {
+        setDueNoteAlert((curr) => (curr?.id === updated.id ? null : curr));
+      }, 6500);
+    };
+
+    checkDueReminders();
+    const timer = window.setInterval(checkDueReminders, 10000);
+    return () => window.clearInterval(timer);
+  }, [workspace.notes, user]);
 
   useEffect(() => {
     if (!isMacAuthMode || !authReady || !user) return;
@@ -317,6 +357,47 @@ export default function App() {
     }));
     if (user) {
       void deleteQuickReplyRemote(user.uid, id);
+    }
+  };
+
+  const sortNotesList = (list: WorkspaceNote[]): WorkspaceNote[] =>
+    [...list].sort((a, b) => {
+      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+      if (a.reminderAtMs > 0 && b.reminderAtMs > 0) return a.reminderAtMs - b.reminderAtMs;
+      if (a.reminderAtMs > 0) return -1;
+      if (b.reminderAtMs > 0) return 1;
+      return b.updatedAtMs - a.updatedAtMs;
+    });
+
+  const handleSaveNote = (note: WorkspaceNote) => {
+    setWorkspace((prev) => {
+      const exists = prev.notes.some((item) => item.id === note.id);
+      const next = exists
+        ? prev.notes.map((item) => (item.id === note.id ? note : item))
+        : [...prev.notes, note];
+      return {...prev, notes: sortNotesList(next)};
+    });
+    if (user) {
+      void saveNoteRemote(user.uid, note);
+    }
+  };
+
+  const handleToggleNoteDone = (note: WorkspaceNote) => {
+    const updated: WorkspaceNote = {
+      ...note,
+      isDone: !note.isDone,
+      updatedAtMs: Date.now(),
+    };
+    handleSaveNote(updated);
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      notes: prev.notes.filter((item) => item.id !== id),
+    }));
+    if (user) {
+      void deleteNoteRemote(user.uid, id);
     }
   };
 
@@ -791,6 +872,24 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setNotesOpen(true)}
+            title="Notas y recordatorios (⌘⇧L)"
+            className={`relative flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
+              notesOpen
+                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
+                : 'hover:bg-white/[0.06]'
+            }`}
+          >
+            <NotesAppIcon className="h-5 w-5" active={notesOpen} />
+            {workspace.notes.some((n) => !n.isDone) && (
+              <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#FFD43B] px-1 text-[8.5px] font-bold leading-[13px] text-[#1f1600] tabular-nums ring-1 ring-[#1c1e22]">
+                {workspace.notes.filter((n) => !n.isDone).length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={togglePrivacyMode}
             title={
               workspace.privacyMode
@@ -856,29 +955,54 @@ export default function App() {
       </header>
 
       {/* Floating macOS-style Notification Preview */}
-      {floatingPreviewTab && (
-        <div className="pointer-events-none fixed right-4 top-16 z-50 w-full max-w-[360px]">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab(floatingPreviewTab);
-              setFloatingPreviewTab(null);
-            }}
-            className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-white/[0.15] bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
-          >
-            <WhatsAppAppIcon
-              className="h-10 w-10 shrink-0 drop-shadow"
-              colorKey={tabColor(floatingPreviewTab)}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
-                {tabLabel(floatingPreviewTab)} · Rachel Furati
+      {(floatingPreviewTab || dueNoteAlert) && (
+        <div className="pointer-events-none fixed right-4 top-16 z-50 w-full max-w-[360px] space-y-2.5">
+          {floatingPreviewTab && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab(floatingPreviewTab);
+                setFloatingPreviewTab(null);
+              }}
+              className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-white/[0.15] bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
+            >
+              <WhatsAppAppIcon
+                className="h-10 w-10 shrink-0 drop-shadow"
+                colorKey={tabColor(floatingPreviewTab)}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
+                  {tabLabel(floatingPreviewTab)} · Rachel Furati
+                </div>
+                <div className="truncate text-[12.5px] text-[#d1d1d6]">
+                  4
+                </div>
               </div>
-              <div className="truncate text-[12.5px] text-[#d1d1d6]">
-                4
+            </button>
+          )}
+          {dueNoteAlert && (
+            <button
+              type="button"
+              onClick={() => {
+                if (dueNoteAlert.scope !== 'all') {
+                  setActiveTab(dueNoteAlert.scope);
+                }
+                setDueNoteAlert(null);
+                setNotesOpen(true);
+              }}
+              className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-[#FFD43B]/35 bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
+            >
+              <NotesAppIcon className="h-10 w-10 shrink-0 drop-shadow" active />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
+                  Recordatorio{dueNoteAlert.contactName ? ` · ${dueNoteAlert.contactName}` : ''}
+                </div>
+                <div className="truncate text-[12.5px] text-[#d1d1d6]">
+                  {dueNoteAlert.text}
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+          )}
         </div>
       )}
 
@@ -1142,6 +1266,22 @@ export default function App() {
         onClose={() => setQuickRepliesOpen(false)}
         onSaveReply={handleSaveQuickReply}
         onDeleteReply={handleDeleteQuickReply}
+      />
+
+      <NotesModal
+        open={notesOpen}
+        activeTab={activeTab}
+        accountLabels={{
+          whatsapp1: tabLabel('whatsapp1'),
+          whatsapp2: tabLabel('whatsapp2'),
+          whatsapp3: tabLabel('whatsapp3'),
+        }}
+        notes={workspace.notes}
+        isCloudConnected={Boolean(user)}
+        onClose={() => setNotesOpen(false)}
+        onSaveNote={handleSaveNote}
+        onToggleDone={handleToggleNoteDone}
+        onDeleteNote={handleDeleteNote}
       />
 
       <CodemagicModal open={codemagicOpen} onClose={() => setCodemagicOpen(false)} />

@@ -101,4 +101,20 @@ export const DIRTY_DOZEN_CASES = [
     payload: { ownerId: 'user1', title: 'Test', body: '', scope: 'whatsapp9' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '14. WorkspaceNote empty text, negative reminderAtMs, or invalid scope',
+    auth: { uid: 'user1', token: { email_verified: true } },
+    path: '/users/user1/notes/note_1',
+    operation: 'create',
+    payload: {
+      ownerId: 'user1',
+      text: '',
+      contactName: 'Cliente',
+      scope: 'whatsapp9',
+      isDone: false,
+      reminderAtMs: -1,
+      reminderFired: false,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
