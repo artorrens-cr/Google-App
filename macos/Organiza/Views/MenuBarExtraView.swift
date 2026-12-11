@@ -76,7 +76,7 @@ struct MenuBarExtraView: View {
                         colorKey: store.accountColor(for: tab),
                         unreadCount: store.unreadCount(for: tab),
                         isDnd: store.isDnd(for: tab),
-                        isSelected: store.selectedTab == tab,
+                        isSelected: store.isTabCurrentlyVisible(tab),
                         isLoaded: store.isTabLoadedInMemory(tab),
                         onToggleDnd: {
                             store.toggleDnd(for: tab)

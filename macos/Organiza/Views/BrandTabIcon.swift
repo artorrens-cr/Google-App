@@ -92,6 +92,7 @@ enum UtilityBarAction {
     case globalSearch
     case newChat
     case quickReplies
+    case splitView
     case privacyMode
     case downloads
     case settings
@@ -139,6 +140,18 @@ struct UtilityBarTileIcon: View {
                     : Color(red: 0.196, green: 0.216, blue: 0.263),
                 symbolName: "bolt.fill",
                 symbolScale: 0.50
+            )
+        case .splitView:
+            GradientSymbolTileIcon(
+                size: size,
+                topColor: isActive
+                    ? Color(red: 0.392, green: 0.824, blue: 1.000)
+                    : Color(red: 0.345, green: 0.376, blue: 0.451),
+                bottomColor: isActive
+                    ? Color(red: 0.059, green: 0.533, blue: 0.761)
+                    : Color(red: 0.196, green: 0.216, blue: 0.263),
+                symbolName: isActive ? "rectangle.split.2x1.fill" : "rectangle.split.2x1",
+                symbolScale: 0.52
             )
         case .privacyMode:
             GradientSymbolTileIcon(

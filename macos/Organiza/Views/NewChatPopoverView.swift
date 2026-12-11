@@ -8,8 +8,15 @@ struct NewChatPopoverView: View {
     @State private var validationError: String? = nil
     @FocusState private var phoneFieldFocused: Bool
 
+    private var parsedDeepLink: WhatsAppDeepLink? {
+        WhatsAppDeepLink.parse(string: phoneInput)
+    }
+
     private var digitsOnly: String {
-        phoneInput.filter(\.isNumber)
+        if let link = parsedDeepLink, !link.phone.isEmpty {
+            return link.phone
+        }
+        return phoneInput.filter(\.isNumber)
     }
 
     var body: some View {
@@ -36,11 +43,11 @@ struct NewChatPopoverView: View {
                 .frame(height: 1)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Número con código de país")
+                Text("Número con código de país o enlace wa.me")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(OrganizaTheme.textSecondary)
 
-                TextField("Ej. +506 8888 9999", text: $phoneInput)
+                TextField("Ej. +506 8888 9999 o wa.me/50688889999", text: $phoneInput)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .foregroundStyle(OrganizaTheme.textPrimary)
@@ -55,17 +62,24 @@ struct NewChatPopoverView: View {
                             .strokeBorder(OrganizaTheme.borderStrong, lineWidth: 1)
                     )
                     .focused($phoneFieldFocused)
-                    .onChange(of: phoneInput) { _, _ in
+                    .onChange(of: phoneInput) { _, newValue in
                         validationError = nil
+                        if let link = WhatsAppDeepLink.parse(string: newValue),
+                           !link.text.isEmpty,
+                           initialMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            initialMessage = link.text
+                        }
                     }
                     .onSubmit {
                         openChat()
                     }
 
                 Text(
-                    digitsOnly.count >= 7
-                        ? "Se abrirá chat para +\(digitsOnly)"
-                        : "Incluye el código de país sin ceros ni símbolos extras."
+                    parsedDeepLink != nil
+                        ? (digitsOnly.count >= 6 ? "Enlace wa.me detectado para +\(digitsOnly)" : "Enlace de WhatsApp detectado")
+                        : (digitsOnly.count >= 7
+                            ? "Se abrirá chat para +\(digitsOnly)"
+                            : "Incluye el código de país o pega un enlace wa.me directo.")
                 )
                 .font(.system(size: 10.5))
                 .foregroundStyle(OrganizaTheme.textSecondary)
@@ -156,7 +170,7 @@ struct NewChatPopoverView: View {
         .frame(width: 348)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
-            targetTab = store.selectedTab
+            targetTab = store.activeCommandTab
             validationError = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 phoneFieldFocused = true
@@ -165,8 +179,22 @@ struct NewChatPopoverView: View {
     }
 
     private func openChat() {
+        if let link = parsedDeepLink {
+            let textOverride = initialMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = WhatsAppDeepLink(
+                rawURL: link.rawURL,
+                phone: link.phone,
+                text: textOverride.isEmpty ? link.text : textOverride,
+                directWebURL: link.directWebURL
+            )
+            store.openDeepLink(resolved, in: targetTab)
+            store.showingNewChatPopover = false
+            phoneInput = ""
+            initialMessage = ""
+            return
+        }
         guard digitsOnly.count >= 7 else {
-            validationError = "Ingresa un número válido con código de país (ej. +506 8888 9999)."
+            validationError = "Ingresa un número válido con código de país o un enlace wa.me."
             return
         }
         store.openUnsavedChat(phone: phoneInput, initialText: initialMessage, tab: targetTab)

@@ -27,6 +27,7 @@
 			<string>com.personal.organiza.auth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>whatsapp</string>
 				<string>whatsappplus</string>
 				<string>organiza</string>
 			</array>

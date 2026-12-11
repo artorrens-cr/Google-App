@@ -102,6 +102,18 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
+                        actionType: .splitView,
+                        isActive: store.isSplitViewEnabled,
+                        showsActiveIndicator: true,
+                        indicatorColor: Color(red: 0.196, green: 0.678, blue: 0.902),
+                        helpText: store.isSplitViewEnabled
+                            ? "Salir de Vista dividida (⌘⇧D)"
+                            : "Vista dividida: 2 cuentas lado a lado (⌘⇧D)"
+                    ) {
+                        store.toggleSplitView()
+                    }
+
+                    ToolbarIconButton(
                         actionType: .privacyMode,
                         isActive: store.isPrivacyModeEnabled,
                         showsActiveIndicator: true,
@@ -151,20 +163,31 @@ struct TopBarView: View {
 
     @ViewBuilder
     private func iconGroup(_ tabs: [SidebarTab]) -> some View {
-        let activeTab = store.selectedTab
+        let activeTab = store.activeCommandTab
         ForEach(tabs) { tab in
-            let isSelected = activeTab == tab
+            let isFocused = activeTab == tab
+            let isVisibleInWorkspace = store.isTabCurrentlyVisible(tab)
             let unread = store.unreadCount(for: tab)
             let isDnd = store.isDnd(for: tab)
             TopBarTabButton(
                 tab: tab,
-                isSelected: isSelected,
+                isSelected: isFocused,
+                isVisibleInWorkspace: isVisibleInWorkspace,
                 unreadCount: unread,
                 isDnd: isDnd,
                 label: store.label(for: tab),
                 colorKey: store.accountColor(for: tab),
                 onSelect: {
                     store.selectTab(tab)
+                },
+                onOpenInSplitRight: {
+                    store.setRightSplitTab(tab)
+                },
+                onRename: { newName in
+                    store.renameTab(tab, to: newName)
+                },
+                onOpenSettings: {
+                    showingSettingsSheet = true
                 },
                 onToggleDnd: {
                     store.toggleDnd(for: tab)
@@ -183,11 +206,15 @@ struct TopBarView: View {
 private struct TopBarTabButton: View {
     let tab: SidebarTab
     let isSelected: Bool
+    let isVisibleInWorkspace: Bool
     let unreadCount: Int
     let isDnd: Bool
     let label: String
     let colorKey: AccountColorKey
     let onSelect: () -> Void
+    let onOpenInSplitRight: () -> Void
+    let onRename: (String) -> Void
+    let onOpenSettings: () -> Void
     let onToggleDnd: () -> Void
     let controller: IsolatedWebController?
     let reloadURL: String
@@ -195,10 +222,13 @@ private struct TopBarTabButton: View {
     let onSuspend: () -> Void
 
     @State private var isHovered = false
+    @State private var showingRenamePopover = false
+    @State private var draftLabel = ""
+    @FocusState private var renameFieldFocused: Bool
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 ZStack(alignment: .topTrailing) {
                     BrandTabIcon(tab: tab, isSelected: isSelected, colorKey: colorKey, size: 22)
 
@@ -215,16 +245,12 @@ private struct TopBarTabButton: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .padding(.trailing, 2)
-
-                Circle()
-                    .fill(colorKey.accentColor)
-                    .frame(width: 6.5, height: 6.5)
 
                 Text(label)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
+                    .font(.system(size: 12, weight: (isSelected || isVisibleInWorkspace) ? .semibold : .medium))
+                    .foregroundStyle((isSelected || isVisibleInWorkspace) ? OrganizaTheme.textPrimary : OrganizaTheme.textSecondary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 if isDnd {
                     Image(systemName: "bell.slash.fill")
@@ -239,24 +265,90 @@ private struct TopBarTabButton: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(
                         isSelected
-                            ? Color.white.opacity(0.13)
-                            : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                            ? Color.white.opacity(0.14)
+                            : (isVisibleInWorkspace
+                                ? Color.white.opacity(0.08)
+                                : (isHovered ? Color.white.opacity(0.06) : Color.clear))
                     )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isSelected ? colorKey.accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
+                    .strokeBorder(
+                        isSelected
+                            ? colorKey.accentColor.opacity(0.55)
+                            : (isVisibleInWorkspace ? colorKey.accentColor.opacity(0.32) : Color.clear),
+                        lineWidth: 1
+                    )
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.14), value: isSelected)
+        .animation(.easeOut(duration: 0.14), value: isVisibleInWorkspace)
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .onHover { hovering in
             isHovered = hovering
         }
         .help(isDnd ? "\(label) (No molestar activo)" : label)
+        .popover(isPresented: $showingRenamePopover, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(colorKey.accentColor)
+                        .frame(width: 8, height: 8)
+                    Text("Nombre de la cuenta")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                }
+
+                TextField(tab.defaultTitle, text: $draftLabel)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($renameFieldFocused)
+                    .onSubmit {
+                        onRename(draftLabel)
+                        showingRenamePopover = false
+                    }
+
+                HStack {
+                    Button("Cancelar") {
+                        showingRenamePopover = false
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    Button("Guardar") {
+                        onRename(draftLabel)
+                        showingRenamePopover = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(OrganizaTheme.primaryBlue)
+                    .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .frame(width: 240)
+            .background(OrganizaTheme.surfaceBg)
+            .onAppear {
+                draftLabel = label
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    renameFieldFocused = true
+                }
+            }
+        }
         .contextMenu {
+            Button("Abrir en Vista dividida (panel derecho)") {
+                onOpenInSplitRight()
+            }
+            Button("Renombrar cuenta…") {
+                draftLabel = label
+                showingRenamePopover = true
+            }
+            Button("Cambiar color y configuración…") {
+                onOpenSettings()
+            }
+            Divider()
             Button(isDnd ? "Activar notificaciones" : "Silenciar notificaciones (No molestar)") {
                 onToggleDnd()
             }

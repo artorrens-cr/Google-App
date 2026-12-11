@@ -10,6 +10,14 @@ final class OrganizaAppDelegate: NSObject, NSApplicationDelegate {
             NSApplication.shared.applicationIconImage = icnsImage
         }
     }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            for url in urls {
+                WorkspaceStore.enqueueIncomingURL(url)
+            }
+        }
+    }
 }
 
 @main
@@ -23,7 +31,11 @@ struct OrganizaApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1080, minHeight: 680)
+                .onOpenURL { url in
+                    store.handleIncomingURL(url)
+                }
         }
+        .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1360, height: 860)
         .windowStyle(.hiddenTitleBar)
         .commands {
@@ -37,12 +49,24 @@ struct OrganizaApp: App {
                     }
                 }
                 Divider()
+                Button(store.isSplitViewEnabled ? "Salir de Vista dividida" : "Vista dividida (2 cuentas lado a lado)") {
+                    store.toggleSplitView()
+                }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+
+                if store.isSplitViewEnabled {
+                    Button("Intercambiar cuentas en Vista dividida") {
+                        store.swapSplitPanes()
+                    }
+                }
+
+                Divider()
                 Button("Buscador global entre cuentas…") {
                     store.openGlobalSearchModal()
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
 
-                Button("Nuevo chat sin guardar…") {
+                Button("Nuevo chat o enlace wa.me…") {
                     store.openNewChatModal()
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -58,13 +82,13 @@ struct OrganizaApp: App {
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
 
-                Button(store.isDnd(for: store.selectedTab) ? "Activar notificaciones de cuenta actual" : "Silenciar cuenta actual (No molestar)") {
-                    store.toggleDnd(for: store.selectedTab)
+                Button(store.isDnd(for: store.activeCommandTab) ? "Activar notificaciones de cuenta actual" : "Silenciar cuenta actual (No molestar)") {
+                    store.toggleDnd(for: store.activeCommandTab)
                 }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
 
                 Button("Recargar cuenta actual") {
-                    store.controller(for: store.selectedTab)?.reload()
+                    store.controller(for: store.activeCommandTab)?.reload()
                 }
                 .keyboardShortcut("r", modifiers: .command)
             }

@@ -14,6 +14,7 @@ struct SettingsSheet: View {
     @State private var whatsapp1Dnd = false
     @State private var whatsapp2Dnd = false
     @State private var whatsapp3Dnd = false
+    @State private var linkOpenBehavior: MacLinkOpenBehavior = .ask
     @State private var ramStatusMessage = ""
 
     var body: some View {
@@ -124,9 +125,14 @@ struct SettingsSheet: View {
 
                     // WhatsApp labels, identifying colors & DND
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Nombre, color y No molestar por cuenta")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(OrganizaTheme.textPrimary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Nombre en barra superior, color y No molestar")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                            Text("El nombre que escribas aquí reemplaza «WhatsApp» en el botón de cada cuenta.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                        }
 
                         AccountCustomizationRow(
                             placeholder: "WhatsApp 1",
@@ -146,6 +152,43 @@ struct SettingsSheet: View {
                             selectedColor: $whatsapp3Color,
                             isDnd: $whatsapp3Dnd
                         )
+                    }
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(OrganizaTheme.canvasBg.opacity(0.65))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(OrganizaTheme.border, lineWidth: 1)
+                    )
+
+                    // Deep links (wa.me / whatsapp://) from Mac
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label("Enlaces wa.me y whatsapp:// del Mac", systemImage: "link")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+                            Spacer()
+                        }
+
+                        HStack(spacing: 10) {
+                            Text("Al abrir un enlace externo:")
+                                .font(.system(size: 12))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                            Spacer()
+                            Picker("", selection: $linkOpenBehavior) {
+                                ForEach(MacLinkOpenBehavior.allCases) { option in
+                                    Text(option.displayName(using: previewSettings)).tag(option)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 245)
+                        }
+
+                        Text("También puedes pegar un enlace wa.me en «Nuevo chat» (⌘⇧N) o abrir enlaces desde Safari y otras apps.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
                     }
                     .padding(14)
                     .background(
@@ -177,7 +220,8 @@ struct SettingsSheet: View {
                         whatsapp3Color: whatsapp3Color,
                         whatsapp1Dnd: whatsapp1Dnd,
                         whatsapp2Dnd: whatsapp2Dnd,
-                        whatsapp3Dnd: whatsapp3Dnd
+                        whatsapp3Dnd: whatsapp3Dnd,
+                        linkOpenBehavior: linkOpenBehavior
                     )
                     store.updateSettings(updated)
                     dismiss()
@@ -188,7 +232,7 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 580, height: 470)
+        .frame(width: 580, height: 550)
         .background(OrganizaTheme.surfaceBg)
         .onAppear {
             ramStatusMessage = ""
@@ -201,7 +245,23 @@ struct SettingsSheet: View {
             whatsapp1Dnd = store.settings.whatsapp1Dnd
             whatsapp2Dnd = store.settings.whatsapp2Dnd
             whatsapp3Dnd = store.settings.whatsapp3Dnd
+            linkOpenBehavior = store.settings.linkOpenBehavior
         }
+    }
+
+    private var previewSettings: WorkspaceSettings {
+        WorkspaceSettings(
+            whatsapp1Label: whatsapp1Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 1" : whatsapp1Label,
+            whatsapp2Label: whatsapp2Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 2" : whatsapp2Label,
+            whatsapp3Label: whatsapp3Label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "WhatsApp 3" : whatsapp3Label,
+            whatsapp1Color: whatsapp1Color,
+            whatsapp2Color: whatsapp2Color,
+            whatsapp3Color: whatsapp3Color,
+            whatsapp1Dnd: whatsapp1Dnd,
+            whatsapp2Dnd: whatsapp2Dnd,
+            whatsapp3Dnd: whatsapp3Dnd,
+            linkOpenBehavior: linkOpenBehavior
+        )
     }
 }
 

@@ -121,6 +121,35 @@ enum SidebarTab: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+enum MacLinkOpenBehavior: String, CaseIterable, Codable, Identifiable {
+    case ask
+    case active
+    case whatsapp1
+    case whatsapp2
+    case whatsapp3
+
+    var id: String { rawValue }
+
+    func displayName(using settings: WorkspaceSettings) -> String {
+        switch self {
+        case .ask: return "Preguntar con qué cuenta abrir"
+        case .active: return "Cuenta activa actual"
+        case .whatsapp1: return "Siempre en \(settings.whatsapp1Label)"
+        case .whatsapp2: return "Siempre en \(settings.whatsapp2Label)"
+        case .whatsapp3: return "Siempre en \(settings.whatsapp3Label)"
+        }
+    }
+
+    var fixedTab: SidebarTab? {
+        switch self {
+        case .whatsapp1: return .whatsapp1
+        case .whatsapp2: return .whatsapp2
+        case .whatsapp3: return .whatsapp3
+        case .ask, .active: return nil
+        }
+    }
+}
+
 struct WorkspaceSettings: Codable, Equatable {
     var whatsapp1Label: String
     var whatsapp2Label: String
@@ -131,6 +160,7 @@ struct WorkspaceSettings: Codable, Equatable {
     var whatsapp1Dnd: Bool
     var whatsapp2Dnd: Bool
     var whatsapp3Dnd: Bool
+    var linkOpenBehavior: MacLinkOpenBehavior
 
     init(
         whatsapp1Label: String = "WhatsApp 1",
@@ -141,7 +171,8 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp3Color: AccountColorKey = .amber,
         whatsapp1Dnd: Bool = false,
         whatsapp2Dnd: Bool = false,
-        whatsapp3Dnd: Bool = false
+        whatsapp3Dnd: Bool = false,
+        linkOpenBehavior: MacLinkOpenBehavior = .ask
     ) {
         self.whatsapp1Label = whatsapp1Label
         self.whatsapp2Label = whatsapp2Label
@@ -152,12 +183,14 @@ struct WorkspaceSettings: Codable, Equatable {
         self.whatsapp1Dnd = whatsapp1Dnd
         self.whatsapp2Dnd = whatsapp2Dnd
         self.whatsapp3Dnd = whatsapp3Dnd
+        self.linkOpenBehavior = linkOpenBehavior
     }
 
     enum CodingKeys: String, CodingKey {
         case whatsapp1Label, whatsapp2Label, whatsapp3Label
         case whatsapp1Color, whatsapp2Color, whatsapp3Color
         case whatsapp1Dnd, whatsapp2Dnd, whatsapp3Dnd
+        case linkOpenBehavior
     }
 
     init(from decoder: Decoder) throws {
@@ -171,6 +204,7 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp1Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp1Dnd) ?? false
         whatsapp2Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp2Dnd) ?? false
         whatsapp3Dnd = try c.decodeIfPresent(Bool.self, forKey: .whatsapp3Dnd) ?? false
+        linkOpenBehavior = try c.decodeIfPresent(MacLinkOpenBehavior.self, forKey: .linkOpenBehavior) ?? .ask
     }
 
     static let defaults = WorkspaceSettings(
@@ -182,7 +216,8 @@ struct WorkspaceSettings: Codable, Equatable {
         whatsapp3Color: .amber,
         whatsapp1Dnd: false,
         whatsapp2Dnd: false,
-        whatsapp3Dnd: false
+        whatsapp3Dnd: false,
+        linkOpenBehavior: .ask
     )
 }
 
@@ -346,4 +381,157 @@ struct GlobalChatSearchHit: Identifiable, Equatable {
     let snippet: String
     let timeLabel: String
     let unreadCount: Int
+}
+
+struct WhatsAppDeepLink: Identifiable, Equatable {
+    let id = UUID()
+    let rawURL: String
+    let phone: String
+    let text: String
+    let directWebURL: String?
+
+    var formattedPhone: String {
+        phone.isEmpty ? "" : "+\(phone)"
+    }
+
+    var targetWebURL: String {
+        if let directWebURL, !directWebURL.isEmpty {
+            return directWebURL
+        }
+        var components = URLComponents(string: "https://web.whatsapp.com/send")!
+        var items: [URLQueryItem] = []
+        if !phone.isEmpty {
+            items.append(URLQueryItem(name: "phone", value: phone))
+        }
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedText.isEmpty {
+            items.append(URLQueryItem(name: "text", value: trimmedText))
+        }
+        components.queryItems = items.isEmpty ? nil : items
+        return components.url?.absoluteString ?? "https://web.whatsapp.com"
+    }
+
+    static func parse(string rawString: String) -> WhatsAppDeepLink? {
+        let trimmed = rawString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let normalized: String = {
+            let lower = trimmed.lowercased()
+            if lower.hasPrefix("wa.me/") || lower.hasPrefix("www.wa.me/") || lower.hasPrefix("api.whatsapp.com/") || lower.hasPrefix("web.whatsapp.com/") {
+                return "https://" + trimmed
+            }
+            return trimmed
+        }()
+        guard let url = URL(string: normalized) else { return nil }
+        return parse(url)
+    }
+
+    static func parse(_ url: URL) -> WhatsAppDeepLink? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        let scheme = (components.scheme ?? "").lowercased()
+        let host = (components.host ?? "").lowercased()
+        let queryItems = components.queryItems ?? []
+
+        func queryValue(_ name: String) -> String {
+            queryItems.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value ?? ""
+        }
+
+        let queryPhone = queryValue("phone").filter(\.isNumber)
+        let queryText = queryValue("text")
+
+        // Custom / system WhatsApp URI schemes: whatsapp://, whatsappplus://, organiza://
+        if scheme == "whatsapp" || scheme == "whatsappplus" || scheme == "organiza" {
+            let action = host
+            let pathDigits = components.path.filter(\.isNumber)
+            let resolvedPhone = !queryPhone.isEmpty ? queryPhone : pathDigits
+            if action == "send" || action.isEmpty || !resolvedPhone.isEmpty || !queryText.isEmpty {
+                if resolvedPhone.isEmpty && queryText.isEmpty {
+                    // Bare whatsapp:// URL -> just activate/focus without redirecting away from active chats
+                    return nil
+                }
+                return WhatsAppDeepLink(
+                    rawURL: url.absoluteString,
+                    phone: resolvedPhone,
+                    text: queryText,
+                    directWebURL: nil
+                )
+            }
+            return nil
+        }
+
+        guard scheme == "http" || scheme == "https" else {
+            return nil
+        }
+
+        // wa.me/<phone> or wa.me/message/<code...> or wa.me/qr/<code...>
+        if host == "wa.me" || host == "www.wa.me" {
+            let pathSegments = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+            if let first = pathSegments.first {
+                let lowerFirst = first.lowercased()
+                if lowerFirst == "message" || lowerFirst == "qr" || lowerFirst == "c" {
+                    let suffix = pathSegments.joined(separator: "/")
+                    var webComponents = URLComponents(string: "https://web.whatsapp.com/\(suffix)")
+                    webComponents?.queryItems = components.queryItems
+                    return WhatsAppDeepLink(
+                        rawURL: url.absoluteString,
+                        phone: "",
+                        text: queryText,
+                        directWebURL: webComponents?.url?.absoluteString ?? url.absoluteString
+                    )
+                }
+                if lowerFirst == "send" {
+                    return WhatsAppDeepLink(
+                        rawURL: url.absoluteString,
+                        phone: queryPhone,
+                        text: queryText,
+                        directWebURL: nil
+                    )
+                }
+                let digits = first.filter(\.isNumber)
+                if digits.count >= 6 {
+                    return WhatsAppDeepLink(
+                        rawURL: url.absoluteString,
+                        phone: digits,
+                        text: queryText,
+                        directWebURL: nil
+                    )
+                }
+            }
+            if !queryPhone.isEmpty || !queryText.isEmpty {
+                return WhatsAppDeepLink(
+                    rawURL: url.absoluteString,
+                    phone: queryPhone,
+                    text: queryText,
+                    directWebURL: nil
+                )
+            }
+            return nil
+        }
+
+        // api.whatsapp.com/send or web.whatsapp.com/send
+        if host == "api.whatsapp.com" || host == "web.whatsapp.com" {
+            let lowerPath = url.path.lowercased()
+            if lowerPath.hasPrefix("/send") && (!queryPhone.isEmpty || !queryText.isEmpty) {
+                return WhatsAppDeepLink(
+                    rawURL: url.absoluteString,
+                    phone: queryPhone,
+                    text: queryText,
+                    directWebURL: nil
+                )
+            }
+            if host == "api.whatsapp.com" && (lowerPath.hasPrefix("/message") || lowerPath.hasPrefix("/qr")) {
+                var webComponents = URLComponents(string: "https://web.whatsapp.com\(url.path)")
+                webComponents?.queryItems = components.queryItems
+                return WhatsAppDeepLink(
+                    rawURL: url.absoluteString,
+                    phone: "",
+                    text: queryText,
+                    directWebURL: webComponents?.url?.absoluteString
+                )
+            }
+        }
+
+        return nil
+    }
 }

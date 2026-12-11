@@ -20,8 +20,31 @@ final class WorkspaceStore: ObservableObject {
 
     @Published var preloadPrefs: WebPreloadPreferences = .defaults
 
+    // Split View (2 cuentas lado a lado)
+    @Published var isSplitViewEnabled: Bool = false
+    @Published var secondarySplitTab: SidebarTab = .whatsapp2
+    @Published var focusedSplitTab: SidebarTab = .whatsapp1
+    @Published var splitRatio: CGFloat = 0.5
+
+    // Incoming Mac wa.me / whatsapp:// link awaiting account choice
+    @Published var pendingDeepLink: WhatsAppDeepLink? = nil
+
     private let preloadPrefsDefaultsKey = "organiza_web_preload_prefs_v1"
     private let privacyModeDefaultsKey = "organiza_privacy_mode_v1"
+    private let splitEnabledDefaultsKey = "organiza_split_enabled_v1"
+    private let splitSecondaryDefaultsKey = "organiza_split_secondary_v1"
+    private let splitRatioDefaultsKey = "organiza_split_ratio_v1"
+
+    @MainActor static weak var activeShared: WorkspaceStore?
+    @MainActor private static var coldLaunchPendingURLs: [URL] = []
+
+    @MainActor static func enqueueIncomingURL(_ url: URL) {
+        if let store = activeShared {
+            store.handleIncomingURL(url)
+        } else {
+            coldLaunchPendingURLs.append(url)
+        }
+    }
 
     let notificationManager = NotificationManager()
 
@@ -51,10 +74,22 @@ final class WorkspaceStore: ObservableObject {
         loadLocal()
         loadDownloadHistory()
         loadPreloadPreferences()
+        loadSplitViewPreferences()
         isPrivacyModeEnabled = UserDefaults.standard.bool(forKey: privacyModeDefaultsKey)
         setupControllers()
         setupNotifications()
         setupMaintenanceLifecycle()
+
+        WorkspaceStore.activeShared = self
+        if !WorkspaceStore.coldLaunchPendingURLs.isEmpty {
+            let pending = WorkspaceStore.coldLaunchPendingURLs
+            WorkspaceStore.coldLaunchPendingURLs.removeAll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                for url in pending {
+                    self?.handleIncomingURL(url)
+                }
+            }
+        }
     }
 
     var totalUnreadCount: Int {
@@ -77,6 +112,18 @@ final class WorkspaceStore: ObservableObject {
         case .whatsapp2: return settings.whatsapp2Color
         case .whatsapp3: return settings.whatsapp3Color
         }
+    }
+
+    func renameTab(_ tab: SidebarTab, to rawLabel: String) {
+        let trimmed = String(rawLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        let finalLabel = trimmed.isEmpty ? tab.defaultTitle : trimmed
+        var updated = settings
+        switch tab {
+        case .whatsapp1: updated.whatsapp1Label = finalLabel
+        case .whatsapp2: updated.whatsapp2Label = finalLabel
+        case .whatsapp3: updated.whatsapp3Label = finalLabel
+        }
+        updateSettings(updated)
     }
 
     func isDnd(for tab: SidebarTab) -> Bool {
@@ -172,6 +219,9 @@ final class WorkspaceStore: ObservableObject {
             controller.onOpenExternalURL = { url in
                 NSWorkspace.shared.open(url)
             }
+            controller.onWhatsAppLinkClicked = { [weak self] sourceTab, link in
+                self?.openDeepLink(link, in: sourceTab)
+            }
             controller.onDownloadRecorded = { [weak self] sourceTab, fileURL in
                 guard let self else { return }
                 self.recordDownload(tab: sourceTab, fileURL: fileURL)
@@ -189,6 +239,11 @@ final class WorkspaceStore: ObservableObject {
             controller.setDnd(isDnd(for: tab))
             controller.setPrivacyMode(isPrivacyModeEnabled)
             webControllers[tab] = controller
+        }
+
+        if isSplitViewEnabled {
+            ensureTabLoaded(selectedTab)
+            ensureTabLoaded(secondarySplitTab)
         }
 
         // Stagger configured background preload tabs gently so WebKit doesn't choke on simultaneous SPA launches
@@ -314,9 +369,197 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    var activeCommandTab: SidebarTab {
+        if isSplitViewEnabled {
+            if focusedSplitTab == selectedTab || focusedSplitTab == secondarySplitTab {
+                return focusedSplitTab
+            }
+        }
+        return selectedTab
+    }
+
     func selectTab(_ tab: SidebarTab) {
+        if isSplitViewEnabled {
+            if tab == selectedTab || tab == secondarySplitTab {
+                focusedSplitTab = tab
+                ensureTabLoaded(tab)
+                return
+            }
+            if focusedSplitTab == secondarySplitTab {
+                secondarySplitTab = tab
+            } else {
+                selectedTab = tab
+            }
+            focusedSplitTab = tab
+            saveSplitViewPreferences()
+            ensureTabLoaded(tab)
+            return
+        }
         selectedTab = tab
+        focusedSplitTab = tab
         ensureTabLoaded(tab)
+    }
+
+    func toggleSplitView() {
+        setSplitViewEnabled(!isSplitViewEnabled)
+    }
+
+    func setSplitViewEnabled(_ enabled: Bool) {
+        if enabled {
+            if secondarySplitTab == selectedTab {
+                secondarySplitTab = SidebarTab.mainBarTabs.first(where: { $0 != selectedTab }) ?? .whatsapp2
+            }
+            isSplitViewEnabled = true
+            focusedSplitTab = selectedTab
+            ensureTabLoaded(selectedTab)
+            ensureTabLoaded(secondarySplitTab)
+        } else {
+            let keepTab = activeCommandTab
+            isSplitViewEnabled = false
+            selectedTab = keepTab
+            focusedSplitTab = keepTab
+            ensureTabLoaded(keepTab)
+        }
+        saveSplitViewPreferences()
+    }
+
+    func setLeftSplitTab(_ tab: SidebarTab) {
+        if !isSplitViewEnabled {
+            selectTab(tab)
+            return
+        }
+        if tab == secondarySplitTab {
+            swapSplitPanes()
+            return
+        }
+        selectedTab = tab
+        focusedSplitTab = tab
+        saveSplitViewPreferences()
+        ensureTabLoaded(tab)
+    }
+
+    func setRightSplitTab(_ tab: SidebarTab) {
+        if !isSplitViewEnabled {
+            if tab == selectedTab {
+                secondarySplitTab = SidebarTab.mainBarTabs.first(where: { $0 != tab }) ?? .whatsapp2
+            } else {
+                secondarySplitTab = tab
+            }
+            setSplitViewEnabled(true)
+            return
+        }
+        if tab == selectedTab {
+            swapSplitPanes()
+            return
+        }
+        secondarySplitTab = tab
+        focusedSplitTab = tab
+        saveSplitViewPreferences()
+        ensureTabLoaded(tab)
+    }
+
+    func swapSplitPanes() {
+        guard isSplitViewEnabled else { return }
+        let oldLeft = selectedTab
+        selectedTab = secondarySplitTab
+        secondarySplitTab = oldLeft
+        saveSplitViewPreferences()
+    }
+
+    func focusPaneTab(_ tab: SidebarTab) {
+        guard isSplitViewEnabled else { return }
+        guard tab == selectedTab || tab == secondarySplitTab else { return }
+        if focusedSplitTab != tab {
+            focusedSplitTab = tab
+        }
+    }
+
+    func setSplitRatio(_ rawRatio: CGFloat, persist: Bool = false) {
+        let clamped = min(max(rawRatio, 0.28), 0.72)
+        splitRatio = clamped
+        if persist {
+            UserDefaults.standard.set(Double(clamped), forKey: splitRatioDefaultsKey)
+        }
+    }
+
+    private func loadSplitViewPreferences() {
+        isSplitViewEnabled = UserDefaults.standard.bool(forKey: splitEnabledDefaultsKey)
+        if let rawSec = UserDefaults.standard.string(forKey: splitSecondaryDefaultsKey),
+           let parsedSec = SidebarTab(rawValue: rawSec),
+           parsedSec != selectedTab {
+            secondarySplitTab = parsedSec
+        } else {
+            secondarySplitTab = SidebarTab.mainBarTabs.first(where: { $0 != selectedTab }) ?? .whatsapp2
+        }
+        let savedRatio = UserDefaults.standard.double(forKey: splitRatioDefaultsKey)
+        if savedRatio >= 0.28 && savedRatio <= 0.72 {
+            splitRatio = CGFloat(savedRatio)
+        }
+        focusedSplitTab = selectedTab
+    }
+
+    private func saveSplitViewPreferences() {
+        UserDefaults.standard.set(isSplitViewEnabled, forKey: splitEnabledDefaultsKey)
+        UserDefaults.standard.set(secondarySplitTab.rawValue, forKey: splitSecondaryDefaultsKey)
+        UserDefaults.standard.set(Double(splitRatio), forKey: splitRatioDefaultsKey)
+    }
+
+    // MARK: - Incoming wa.me / whatsapp:// Deep Links
+
+    func handleIncomingURL(_ url: URL) {
+        var resolvedURL = url
+        if url.isFileURL && url.pathExtension.lowercased() == "webloc" {
+            if let data = try? Data(contentsOf: url),
+               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+               let rawLink = plist["URL"] as? String,
+               let parsedWebloc = URL(string: rawLink) {
+                resolvedURL = parsedWebloc
+            }
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        if let mainWindow {
+            if mainWindow.isMiniaturized {
+                mainWindow.deminiaturize(nil)
+            }
+            mainWindow.makeKeyAndOrderFront(nil)
+        }
+
+        guard let deepLink = WhatsAppDeepLink.parse(resolvedURL) else {
+            return
+        }
+
+        switch settings.linkOpenBehavior {
+        case .ask:
+            pendingDeepLink = deepLink
+        case .active:
+            openDeepLink(deepLink, in: activeCommandTab)
+        case .whatsapp1, .whatsapp2, .whatsapp3:
+            if let fixedTab = settings.linkOpenBehavior.fixedTab {
+                openDeepLink(deepLink, in: fixedTab)
+            } else {
+                pendingDeepLink = deepLink
+            }
+        }
+    }
+
+    func openDeepLink(_ link: WhatsAppDeepLink, in tab: SidebarTab, rememberChoice: Bool = false) {
+        if rememberChoice {
+            var updated = settings
+            switch tab {
+            case .whatsapp1: updated.linkOpenBehavior = .whatsapp1
+            case .whatsapp2: updated.linkOpenBehavior = .whatsapp2
+            case .whatsapp3: updated.linkOpenBehavior = .whatsapp3
+            }
+            updateSettings(updated)
+        }
+        pendingDeepLink = nil
+        selectTab(tab)
+        webControllers[tab]?.openDeepLink(link)
+    }
+
+    func dismissPendingDeepLink() {
+        pendingDeepLink = nil
     }
 
     private func ensureTabLoaded(_ tab: SidebarTab) {
@@ -387,7 +630,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func insertQuickReply(_ reply: QuickReplyTemplate, completion: ((Bool) -> Void)? = nil) {
-        guard let controller = webControllers[selectedTab] else {
+        guard let controller = webControllers[activeCommandTab] else {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(reply.body, forType: .string)
             completion?(false)
@@ -437,7 +680,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func isTabCurrentlyVisible(_ tab: SidebarTab) -> Bool {
-        selectedTab == tab
+        selectedTab == tab || (isSplitViewEnabled && secondarySplitTab == tab)
     }
 
     func suspendWebTab(_ tab: SidebarTab) {

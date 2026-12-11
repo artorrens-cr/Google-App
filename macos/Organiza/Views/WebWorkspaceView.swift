@@ -29,9 +29,16 @@ struct PreparedDropFile: Sendable {
     let data: Data
 }
 
+struct PreparedDropPayload: Sendable {
+    let files: [PreparedDropFile]
+    let fileURLs: [URL]
+    let tempDir: URL?
+}
+
 final class OrganizaWKWebView: WKWebView {
     var onFileDragStateChanged: (@MainActor (Bool, [String]) -> Void)?
-    var onPreparedFilesDropped: (@MainActor ([PreparedDropFile], String?) -> Void)?
+    var onPreparedFilesDropped: (@MainActor (PreparedDropPayload, String?) -> Void)?
+    var onDragInteractionFocus: (@MainActor () -> Void)?
 
     private var isHandlingFileDrag = false
     private var skipNextConcludeSuper = false
@@ -123,11 +130,25 @@ final class OrganizaWKWebView: WKWebView {
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         if isHandlingFileDrag {
+            if let sender {
+                let loc = convert(sender.draggingLocation, from: nil)
+                if bounds.insetBy(dx: 3, dy: 3).contains(loc) {
+                    return
+                }
+            }
             isHandlingFileDrag = false
             onFileDragStateChanged?(false, [])
             return
         }
         super.draggingExited(sender)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        if isHandlingFileDrag {
+            isHandlingFileDrag = false
+            onFileDragStateChanged?(false, [])
+        }
+        super.draggingEnded(sender)
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -147,6 +168,7 @@ final class OrganizaWKWebView: WKWebView {
         isHandlingFileDrag = false
         skipNextConcludeSuper = true
         onFileDragStateChanged?(false, [])
+        onDragInteractionFocus?()
 
         let pb = sender.draggingPasteboard
         var fileURLs: [URL] = []
@@ -170,9 +192,10 @@ final class OrganizaWKWebView: WKWebView {
         if !deduplicatedURLs.isEmpty {
             let callback = onPreparedFilesDropped
             DispatchQueue.global(qos: .userInitiated).async {
-                let (files, errMsg) = Self.readDropFiles(from: deduplicatedURLs)
+                let (files, validURLs, errMsg) = Self.readDropFiles(from: deduplicatedURLs)
+                let payload = PreparedDropPayload(files: files, fileURLs: validURLs, tempDir: nil)
                 Task { @MainActor in
-                    callback?(files, errMsg)
+                    callback?(payload, errMsg)
                 }
             }
             return true
@@ -185,7 +208,8 @@ final class OrganizaWKWebView: WKWebView {
             do {
                 try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
             } catch {
-                onPreparedFilesDropped?([], "No se pudo preparar el archivo arrastrado.")
+                let emptyPayload = PreparedDropPayload(files: [], fileURLs: [], tempDir: nil)
+                onPreparedFilesDropped?(emptyPayload, "No se pudo preparar el archivo arrastrado.")
                 return false
             }
 
@@ -212,11 +236,11 @@ final class OrganizaWKWebView: WKWebView {
 
             let callback = onPreparedFilesDropped
             group.notify(queue: DispatchQueue.global(qos: .userInitiated)) {
-                defer { try? FileManager.default.removeItem(at: tempDir) }
-                let (files, readErr) = Self.readDropFiles(from: promisedURLs)
+                let (files, validURLs, readErr) = Self.readDropFiles(from: promisedURLs)
                 let finalError = readErr ?? (files.isEmpty ? (promiseErrors.first ?? "No se pudo leer el archivo arrastrado.") : nil)
+                let payload = PreparedDropPayload(files: files, fileURLs: validURLs, tempDir: tempDir)
                 Task { @MainActor in
-                    callback?(files, finalError)
+                    callback?(payload, finalError)
                 }
             }
             return true
@@ -235,8 +259,9 @@ final class OrganizaWKWebView: WKWebView {
         super.concludeDragOperation(sender)
     }
 
-    nonisolated private static func readDropFiles(from urls: [URL]) -> ([PreparedDropFile], String?) {
+    nonisolated private static func readDropFiles(from urls: [URL]) -> ([PreparedDropFile], [URL], String?) {
         var prepared: [PreparedDropFile] = []
+        var validURLs: [URL] = []
         var totalBytes = 0
         var sawDirectoryOnly = false
         var lastReadError: String?
@@ -250,7 +275,7 @@ final class OrganizaWKWebView: WKWebView {
             }
 
             if let size = values?.fileSize, size > maxTotalDropBytes {
-                return ([], "El archivo \"\(url.lastPathComponent)\" supera 80 MB; adjúntalo usando el botón + del chat.")
+                return ([], [], "El archivo \"\(url.lastPathComponent)\" supera 80 MB; adjúntalo usando el botón + del chat.")
             }
 
             var loadedData: Data?
@@ -282,7 +307,7 @@ final class OrganizaWKWebView: WKWebView {
 
             totalBytes += data.count
             if totalBytes > maxTotalDropBytes {
-                return ([], "Los archivos superan 80 MB en total; adjúntalos desde el botón + del chat.")
+                return ([], [], "Los archivos superan 80 MB en total; adjúntalos desde el botón + del chat.")
             }
 
             let ext = url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -290,16 +315,17 @@ final class OrganizaWKWebView: WKWebView {
             let filename = url.lastPathComponent.isEmpty ? "archivo" : url.lastPathComponent
 
             prepared.append(PreparedDropFile(filename: filename, mimeType: mimeType, data: data))
+            validURLs.append(url)
         }
 
         if prepared.isEmpty {
             if sawDirectoryOnly && lastReadError == nil {
-                return ([], "No se pueden enviar carpetas directamente; comprímela en .zip primero.")
+                return ([], [], "No se pueden enviar carpetas directamente; comprímela en .zip primero.")
             }
-            return ([], lastReadError ?? "No se pudo cargar el archivo arrastrado.")
+            return ([], [], lastReadError ?? "No se pudo cargar el archivo arrastrado.")
         }
 
-        return (prepared, nil)
+        return (prepared, validURLs, nil)
     }
 }
 
@@ -332,6 +358,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     var onUnreadCountChange: ((SidebarTab, Int) -> Void)?
     var onWebNotification: ((SidebarTab, String, String) -> Void)?
     var onOpenExternalURL: ((URL) -> Void)?
+    var onWhatsAppLinkClicked: ((SidebarTab, WhatsAppDeepLink) -> Void)?
     var onDownloadRecorded: ((SidebarTab, URL) -> Void)?
 
     private(set) var initialURLString: String
@@ -348,6 +375,8 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private var hiddenDownloadPopups: [ObjectIdentifier: WKWebView] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
     private var fileDropErrorDismissTask: Task<Void, Never>?
+    private var pendingDroppedFileURLs: [URL]? = nil
+    private var pendingDroppedTempDir: URL? = nil
 
     private static let notificationBridgeScript = """
     (function() {
@@ -939,9 +968,9 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             self.isFileDragHovering = hovering
             self.draggedFileNames = names
         }
-        webView.onPreparedFilesDropped = { [weak self] files, errorMsg in
+        webView.onPreparedFilesDropped = { [weak self] payload, errorMsg in
             guard let self else { return }
-            self.handlePreparedFilesDropped(files, errorMessage: errorMsg)
+            self.handlePreparedFilesDropped(payload, errorMessage: errorMsg)
         }
 
         let weakHandler = WeakScriptMessageHandler(delegate: self)
@@ -1109,16 +1138,12 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     func openChatWithPhone(_ rawPhone: String, initialText: String = "") {
         let digits = rawPhone.filter(\.isNumber)
         guard !digits.isEmpty else { return }
-        var components = URLComponents(string: "https://web.whatsapp.com/send")!
-        var items = [URLQueryItem(name: "phone", value: digits)]
-        let trimmedText = initialText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedText.isEmpty {
-            items.append(URLQueryItem(name: "text", value: trimmedText))
-        }
-        components.queryItems = items
-        if let urlString = components.url?.absoluteString {
-            load(urlString: urlString)
-        }
+        let link = WhatsAppDeepLink(rawURL: "", phone: digits, text: initialText, directWebURL: nil)
+        openDeepLink(link)
+    }
+
+    func openDeepLink(_ link: WhatsAppDeepLink) {
+        load(urlString: link.targetWebURL)
     }
 
     func insertTextIntoActiveChat(_ text: String, completion: ((Bool) -> Void)? = nil) {
@@ -1926,28 +1951,108 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
-    private func handlePreparedFilesDropped(_ files: [PreparedDropFile], errorMessage: String?) {
-        if let errorMessage, files.isEmpty {
+    private func clearPendingDropResources() {
+        pendingDroppedFileURLs = nil
+        if let tempDir = pendingDroppedTempDir {
+            pendingDroppedTempDir = nil
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    private func handlePreparedFilesDropped(_ payload: PreparedDropPayload, errorMessage: String?) {
+        let cleanupTempDir = {
+            if let tempDir = payload.tempDir {
+                try? FileManager.default.removeItem(at: tempDir)
+            }
+        }
+
+        if let errorMessage, payload.files.isEmpty {
+            cleanupTempDir()
             showFileDropError(errorMessage)
             return
         }
-        guard !files.isEmpty, hasStartedInitialLoad, !isSuspended else { return }
+        guard !payload.files.isEmpty, hasStartedInitialLoad, !isSuspended else {
+            cleanupTempDir()
+            return
+        }
 
         dismissFileDropError()
         isPreparingDroppedFiles = true
+        clearPendingDropResources()
+        pendingDroppedFileURLs = payload.fileURLs
+        pendingDroppedTempDir = payload.tempDir
 
-        let encodedPayloads: [[String: String]] = files.map { file in
-            [
-                "name": file.filename,
-                "mimeType": file.mimeType,
-                "base64": file.data.base64EncodedString()
-            ]
+        let totalBytes = payload.files.reduce(0) { $0 + $1.data.count }
+        let includeFileBytesInJS = totalBytes <= 35 * 1024 * 1024
+        let allMediaHint = payload.files.allSatisfy {
+            let mime = $0.mimeType.lowercased()
+            return mime.hasPrefix("image/") || mime.hasPrefix("video/")
         }
+
+        let encodedPayloads: [[String: String]] = includeFileBytesInJS
+            ? payload.files.map { file in
+                [
+                    "name": file.filename,
+                    "mimeType": file.mimeType,
+                    "base64": file.data.base64EncodedString()
+                ]
+            }
+            : []
 
         let script = #"""
         const mainEl = document.querySelector('#main');
         if (!mainEl) {
           return { ok: false, message: 'Abre un chat primero para enviar el archivo.' };
+        }
+
+        function isVisibleEl(el) {
+          if (!el || !el.isConnected) return false;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+            return false;
+          }
+          const rect = el.getBoundingClientRect();
+          return rect.width > 6 && rect.height > 6;
+        }
+
+        function isAttachmentComposerOpen() {
+          const explicitRoots = document.querySelectorAll(
+            '[data-testid="media-editor-root"], [data-testid="media-preview"], [data-testid="document-preview"], [data-testid="media-caption-input-container"]'
+          );
+          for (let i = 0; i < explicitRoots.length; i++) {
+            if (isVisibleEl(explicitRoots[i])) return true;
+          }
+
+          const captionNodes = document.querySelectorAll(
+            '[aria-label*="comentario" i], [aria-label*="caption" i], [data-placeholder*="comentario" i], [data-placeholder*="caption" i]'
+          );
+          for (let i = 0; i < captionNodes.length; i++) {
+            const node = captionNodes[i];
+            if (!node.closest('#main footer') && !node.closest('#pane-side') && isVisibleEl(node)) {
+              return true;
+            }
+          }
+
+          const sendNodes = document.querySelectorAll(
+            'span[data-icon="send"], span[data-icon="wds-ic-send-filled"], [data-testid="send"], button[aria-label="Enviar"], button[aria-label="Send"], [role="button"][aria-label="Enviar"], [role="button"][aria-label="Send"]'
+          );
+          for (let i = 0; i < sendNodes.length; i++) {
+            const node = sendNodes[i];
+            if (!node.closest('#main footer') && !node.closest('#pane-side') && isVisibleEl(node)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        async function waitForPreview(maxMs) {
+          const step = 90;
+          const checks = Math.max(1, Math.ceil(maxMs / step));
+          for (let i = 0; i < checks; i++) {
+            await new Promise((resolve) => setTimeout(resolve, step));
+            if (isAttachmentComposerOpen()) return true;
+          }
+          return false;
         }
 
         function decodeBase64ToBytes(b64) {
@@ -1960,135 +2065,249 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           return bytes;
         }
 
-        const dt = new DataTransfer();
         const builtFiles = [];
         for (let i = 0; i < files.length; i++) {
           const item = files[i];
           const bytes = decodeBase64ToBytes(item.base64);
-          const f = new File([bytes], item.name, {
+          builtFiles.push(new File([bytes], item.name, {
             type: item.mimeType || 'application/octet-stream',
             lastModified: Date.now()
-          });
-          dt.items.add(f);
-          builtFiles.push(f);
-        }
-        try {
-          dt.effectAllowed = 'all';
-          dt.dropEffect = 'copy';
-        } catch (e) {}
-
-        function isPreviewOpen() {
-          if (document.querySelector('[data-testid="media-editor-root"], [data-testid="media-preview"], [data-testid="document-preview"], [data-testid="send"], [aria-label*="comentario" i], [aria-label*="caption" i]')) {
-            return true;
-          }
-          const sendBtns = document.querySelectorAll(
-            'span[data-icon="send"], span[data-icon="wds-ic-send-filled"], button[aria-label*="Enviar" i], button[aria-label*="Send" i], [role="button"][aria-label*="Enviar" i], [role="button"][aria-label*="Send" i]'
-          );
-          for (let i = 0; i < sendBtns.length; i++) {
-            if (!sendBtns[i].closest('#main footer')) return true;
-          }
-          return false;
+          }));
         }
 
-        function makeDragEvent(type, x, y, dataTransfer) {
-          const ev = new DragEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            view: window,
-            clientX: x,
-            clientY: y,
-            dataTransfer: dataTransfer
-          });
-          try {
-            if (!ev.dataTransfer || !ev.dataTransfer.files || ev.dataTransfer.files.length !== dataTransfer.files.length) {
-              Object.defineProperty(ev, 'dataTransfer', { get: () => dataTransfer });
+        function findAttachButton() {
+          const selectors = [
+            '#main footer button[aria-label*="Adjuntar" i]',
+            '#main footer button[aria-label*="Attach" i]',
+            '#main footer [data-testid="attach-menu-plus"]',
+            '#main footer [data-testid="clip"]',
+            '#main footer span[data-icon="plus-rounded"]',
+            '#main footer span[data-icon="plus"]',
+            '#main footer span[data-icon="clip"]'
+          ];
+          for (let i = 0; i < selectors.length; i++) {
+            const el = document.querySelector(selectors[i]);
+            if (el) return el.closest('button, [role="button"]') || el;
+          }
+          return null;
+        }
+
+        function findAttachMenuItemInput(preferMedia, candidateInputs) {
+          const menuLabels = preferMedia
+            ? /^(fotos\s*y\s*videos|photos\s*&\s*videos|fotos\s*e\s*vídeos|media)$/i
+            : /^(documento|document|documents|archivo)$/i;
+
+          const menuButtons = document.querySelectorAll('li, [role="menuitem"], [role="button"], button');
+          for (let i = 0; i < menuButtons.length; i++) {
+            const btn = menuButtons[i];
+            if (!isVisibleEl(btn) || btn.closest('#pane-side') || btn.closest('#main header')) continue;
+            const txt = (btn.innerText || btn.textContent || btn.getAttribute('aria-label') || '').trim();
+            if (!txt || txt.length > 40) continue;
+            if (menuLabels.test(txt)) {
+              const nestedInput = btn.querySelector('input[type="file"]') ||
+                (btn.parentElement ? btn.parentElement.querySelector('input[type="file"]') : null);
+              if (nestedInput) return { input: nestedInput, button: btn };
             }
-          } catch (e) {}
-          return ev;
+          }
+
+          if (candidateInputs && candidateInputs.length > 0) {
+            if (preferMedia) {
+              const mediaInput = candidateInputs.find((inp) => {
+                const acc = (inp.getAttribute('accept') || '').toLowerCase();
+                return acc.includes('image') && !acc.includes('webp');
+              }) || candidateInputs.find((inp) => (inp.getAttribute('accept') || '').toLowerCase().includes('image'));
+              if (mediaInput) return { input: mediaInput, button: mediaInput.closest('li, [role="menuitem"], [role="button"]') };
+            }
+            const docInput = candidateInputs.find((inp) => {
+              const acc = (inp.getAttribute('accept') || '').trim().toLowerCase();
+              return acc === '*' || acc === '*/*' || acc === '' || (!acc.includes('image') && !acc.includes('video') && !acc.includes('audio'));
+            });
+            if (docInput) return { input: docInput, button: docInput.closest('li, [role="menuitem"], [role="button"]') };
+            const last = candidateInputs[candidateInputs.length - 1];
+            return { input: last, button: last.closest('li, [role="menuitem"], [role="button"]') };
+          }
+          return { input: null, button: null };
         }
 
-        const rect = mainEl.getBoundingClientRect();
-        const cx = Math.round(rect.left + rect.width * 0.5);
-        const cy = Math.round(rect.top + rect.height * 0.45);
-        const initialTarget = document.elementFromPoint(cx, cy) || mainEl;
+        function dismissAttachMenuIfOpen() {
+          try {
+            const attachBtn = findAttachButton();
+            if (attachBtn && attachBtn.getAttribute('aria-expanded') === 'true') {
+              attachBtn.click();
+              return;
+            }
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+          } catch (e) {}
+        }
 
-        initialTarget.dispatchEvent(makeDragEvent('dragenter', cx, cy, dt));
-        initialTarget.dispatchEvent(makeDragEvent('dragover', cx, cy, dt));
+        function assignFilesToInput(input, fileList) {
+          const dt = new DataTransfer();
+          for (let i = 0; i < fileList.length; i++) {
+            dt.items.add(fileList[i]);
+          }
+          try {
+            const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
+            if (descriptor && typeof descriptor.set === 'function') {
+              descriptor.set.call(input, dt.files);
+            } else {
+              input.files = dt.files;
+            }
+          } catch (e) {
+            input.files = dt.files;
+          }
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
 
-        await new Promise((resolve) => setTimeout(resolve, 70));
+        // Tier 1: Open + Attach menu and drive the real chat attachment input
+        const existingInputs = new Set(document.querySelectorAll('input[type="file"]'));
+        const attachBtn = findAttachButton();
+        let clickedAttachMenu = false;
+        if (attachBtn) {
+          clickedAttachMenu = true;
+          attachBtn.click();
+          await new Promise((resolve) => setTimeout(resolve, 240));
+        }
 
-        const dropZone =
-          document.querySelector('[data-testid="media-editor-drop-area"], [data-testid="drag-drop-area"], [data-testid*="drop-zone"]') ||
-          document.elementFromPoint(cx, cy) ||
-          mainEl;
+        const allInputsNow = Array.from(document.querySelectorAll('input[type="file"]'));
+        const newlyAddedInputs = allInputsNow.filter((inp) => !existingInputs.has(inp));
+        const attachChoice = findAttachMenuItemInput(
+          allMedia,
+          newlyAddedInputs.length > 0 ? newlyAddedInputs : allInputsNow
+        );
 
-        dropZone.dispatchEvent(makeDragEvent('dragover', cx, cy, dt));
-        dropZone.dispatchEvent(makeDragEvent('drop', cx, cy, dt));
+        if (attachChoice.input && builtFiles.length > 0) {
+          assignFilesToInput(attachChoice.input, builtFiles);
+          if (await waitForPreview(900)) {
+            return { ok: true, method: 'input' };
+          }
+        }
 
-        for (let attempt = 0; attempt < 4; attempt++) {
-          await new Promise((resolve) => setTimeout(resolve, 110));
-          if (isPreviewOpen()) {
+        if (clickedAttachMenu) {
+          dismissAttachMenuIfOpen();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+
+        // Tier 2: Clipboard paste directly into the active chat composer
+        if (builtFiles.length > 0) {
+          const composer = document.querySelector(
+            '#main footer [contenteditable="true"][data-tab], #main footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'
+          );
+          if (composer) {
+            composer.focus();
+            const pasteDt = new DataTransfer();
+            for (let i = 0; i < builtFiles.length; i++) {
+              pasteDt.items.add(builtFiles[i]);
+            }
+            const pasteEvent = new ClipboardEvent('paste', {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              clipboardData: pasteDt
+            });
+            try {
+              if (!pasteEvent.clipboardData || !pasteEvent.clipboardData.files || pasteEvent.clipboardData.files.length !== builtFiles.length) {
+                Object.defineProperty(pasteEvent, 'clipboardData', { get: () => pasteDt });
+              }
+            } catch (e) {}
+            composer.dispatchEvent(pasteEvent);
+            if (await waitForPreview(720)) {
+              return { ok: true, method: 'paste' };
+            }
+          }
+        }
+
+        // Tier 3: Synthetic DragEvent drop onto #main
+        if (builtFiles.length > 0) {
+          const dt = new DataTransfer();
+          for (let i = 0; i < builtFiles.length; i++) {
+            dt.items.add(builtFiles[i]);
+          }
+          try {
+            dt.effectAllowed = 'all';
+            dt.dropEffect = 'copy';
+          } catch (e) {}
+
+          function makeDragEvent(type, x, y) {
+            const ev = new DragEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              view: window,
+              clientX: x,
+              clientY: y,
+              dataTransfer: dt
+            });
+            try {
+              if (!ev.dataTransfer || !ev.dataTransfer.files || ev.dataTransfer.files.length !== dt.files.length) {
+                Object.defineProperty(ev, 'dataTransfer', { get: () => dt });
+              }
+            } catch (e) {}
+            return ev;
+          }
+
+          const rect = mainEl.getBoundingClientRect();
+          const cx = Math.round(rect.left + rect.width * 0.5);
+          const cy = Math.round(rect.top + rect.height * 0.45);
+          const initialTarget = document.elementFromPoint(cx, cy) || mainEl;
+          initialTarget.dispatchEvent(makeDragEvent('dragenter', cx, cy));
+          initialTarget.dispatchEvent(makeDragEvent('dragover', cx, cy));
+          await new Promise((resolve) => setTimeout(resolve, 70));
+
+          const dropZone =
+            document.querySelector('[data-testid="media-editor-drop-area"], [data-testid="drag-drop-area"], [data-testid*="drop-zone"]') ||
+            document.elementFromPoint(cx, cy) ||
+            mainEl;
+          dropZone.dispatchEvent(makeDragEvent('dragover', cx, cy));
+          dropZone.dispatchEvent(makeDragEvent('drop', cx, cy));
+
+          if (await waitForPreview(600)) {
             return { ok: true, method: 'drop' };
           }
+          try {
+            mainEl.dispatchEvent(makeDragEvent('dragleave', cx, cy));
+            document.dispatchEvent(makeDragEvent('dragend', cx, cy));
+          } catch (e) {}
         }
 
-        try {
-          mainEl.dispatchEvent(makeDragEvent('dragleave', cx, cy, dt));
-          document.dispatchEvent(makeDragEvent('dragend', cx, cy, dt));
-        } catch (e) {}
-
-        function pickBestFileInput() {
-          const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
-          if (inputs.length === 0) return null;
-          const allMedia = builtFiles.length > 0 && builtFiles.every((f) => /^(image|video)\//i.test(f.type));
-          if (allMedia) {
-            const mediaInput = inputs.find((inp) => (inp.getAttribute('accept') || '').includes('image'));
-            if (mediaInput) return mediaInput;
+        // Tier 4: Trigger native WKUIDelegate runOpenPanelWith with pre-armed dropped file URLs
+        if (hasNativeURLs) {
+          if (attachBtn && attachBtn.getAttribute('aria-expanded') !== 'true') {
+            attachBtn.click();
+            await new Promise((resolve) => setTimeout(resolve, 200));
           }
-          const docInput = inputs.find((inp) => {
-            const acc = (inp.getAttribute('accept') || '').trim();
-            return acc === '*' || acc === '*/*' || (!acc.includes('image') && !acc.includes('video'));
-          });
-          return docInput || inputs[inputs.length - 1];
-        }
-
-        let targetInput = pickBestFileInput();
-        if (!targetInput) {
-          const attachBtn = document.querySelector(
-            '#main footer button[aria-label*="Adjuntar" i], #main footer button[aria-label*="Attach" i], #main footer [data-testid="attach-menu-plus"], #main footer span[data-icon="plus"], #main footer span[data-icon="plus-rounded"], #main footer span[data-icon="clip"]'
-          );
-          if (attachBtn) {
-            const clickable = attachBtn.closest('button, [role="button"]') || attachBtn;
-            clickable.click();
-            await new Promise((resolve) => setTimeout(resolve, 170));
-            targetInput = pickBestFileInput();
+          const latestInputs = Array.from(document.querySelectorAll('input[type="file"]'));
+          const nativeTarget = findAttachMenuItemInput(allMedia, latestInputs);
+          if (nativeTarget.input) {
+            nativeTarget.input.click();
+            if (await waitForPreview(900)) {
+              return { ok: true, method: 'openPanel' };
+            }
+          } else if (nativeTarget.button) {
+            nativeTarget.button.click();
+            if (await waitForPreview(900)) {
+              return { ok: true, method: 'openPanelButton' };
+            }
           }
+          dismissAttachMenuIfOpen();
         }
 
-        if (!targetInput) {
-          return { ok: false, message: 'No se pudo adjuntar el archivo automáticamente; usa el botón + del chat.' };
-        }
-
-        const inputDt = new DataTransfer();
-        for (let i = 0; i < builtFiles.length; i++) {
-          inputDt.items.add(builtFiles[i]);
-        }
-        targetInput.files = inputDt.files;
-        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
-        targetInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-        return { ok: true, method: 'input' };
+        return { ok: false, message: 'No se pudo cargar el archivo en el chat; adjúntalo usando el botón +.' };
         """#
 
         webView.callAsyncJavaScript(
             script,
-            arguments: ["files": encodedPayloads],
+            arguments: [
+                "files": encodedPayloads,
+                "allMedia": allMediaHint,
+                "hasNativeURLs": !payload.fileURLs.isEmpty
+            ],
             in: nil,
             in: .page
         ) { [weak self] result in
             guard let self else { return }
             self.isPreparingDroppedFiles = false
+            self.clearPendingDropResources()
             switch result {
             case .success(let value):
                 if let dict = value as? [String: Any],
@@ -2116,12 +2335,26 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             decisionHandler(.download)
             return
         }
-        if let url = navigationAction.request.url,
-           let scheme = url.scheme?.lowercased(),
-           scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" && scheme != "file" && scheme != "javascript" {
-            NSWorkspace.shared.open(url)
-            decisionHandler(.cancel)
-            return
+        if let url = navigationAction.request.url {
+            let scheme = url.scheme?.lowercased() ?? ""
+            let host = url.host?.lowercased() ?? ""
+            let isWhatsAppExternalLink =
+                scheme == "whatsapp" ||
+                scheme == "whatsappplus" ||
+                scheme == "organiza" ||
+                host == "wa.me" ||
+                host == "www.wa.me" ||
+                host == "api.whatsapp.com"
+            if isWhatsAppExternalLink, let link = WhatsAppDeepLink.parse(url) {
+                onWhatsAppLinkClicked?(tab, link)
+                decisionHandler(.cancel)
+                return
+            }
+            if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" && scheme != "file" && scheme != "javascript" {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
         }
         decisionHandler(.allow)
     }
@@ -2377,6 +2610,11 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
                 return nil
             }
 
+            if let deepLink = WhatsAppDeepLink.parse(url) {
+                onWhatsAppLinkClicked?(tab, deepLink)
+                return nil
+            }
+
             if !shouldKeepPopupInApp(url: url) {
                 if (scheme == "http" || scheme == "https"), let onOpenExternalURL {
                     onOpenExternalURL(url)
@@ -2413,6 +2651,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
     ) {
+        if let droppedURLs = pendingDroppedFileURLs, !droppedURLs.isEmpty {
+            pendingDroppedFileURLs = nil
+            let selected = parameters.allowsMultipleSelection ? droppedURLs : [droppedURLs[0]]
+            completionHandler(selected)
+            return
+        }
+
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
@@ -2486,6 +2731,8 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 final class WebViewHostContainerView: NSView {
     weak var hostedWebView: WKWebView?
     var shouldShowWebView: Bool = true
+    var allowsAutoFirstResponder: Bool = true
+    var onFocusInteraction: (() -> Void)?
     private var localMouseMonitor: Any?
 
     override init(frame frameRect: NSRect) {
@@ -2521,6 +2768,7 @@ final class WebViewHostContainerView: NSView {
                   (hitView === webView || hitView.isDescendant(of: webView)) else {
                 return event
             }
+            self.onFocusInteraction?()
             let responderView = window.firstResponder as? NSView
             let alreadyFocused = responderView === webView || (responderView?.isDescendant(of: webView) == true)
             if !alreadyFocused {
@@ -2537,9 +2785,16 @@ final class WebViewHostContainerView: NSView {
         }
     }
 
-    func attach(_ webView: WKWebView, isVisible: Bool) {
+    func attach(_ webView: WKWebView, isVisible: Bool, allowsAutoFirstResponder: Bool = true, onFocusInteraction: (() -> Void)? = nil) {
+        let visibilityChanged = (hostedWebView !== webView) || (shouldShowWebView != isVisible) || (webView.isHidden == isVisible)
         hostedWebView = webView
         shouldShowWebView = isVisible
+        self.allowsAutoFirstResponder = allowsAutoFirstResponder
+        self.onFocusInteraction = onFocusInteraction
+
+        if let organizaWebView = webView as? OrganizaWKWebView {
+            organizaWebView.onDragInteractionFocus = onFocusInteraction
+        }
 
         if webView.superview !== self {
             webView.removeFromSuperview()
@@ -2559,15 +2814,20 @@ final class WebViewHostContainerView: NSView {
 
         if isVisible && window != nil {
             installMouseMonitorIfNeeded()
-            needsLayout = true
-            layoutSubtreeIfNeeded()
-            ensureWebViewFirstResponder(webView)
+            if visibilityChanged {
+                needsLayout = true
+                layoutSubtreeIfNeeded()
+            }
+            if allowsAutoFirstResponder {
+                ensureWebViewFirstResponder(webView)
+            }
         }
     }
 
     private func ensureWebViewFirstResponder(_ webView: WKWebView) {
         if let window = self.window,
            shouldShowWebView,
+           allowsAutoFirstResponder,
            window.isKeyWindow,
            window.attachedSheet == nil {
             let responderView = window.firstResponder as? NSView
@@ -2579,6 +2839,7 @@ final class WebViewHostContainerView: NSView {
         DispatchQueue.main.async { [weak self, weak webView] in
             guard let self, let webView,
                   self.shouldShowWebView,
+                  self.allowsAutoFirstResponder,
                   let window = self.window,
                   window.isKeyWindow,
                   window.attachedSheet == nil else { return }
@@ -2596,7 +2857,12 @@ final class WebViewHostContainerView: NSView {
         if window != nil {
             installMouseMonitorIfNeeded()
             if let webView = hostedWebView {
-                attach(webView, isVisible: shouldShowWebView)
+                attach(
+                    webView,
+                    isVisible: shouldShowWebView,
+                    allowsAutoFirstResponder: allowsAutoFirstResponder,
+                    onFocusInteraction: onFocusInteraction
+                )
             }
         } else {
             removeMouseMonitor()
@@ -2607,17 +2873,29 @@ final class WebViewHostContainerView: NSView {
 struct IsolatedWKWebViewRepresentable: NSViewRepresentable {
     let webView: WKWebView
     var isVisible: Bool = true
+    var allowsAutoFirstResponder: Bool = true
     var refreshNonce: Int = 0
+    var onFocusInteraction: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> WebViewHostContainerView {
         let container = WebViewHostContainerView()
-        container.attach(webView, isVisible: isVisible)
+        container.attach(
+            webView,
+            isVisible: isVisible,
+            allowsAutoFirstResponder: allowsAutoFirstResponder,
+            onFocusInteraction: onFocusInteraction
+        )
         return container
     }
 
     func updateNSView(_ nsView: WebViewHostContainerView, context: Context) {
         _ = refreshNonce
-        nsView.attach(webView, isVisible: isVisible)
+        nsView.attach(
+            webView,
+            isVisible: isVisible,
+            allowsAutoFirstResponder: allowsAutoFirstResponder,
+            onFocusInteraction: onFocusInteraction
+        )
     }
 
     static func dismantleNSView(_ nsView: WebViewHostContainerView, coordinator: ()) {
@@ -2707,7 +2985,9 @@ struct WebWorkspaceContainer: View {
     let sessionUUID: UUID
     let isConfigurableURL: Bool
     let isActive: Bool
+    let allowsAutoFirstResponder: Bool
     let refreshNonce: Int
+    let onFocusInteraction: (() -> Void)?
     let onUpdateConfiguredURL: (String) -> Void
 
     init(
@@ -2717,7 +2997,9 @@ struct WebWorkspaceContainer: View {
         sessionUUID: UUID,
         isConfigurableURL: Bool,
         isActive: Bool = true,
+        allowsAutoFirstResponder: Bool = true,
         refreshNonce: Int = 0,
+        onFocusInteraction: (() -> Void)? = nil,
         onUpdateConfiguredURL: @escaping (String) -> Void
     ) {
         self.controller = controller
@@ -2726,7 +3008,9 @@ struct WebWorkspaceContainer: View {
         self.sessionUUID = sessionUUID
         self.isConfigurableURL = isConfigurableURL
         self.isActive = isActive
+        self.allowsAutoFirstResponder = allowsAutoFirstResponder
         self.refreshNonce = refreshNonce
+        self.onFocusInteraction = onFocusInteraction
         self.onUpdateConfiguredURL = onUpdateConfiguredURL
     }
 
@@ -2736,7 +3020,9 @@ struct WebWorkspaceContainer: View {
                 IsolatedWKWebViewRepresentable(
                     webView: controller.webView,
                     isVisible: isActive,
-                    refreshNonce: refreshNonce
+                    allowsAutoFirstResponder: allowsAutoFirstResponder,
+                    refreshNonce: refreshNonce,
+                    onFocusInteraction: onFocusInteraction
                 )
                     .onAppear {
                         if isActive {
@@ -2806,37 +3092,63 @@ struct WebWorkspaceContainer: View {
 
                 if controller.isFileDragHovering {
                     ZStack {
-                        Color.black.opacity(0.32)
+                        Color.black.opacity(0.42)
 
-                        VStack(spacing: 10) {
-                            Image(systemName: "arrow.down.doc.fill")
-                                .font(.system(size: 30, weight: .semibold))
-                                .foregroundStyle(OrganizaTheme.whatsappGreen)
+                        VStack(spacing: 14) {
+                            ZStack {
+                                Circle()
+                                    .fill(OrganizaTheme.whatsappGreen.opacity(0.18))
+                                    .frame(width: 78, height: 78)
+                                Image(systemName: "arrow.down.doc.fill")
+                                    .font(.system(size: 36, weight: .semibold))
+                                    .foregroundStyle(OrganizaTheme.whatsappGreen)
+                            }
 
-                            Text("Suelta para enviar en \(title)")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(OrganizaTheme.textPrimary)
+                            VStack(spacing: 5) {
+                                Text("Suelta aquí para enviar en \(title)")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(OrganizaTheme.textPrimary)
+                                    .multilineTextAlignment(.center)
+
+                                Text("Imágenes, videos, PDFs y documentos se cargarán listos para enviar")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(OrganizaTheme.textSecondary)
+                                    .multilineTextAlignment(.center)
+                            }
 
                             if !controller.draggedFileNames.isEmpty {
-                                Text(
-                                    controller.draggedFileNames.count == 1
-                                        ? controller.draggedFileNames[0]
-                                        : "\(controller.draggedFileNames.count) archivos seleccionados"
-                                )
-                                .font(.system(size: 12))
-                                .foregroundStyle(OrganizaTheme.textSecondary)
-                                .lineLimit(1)
+                                VStack(spacing: 4) {
+                                    ForEach(Array(controller.draggedFileNames.prefix(3).enumerated()), id: \.offset) { _, name in
+                                        Text(name)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(OrganizaTheme.textPrimary)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 5)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                    .fill(Color.white.opacity(0.08))
+                                            )
+                                    }
+                                    if controller.draggedFileNames.count > 3 {
+                                        Text("y \(controller.draggedFileNames.count - 3) más…")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(OrganizaTheme.textSecondary)
+                                    }
+                                }
+                                .padding(.top, 4)
                             }
                         }
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 22)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(32)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-                                .foregroundStyle(OrganizaTheme.whatsappGreen.opacity(0.85))
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 2.5, dash: [10, 7]))
+                                .foregroundStyle(OrganizaTheme.whatsappGreen.opacity(0.9))
                         )
-                        .shadow(color: Color.black.opacity(0.45), radius: 20, y: 8)
+                        .shadow(color: Color.black.opacity(0.45), radius: 24, y: 10)
+                        .padding(28)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
