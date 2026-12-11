@@ -1,14 +1,12 @@
 import React, {useMemo, useState} from 'react';
 import {Check, Copy, Pencil, Plus, Search, Trash2, X, Zap} from 'lucide-react';
-import {LIMITS} from '../firestoreSync';
-import {QuickReplyScope, QuickReplyTemplate, TabId} from '../types';
+import {LIMITS, QuickReplyScope, QuickReplyTemplate, TabId} from '../types';
 
 interface QuickRepliesModalProps {
   open: boolean;
   activeTab: TabId;
   accountLabels: Record<TabId, string>;
   replies: QuickReplyTemplate[];
-  isCloudConnected: boolean;
   onClose: () => void;
   onSaveReply: (reply: QuickReplyTemplate) => void;
   onDeleteReply: (id: string) => void;
@@ -19,7 +17,6 @@ export function QuickRepliesModal({
   activeTab,
   accountLabels,
   replies,
-  isCloudConnected,
   onClose,
   onSaveReply,
   onDeleteReply,
@@ -106,9 +103,7 @@ export function QuickRepliesModal({
             <div>
               <h2 className="text-[15px] font-semibold">Respuestas rápidas</h2>
               <p className="text-[11px] text-[#98989f]">
-                {isCloudConnected
-                  ? 'Sincronizadas con Firebase entre tus Macs'
-                  : 'Guardadas localmente (conecta Firebase para sincronizar)'}
+                Guardadas localmente en tu navegador
               </p>
             </div>
           </div>

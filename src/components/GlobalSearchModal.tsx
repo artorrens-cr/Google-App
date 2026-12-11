@@ -3,7 +3,6 @@ import {
   Check,
   Copy,
   Search,
-  StickyNote,
   X,
   Zap,
 } from 'lucide-react';
@@ -12,7 +11,6 @@ import {
   getAccountColorMeta,
   QuickReplyTemplate,
   TabId,
-  WorkspaceNote,
 } from '../types';
 
 interface GlobalSearchModalProps {
@@ -20,13 +18,10 @@ interface GlobalSearchModalProps {
   accountLabels: Record<TabId, string>;
   accountColors: Record<TabId, AccountColorKey>;
   unreadCounts: Record<TabId, number>;
-  notes: WorkspaceNote[];
   quickReplies: QuickReplyTemplate[];
   onClose: () => void;
   onSelectTab: (tab: TabId) => void;
-  onOpenNotes: () => void;
   onOpenQuickReplies: () => void;
-  onToggleNoteDone: (note: WorkspaceNote) => void;
 }
 
 type SearchResultItem =
@@ -37,14 +32,6 @@ type SearchResultItem =
       title: string;
       subtitle: string;
       unread: number;
-    }
-  | {
-      kind: 'note';
-      id: string;
-      note: WorkspaceNote;
-      tab: TabId | null;
-      title: string;
-      subtitle: string;
     }
   | {
       kind: 'reply';
@@ -60,13 +47,10 @@ export function GlobalSearchModal({
   accountLabels,
   accountColors,
   unreadCounts,
-  notes,
   quickReplies,
   onClose,
   onSelectTab,
-  onOpenNotes,
   onOpenQuickReplies,
-  onToggleNoteDone,
 }: GlobalSearchModalProps) {
   const [query, setQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'all' | TabId>('all');
@@ -104,22 +88,6 @@ export function GlobalSearchModal({
       }
     }
 
-    for (const note of notes) {
-      if (scopeFilter !== 'all' && note.scope !== 'all' && note.scope !== scopeFilter) continue;
-      const hay = `${note.contactName} ${note.text}`.toLowerCase();
-      if (!q || hay.includes(q)) {
-        const tab = note.scope === 'all' ? null : note.scope;
-        items.push({
-          kind: 'note',
-          id: `note-${note.id}`,
-          note,
-          tab,
-          title: note.contactName ? `${note.contactName} · Nota` : 'Nota sincronizada',
-          subtitle: note.text,
-        });
-      }
-    }
-
     for (const reply of quickReplies) {
       if (scopeFilter !== 'all' && reply.scope !== 'all' && reply.scope !== scopeFilter) continue;
       const hay = `${reply.title} ${reply.body}`.toLowerCase();
@@ -137,7 +105,7 @@ export function GlobalSearchModal({
     }
 
     return items.slice(0, 24);
-  }, [query, scopeFilter, accountLabels, unreadCounts, notes, quickReplies]);
+  }, [query, scopeFilter, accountLabels, unreadCounts, quickReplies]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -149,12 +117,6 @@ export function GlobalSearchModal({
     if (item.kind === 'account') {
       onSelectTab(item.tab);
       onClose();
-      return;
-    }
-    if (item.kind === 'note') {
-      if (item.tab) onSelectTab(item.tab);
-      onClose();
-      onOpenNotes();
       return;
     }
     if (item.kind === 'reply') {
@@ -211,7 +173,7 @@ export function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar en las 3 cuentas, notas y respuestas rápidas…"
+            placeholder="Buscar en las 3 cuentas y respuestas rápidas…"
             className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[#f5f5f7] placeholder-[#98989f] outline-none"
           />
           <span className="hidden rounded border border-white/10 bg-[#16171a] px-1.5 py-0.5 font-mono text-[10px] text-[#98989f] sm:inline">
@@ -283,9 +245,6 @@ export function GlobalSearchModal({
                       {item.kind === 'account' && (
                         <span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor: dotColor}} />
                       )}
-                      {item.kind === 'note' && (
-                        <StickyNote className="h-3.5 w-3.5 text-[#FFD43B]" />
-                      )}
                       {item.kind === 'reply' && (
                         <Zap className="h-3.5 w-3.5 text-[#FFB340]" />
                       )}
@@ -310,24 +269,6 @@ export function GlobalSearchModal({
                       <span className="rounded bg-[#ff3b30] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
                         {item.unread}
                       </span>
-                    )}
-
-                    {item.kind === 'note' && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleNoteDone(item.note);
-                        }}
-                        title={item.note.isDone ? 'Marcar pendiente' : 'Completar nota'}
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors ${
-                          item.note.isDone
-                            ? 'border-[#25D366] bg-[#25D366] text-[#0b1f12]'
-                            : 'border-white/20 text-transparent hover:border-white/40'
-                        }`}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
                     )}
 
                     {item.kind === 'reply' && (

@@ -41,7 +41,7 @@ struct QuickRepliesPopoverView: View {
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(OrganizaTheme.textPrimary)
 
-                    Text(store.isCloudConnected ? "Sincronizadas con Firebase · ⌘⇧R" : "Locales · Conecta Firebase para sincronizar")
+                    Text("Guardadas en este Mac · ⌘⇧R")
                         .font(.system(size: 10.5))
                         .foregroundStyle(OrganizaTheme.textSecondary)
                 }

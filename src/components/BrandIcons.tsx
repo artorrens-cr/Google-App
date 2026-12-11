@@ -62,46 +62,6 @@ export function WhatsAppAppIcon({
   );
 }
 
-export function CloudSyncAppIcon({
-  className,
-  connected = false,
-}: IconProps & {connected?: boolean}) {
-  const id = useId();
-  return (
-    <MacTile
-      id={id}
-      topColor={connected ? '#38D56F' : '#494E59'}
-      bottomColor={connected ? '#139B42' : '#272A31'}
-      className={className}
-    >
-      <path
-        d="M10.8 21.5H21.2C23.15 21.5 24.6 20.06 24.6 18.2C24.6 16.53 23.4 15.16 21.79 14.92C21.22 12.37 18.96 10.6 16.24 10.6C13.38 10.6 11.02 12.69 10.65 15.43C8.82 15.72 7.4 17.24 7.4 19.1C7.4 20.43 8.9 21.5 10.8 21.5Z"
-        fill="#FFFFFF"
-        fillOpacity={connected ? 1 : 0.85}
-      />
-      {connected ? (
-        <path
-          d="M16 14.2V19.2M16 19.2L14 17.2M16 19.2L18 17.2"
-          stroke="#139B42"
-          strokeWidth="1.65"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <line
-          x1="10.2"
-          y1="22.8"
-          x2="22.4"
-          y2="10.2"
-          stroke="#FF6961"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      )}
-    </MacTile>
-  );
-}
-
 export function SettingsAppIcon({
   className,
   active = false,
@@ -199,29 +159,6 @@ export function QuickRepliesAppIcon({
         stroke="#FFFFFF"
         strokeWidth="0.9"
         strokeLinejoin="round"
-      />
-    </MacTile>
-  );
-}
-
-export function NotesAppIcon({
-  className,
-  active = false,
-}: IconProps & {active?: boolean}) {
-  const id = useId();
-  return (
-    <MacTile
-      id={id}
-      topColor={active ? '#FFD43B' : '#586073'}
-      bottomColor={active ? '#E09100' : '#323743'}
-      className={className}
-    >
-      <rect x="9.5" y="8.5" width="13" height="15" rx="2.4" stroke="#FFFFFF" strokeWidth="1.8" />
-      <path
-        d="M12.5 13H19.5M12.5 16.5H19.5M12.5 20H16.8"
-        stroke="#FFFFFF"
-        strokeWidth="1.7"
-        strokeLinecap="round"
       />
     </MacTile>
   );

@@ -102,21 +102,6 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
-                        actionType: .notes,
-                        isActive: store.showingNotesPopover,
-                        showsActiveIndicator: true,
-                        indicatorColor: Color(red: 1.0, green: 0.831, blue: 0.231),
-                        badgeCount: store.pendingNotesCount,
-                        helpText: "Notas y recordatorios (⌘⇧L)"
-                    ) {
-                        store.openNotesModal()
-                    }
-                    .popover(isPresented: $store.showingNotesPopover, arrowEdge: .bottom) {
-                        NotesPopoverView()
-                            .environmentObject(store)
-                    }
-
-                    ToolbarIconButton(
                         actionType: .privacyMode,
                         isActive: store.isPrivacyModeEnabled,
                         showsActiveIndicator: true,
@@ -139,20 +124,6 @@ struct TopBarView: View {
                     .popover(isPresented: $showingDownloadsPopover, arrowEdge: .bottom) {
                         DownloadsPopoverView()
                             .environmentObject(store)
-                    }
-
-                    ToolbarIconButton(
-                        actionType: .cloudSync,
-                        isActive: store.isCloudConnected,
-                        showsActiveIndicator: false,
-                        indicatorColor: Color(red: 0.188, green: 0.820, blue: 0.345),
-                        helpText: store.isCloudConnected ? "Sincronizar con Firebase ahora (\(store.cloudUserEmail))" : "Conectar Firebase"
-                    ) {
-                        if store.isCloudConnected {
-                            Task { await store.syncFromCloud() }
-                        } else {
-                            showingSettingsSheet = true
-                        }
                     }
 
                     ToolbarIconButton(
@@ -276,14 +247,6 @@ private struct TopBarTabButton: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(isSelected ? colorKey.accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
             )
-            .overlay(alignment: .bottom) {
-                if isSelected {
-                    Capsule()
-                        .fill(colorKey.accentColor)
-                        .frame(width: 22, height: 2.5)
-                        .offset(y: 4)
-                }
-            }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)

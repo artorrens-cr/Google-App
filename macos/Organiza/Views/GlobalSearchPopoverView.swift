@@ -8,14 +8,12 @@ private enum GlobalSearchFilter: Hashable {
 
 private enum GlobalSearchItem: Identifiable {
     case chat(GlobalChatSearchHit)
-    case note(WorkspaceNote)
     case reply(QuickReplyTemplate)
     case download(DownloadHistoryItem)
 
     var id: String {
         switch self {
         case .chat(let h): return "chat_\(h.id)"
-        case .note(let n): return "note_\(n.id)"
         case .reply(let r): return "qr_\(r.id)"
         case .download(let d): return "dl_\(d.id)"
         }
@@ -56,19 +54,7 @@ struct GlobalSearchPopoverView: View {
             }
         }
 
-        // 2. Synced notes
-        for note in store.notes {
-            if case .tab(let t) = filter, note.scope != .all && !note.scope.applies(to: t) {
-                continue
-            }
-            if q.isEmpty ||
-                note.text.lowercased().contains(q) ||
-                note.contactName.lowercased().contains(q) {
-                items.append(.note(note))
-            }
-        }
-
-        // 3. Quick replies
+        // 2. Quick replies
         for reply in store.quickReplies {
             if case .tab(let t) = filter, reply.scope != .all && !reply.scope.applies(to: t) {
                 continue
@@ -101,7 +87,7 @@ struct GlobalSearchPopoverView: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Color(red: 0.353, green: 0.784, blue: 0.980))
 
-                TextField("Buscar chats en las 3 cuentas, notas, PDFs…", text: $query)
+                TextField("Buscar chats en las 3 cuentas, plantillas, PDFs…", text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .foregroundStyle(OrganizaTheme.textPrimary)
@@ -289,28 +275,6 @@ struct GlobalSearchPopoverView: View {
                 activate(item)
             }
 
-        case .note(let note):
-            let noteColor: Color = {
-                switch note.scope {
-                case .whatsapp1: return store.accountColor(for: .whatsapp1).accentColor
-                case .whatsapp2: return store.accountColor(for: .whatsapp2).accentColor
-                case .whatsapp3: return store.accountColor(for: .whatsapp3).accentColor
-                case .all: return Color(red: 1.0, green: 0.831, blue: 0.231)
-                }
-            }()
-            GlobalSearchRowButton(
-                dotColor: noteColor,
-                iconName: note.isDone ? "checkmark.circle.fill" : "note.text",
-                iconColor: Color(red: 1.0, green: 0.831, blue: 0.231),
-                title: note.contactName.isEmpty ? "Nota sincronizada" : "\(note.contactName) · Nota",
-                subtitle: note.text,
-                accountLabel: note.scope.displayName(using: store.settings),
-                trailingText: "",
-                unreadCount: 0
-            ) {
-                activate(item)
-            }
-
         case .reply(let reply):
             GlobalSearchRowButton(
                 dotColor: Color(red: 1.0, green: 0.702, blue: 0.251),
@@ -345,9 +309,6 @@ struct GlobalSearchPopoverView: View {
         switch item {
         case .chat(let hit):
             store.jumpToChatResult(tab: hit.tab, chatTitle: hit.chatTitle)
-        case .note(let note):
-            store.showingGlobalSearchPopover = false
-            store.jumpToNoteChat(note)
         case .reply(let reply):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(reply.body, forType: .string)

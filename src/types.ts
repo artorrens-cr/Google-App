@@ -77,6 +77,12 @@ export function getAccountColorMeta(key: AccountColorKey) {
   );
 }
 
+export const LIMITS = {
+  LABEL_MAX: 60,
+  QUICK_REPLY_TITLE_MAX: 60,
+  QUICK_REPLY_BODY_MAX: 2000,
+} as const;
+
 export type QuickReplyScope = 'all' | TabId;
 
 export interface QuickReplyTemplate {
@@ -84,17 +90,6 @@ export interface QuickReplyTemplate {
   title: string;
   body: string;
   scope: QuickReplyScope;
-}
-
-export interface WorkspaceNote {
-  id: string;
-  text: string;
-  contactName: string;
-  scope: QuickReplyScope;
-  isDone: boolean;
-  reminderAtMs: number;
-  reminderFired: boolean;
-  updatedAtMs: number;
 }
 
 export interface WorkspaceSettings {
@@ -113,5 +108,4 @@ export interface WorkspaceState {
   settings: WorkspaceSettings;
   privacyMode: boolean;
   quickReplies: QuickReplyTemplate[];
-  notes: WorkspaceNote[];
 }

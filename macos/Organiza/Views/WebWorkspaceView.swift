@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import AppKit
+import UniformTypeIdentifiers
 
 private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     weak var delegate: WKScriptMessageHandler?
@@ -22,7 +23,40 @@ struct WebDownloadToast: Identifiable, Equatable {
     var errorMessage: String?
 }
 
+struct PreparedDropFile: Sendable {
+    let filename: String
+    let mimeType: String
+    let data: Data
+}
+
 final class OrganizaWKWebView: WKWebView {
+    var onFileDragStateChanged: (@MainActor (Bool, [String]) -> Void)?
+    var onPreparedFilesDropped: (@MainActor ([PreparedDropFile], String?) -> Void)?
+
+    private var isHandlingFileDrag = false
+    private var skipNextConcludeSuper = false
+    private static let maxTotalDropBytes = 80 * 1024 * 1024
+
+    func ensureFileDragTypesRegistered() {
+        var types = registeredDraggedTypes
+        let extra: [NSPasteboard.PasteboardType] = [
+            .fileURL,
+            NSPasteboard.PasteboardType("NSFilenamesPboardType")
+        ] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+
+        for type in extra where !types.contains(type) {
+            types.append(type)
+        }
+        registerForDraggedTypes(types)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            ensureFileDragTypesRegistered()
+        }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
@@ -35,6 +69,237 @@ final class OrganizaWKWebView: WKWebView {
             }
         }
         super.mouseDown(with: event)
+    }
+
+    private static func containsDraggedFiles(_ sender: NSDraggingInfo) -> Bool {
+        let pb = sender.draggingPasteboard
+        if pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) {
+            return true
+        }
+        if pb.types?.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType")) == true {
+            return true
+        }
+        if pb.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil) {
+            return true
+        }
+        return false
+    }
+
+    private static func previewFileNames(from sender: NSDraggingInfo) -> [String] {
+        let pb = sender.draggingPasteboard
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            return urls.map { $0.lastPathComponent }.filter { !$0.isEmpty }
+        }
+        if let paths = pb.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String],
+           !paths.isEmpty {
+            return paths.map { URL(fileURLWithPath: $0).lastPathComponent }.filter { !$0.isEmpty }
+        }
+        if pb.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil) {
+            return ["Archivo"]
+        }
+        return []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !isHidden else { return [] }
+        if Self.containsDraggedFiles(sender) {
+            isHandlingFileDrag = true
+            skipNextConcludeSuper = false
+            onFileDragStateChanged?(true, Self.previewFileNames(from: sender))
+            return .copy
+        }
+        isHandlingFileDrag = false
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if isHandlingFileDrag || Self.containsDraggedFiles(sender) {
+            isHandlingFileDrag = true
+            return .copy
+        }
+        return super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if isHandlingFileDrag {
+            isHandlingFileDrag = false
+            onFileDragStateChanged?(false, [])
+            return
+        }
+        super.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if isHandlingFileDrag || Self.containsDraggedFiles(sender) {
+            isHandlingFileDrag = true
+            return true
+        }
+        return super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard isHandlingFileDrag || Self.containsDraggedFiles(sender) else {
+            skipNextConcludeSuper = false
+            return super.performDragOperation(sender)
+        }
+
+        isHandlingFileDrag = false
+        skipNextConcludeSuper = true
+        onFileDragStateChanged?(false, [])
+
+        let pb = sender.draggingPasteboard
+        var fileURLs: [URL] = []
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+            fileURLs.append(contentsOf: urls)
+        }
+        if fileURLs.isEmpty,
+           let paths = pb.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
+            fileURLs.append(contentsOf: paths.map { URL(fileURLWithPath: $0) })
+        }
+
+        var deduplicatedURLs: [URL] = []
+        var seenPaths: Set<String> = []
+        for url in fileURLs {
+            let standardized = url.standardizedFileURL
+            if seenPaths.insert(standardized.path).inserted {
+                deduplicatedURLs.append(standardized)
+            }
+        }
+
+        if !deduplicatedURLs.isEmpty {
+            let callback = onPreparedFilesDropped
+            DispatchQueue.global(qos: .userInitiated).async {
+                let (files, errMsg) = Self.readDropFiles(from: deduplicatedURLs)
+                Task { @MainActor in
+                    callback?(files, errMsg)
+                }
+            }
+            return true
+        }
+
+        if let receivers = pb.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
+           !receivers.isEmpty {
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("OrganizaDrop-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            } catch {
+                onPreparedFilesDropped?([], "No se pudo preparar el archivo arrastrado.")
+                return false
+            }
+
+            let opQueue = OperationQueue()
+            opQueue.qualityOfService = .userInitiated
+            let group = DispatchGroup()
+            let lock = NSLock()
+            var promisedURLs: [URL] = []
+            var promiseErrors: [String] = []
+
+            for receiver in receivers {
+                group.enter()
+                receiver.receivePromisedFiles(atDestination: tempDir, options: [:], operationQueue: opQueue) { url, error in
+                    lock.lock()
+                    if let error {
+                        promiseErrors.append(error.localizedDescription)
+                    } else {
+                        promisedURLs.append(url)
+                    }
+                    lock.unlock()
+                    group.leave()
+                }
+            }
+
+            let callback = onPreparedFilesDropped
+            group.notify(queue: DispatchQueue.global(qos: .userInitiated)) {
+                defer { try? FileManager.default.removeItem(at: tempDir) }
+                let (files, readErr) = Self.readDropFiles(from: promisedURLs)
+                let finalError = readErr ?? (files.isEmpty ? (promiseErrors.first ?? "No se pudo leer el archivo arrastrado.") : nil)
+                Task { @MainActor in
+                    callback?(files, finalError)
+                }
+            }
+            return true
+        }
+
+        return false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if skipNextConcludeSuper || isHandlingFileDrag {
+            skipNextConcludeSuper = false
+            isHandlingFileDrag = false
+            onFileDragStateChanged?(false, [])
+            return
+        }
+        super.concludeDragOperation(sender)
+    }
+
+    nonisolated private static func readDropFiles(from urls: [URL]) -> ([PreparedDropFile], String?) {
+        var prepared: [PreparedDropFile] = []
+        var totalBytes = 0
+        var sawDirectoryOnly = false
+        var lastReadError: String?
+
+        for rawURL in urls {
+            let url = rawURL.resolvingSymlinksInPath()
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey])
+            if values?.isDirectory == true && values?.isPackage != true {
+                sawDirectoryOnly = true
+                continue
+            }
+
+            if let size = values?.fileSize, size > maxTotalDropBytes {
+                return ([], "El archivo \"\(url.lastPathComponent)\" supera 80 MB; adjúntalo usando el botón + del chat.")
+            }
+
+            var loadedData: Data?
+            var coordinationError: NSError?
+            var readFailure: Error?
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            coordinator.coordinate(readingItemAt: url, options: [.withoutChanges], error: &coordinationError) { safeURL in
+                do {
+                    loadedData = try Data(contentsOf: safeURL, options: .mappedIfSafe)
+                } catch {
+                    readFailure = error
+                }
+            }
+
+            if loadedData == nil {
+                loadedData = try? Data(contentsOf: url, options: .mappedIfSafe)
+            }
+
+            guard let data = loadedData else {
+                lastReadError = (readFailure ?? coordinationError)?.localizedDescription
+                    ?? "No se pudo leer \"\(url.lastPathComponent)\"."
+                continue
+            }
+
+            if data.isEmpty {
+                lastReadError = "El archivo \"\(url.lastPathComponent)\" está vacío."
+                continue
+            }
+
+            totalBytes += data.count
+            if totalBytes > maxTotalDropBytes {
+                return ([], "Los archivos superan 80 MB en total; adjúntalos desde el botón + del chat.")
+            }
+
+            let ext = url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mimeType = (!ext.isEmpty ? UTType(filenameExtension: ext)?.preferredMIMEType : nil) ?? "application/octet-stream"
+            let filename = url.lastPathComponent.isEmpty ? "archivo" : url.lastPathComponent
+
+            prepared.append(PreparedDropFile(filename: filename, mimeType: mimeType, data: data))
+        }
+
+        if prepared.isEmpty {
+            if sawDirectoryOnly && lastReadError == nil {
+                return ([], "No se pueden enviar carpetas directamente; comprímela en .zip primero.")
+            }
+            return ([], lastReadError ?? "No se pudo cargar el archivo arrastrado.")
+        }
+
+        return (prepared, nil)
     }
 }
 
@@ -54,6 +319,10 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     @Published var downloadToast: WebDownloadToast?
     @Published var popupWebView: WKWebView? = nil
     @Published var pdfPreviewPayload: PDFPreviewPayload? = nil
+    @Published var isFileDragHovering = false
+    @Published var draggedFileNames: [String] = []
+    @Published var isPreparingDroppedFiles = false
+    @Published var fileDropErrorMessage: String? = nil
     @Published private(set) var isLoadedInMemory = false
     @Published private(set) var isSuspended = false
     @Published private(set) var isPrivacyModeEnabled = false
@@ -78,6 +347,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     private var pendingPdfPreviewUntil: Date? = nil
     private var hiddenDownloadPopups: [ObjectIdentifier: WKWebView] = [:]
     private var downloadToastDismissTask: Task<Void, Never>?
+    private var fileDropErrorDismissTask: Task<Void, Never>?
 
     private static let notificationBridgeScript = """
     (function() {
@@ -658,10 +928,21 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         let webView = OrganizaWKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15"
         webView.allowsBackForwardNavigationGestures = true
+        webView.ensureFileDragTypesRegistered()
         self.webView = webView
         self.currentURLString = initialURL
 
         super.init()
+
+        webView.onFileDragStateChanged = { [weak self] hovering, names in
+            guard let self else { return }
+            self.isFileDragHovering = hovering
+            self.draggedFileNames = names
+        }
+        webView.onPreparedFilesDropped = { [weak self] files, errorMsg in
+            guard let self else { return }
+            self.handlePreparedFilesDropped(files, errorMessage: errorMsg)
+        }
 
         let weakHandler = WeakScriptMessageHandler(delegate: self)
         contentController.add(weakHandler, name: "organizaNotify")
@@ -1363,53 +1644,194 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
       if (window.__organizaChatInteractionInstalled) return;
       window.__organizaChatInteractionInstalled = true;
 
-      // Single-click chat switch normalizer
-      let lastPointerRow = null;
-      let lastPointerAt = 0;
+      const ROW_SELECTOR = '#pane-side [role="row"], #pane-side [role="listitem"], #pane-side [data-testid="cell-frame-container"]';
+      let pendingInteraction = null;
+      let suppressCaptureUntil = 0;
 
-      function currentActiveHeaderTitle() {
-        const node = document.querySelector('#main header span[title], #main header [dir="auto"], #main header h1');
-        return node ? (node.getAttribute('title') || node.textContent || '').trim().toLowerCase() : '';
+      function findChatRow(el) {
+        if (!el || !el.closest) return null;
+        return (
+          el.closest('#pane-side [role="row"]') ||
+          el.closest('#pane-side [role="listitem"]') ||
+          el.closest('#pane-side [data-testid="cell-frame-container"]')
+        );
+      }
+
+      function isNestedActionControl(target, row) {
+        if (!target || !target.closest || !row) return false;
+        const control = target.closest(
+          'button, [aria-haspopup="menu"], [data-testid="chat-menu"], [data-icon="down"], [data-icon="chevron"], [data-icon="ic-chevron-down-menu"]'
+        );
+        return Boolean(control && row.contains(control) && control !== row);
+      }
+
+      function chatHeaderSignature() {
+        const header = document.querySelector('#main header');
+        if (!header) return '';
+        return (header.innerText || header.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 140)
+          .toLowerCase();
+      }
+
+      function isRowSelected(row) {
+        if (!row || !row.isConnected) return false;
+        if (row.getAttribute('aria-selected') === 'true') return true;
+        return Boolean(row.querySelector('[aria-selected="true"]'));
       }
 
       function rowTitleText(row) {
         if (!row) return '';
-        const node = row.querySelector('span[title], [dir="auto"][title]');
-        return node ? (node.getAttribute('title') || node.textContent || '').trim().toLowerCase() : '';
+        const titleNode = row.querySelector('span[title], [dir="auto"][title]');
+        if (titleNode) {
+          const txt = (titleNode.getAttribute('title') || titleNode.textContent || '').trim();
+          if (txt) return txt.toLowerCase();
+        }
+        const fallback = row.querySelector('span[dir="auto"], div[dir="auto"]');
+        return fallback ? (fallback.textContent || '').trim().toLowerCase() : '';
+      }
+
+      function resolveLiveRow(originalRow, originalTitle, x, y) {
+        if (originalRow && originalRow.isConnected) return originalRow;
+        try {
+          const hit = document.elementFromPoint(x, y);
+          const fromPoint = findChatRow(hit);
+          if (fromPoint) return fromPoint;
+        } catch (e) {}
+        if (originalTitle) {
+          const rows = document.querySelectorAll(ROW_SELECTOR);
+          for (let i = 0; i < rows.length; i++) {
+            if (rowTitleText(rows[i]) === originalTitle) {
+              return rows[i];
+            }
+          }
+        }
+        return null;
+      }
+
+      function findBestClickTarget(row, originalTarget, x, y) {
+        if (!row || !row.isConnected) return null;
+        const inner =
+          row.querySelector('[data-testid="cell-frame-container"]') ||
+          row.querySelector('[role="gridcell"] [tabindex]') ||
+          row.querySelector('[role="gridcell"]') ||
+          row.querySelector('[tabindex]');
+        if (inner && inner.isConnected) return inner;
+        if (originalTarget && originalTarget.isConnected && row.contains(originalTarget)) {
+          return originalTarget;
+        }
+        try {
+          const atPoint = document.elementFromPoint(x, y);
+          if (atPoint && row.contains(atPoint)) return atPoint;
+        } catch (e) {}
+        return row;
+      }
+
+      function hasChatSwitched(interaction) {
+        const liveRow = resolveLiveRow(interaction.row, interaction.title, interaction.x, interaction.y);
+        if (liveRow && isRowSelected(liveRow)) return true;
+        const afterSelected = document.querySelector('#pane-side [aria-selected="true"]');
+        if (afterSelected && afterSelected !== interaction.beforeSelected) return true;
+        const afterHeader = chatHeaderSignature();
+        if (afterHeader && afterHeader !== interaction.beforeHeader) return true;
+        return false;
+      }
+
+      function dispatchFullClick(target, x, y) {
+        if (!target || !target.isConnected) return;
+        suppressCaptureUntil = Date.now() + 90;
+        const base = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: window,
+          clientX: x,
+          clientY: y,
+          button: 0,
+          detail: 1
+        };
+        try {
+          if (typeof PointerEvent === 'function') {
+            target.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 1 }, base)));
+          }
+          target.dispatchEvent(new MouseEvent('mousedown', Object.assign({ buttons: 1 }, base)));
+          if (typeof PointerEvent === 'function') {
+            target.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 0 }, base)));
+          }
+          target.dispatchEvent(new MouseEvent('mouseup', Object.assign({ buttons: 0 }, base)));
+          target.dispatchEvent(new MouseEvent('click', Object.assign({ buttons: 0 }, base)));
+        } catch (e) {
+          try { target.click(); } catch (err) {}
+        }
       }
 
       document.addEventListener('pointerdown', function(ev) {
         try {
-          if (ev.button !== 0) return;
-          const row = ev.target && ev.target.closest
-            ? ev.target.closest('#pane-side [role="row"], #pane-side [data-testid="cell-frame-container"], #pane-side [role="listitem"]')
-            : null;
-          if (!row) return;
+          if (!ev.isTrusted || ev.button !== 0) return;
+          if (Date.now() < suppressCaptureUntil) return;
+          const row = findChatRow(ev.target);
+          if (!row || isNestedActionControl(ev.target, row)) return;
 
           if (!document.hasFocus()) {
             try { window.focus(); } catch (e) {}
           }
 
-          const targetTitle = rowTitleText(row);
-          const beforeHeader = currentActiveHeaderTitle();
-          if (!targetTitle || targetTitle === beforeHeader) return;
+          pendingInteraction = {
+            row: row,
+            title: rowTitleText(row),
+            target: ev.target,
+            x: ev.clientX,
+            y: ev.clientY,
+            beforeHeader: chatHeaderSignature(),
+            beforeSelected: document.querySelector('#pane-side [aria-selected="true"]'),
+            wasAlreadySelected: isRowSelected(row),
+            sawClick: false,
+            downAt: Date.now()
+          };
+        } catch (e) {}
+      }, true);
 
-          const now = Date.now();
-          if (lastPointerRow === row && now - lastPointerAt < 350) return;
-          lastPointerRow = row;
-          lastPointerAt = now;
+      document.addEventListener('click', function(ev) {
+        try {
+          if (!ev.isTrusted || !pendingInteraction) return;
+          if (Date.now() - pendingInteraction.downAt > 1400) return;
+          const row = findChatRow(ev.target);
+          if (row && (row === pendingInteraction.row || rowTitleText(row) === pendingInteraction.title)) {
+            pendingInteraction.sawClick = true;
+          }
+        } catch (e) {}
+      }, true);
 
+      document.addEventListener('pointerup', function(ev) {
+        try {
+          if (!ev.isTrusted || ev.button !== 0 || !pendingInteraction) return;
+          const interaction = pendingInteraction;
+          pendingInteraction = null;
+
+          if (Date.now() - interaction.downAt > 1400) return;
+          if (Math.hypot(ev.clientX - interaction.x, ev.clientY - interaction.y) > 22) return;
+          if (interaction.wasAlreadySelected) return;
+
+          const firstDelay = interaction.sawClick ? 85 : 28;
           setTimeout(function() {
             try {
-              const afterHeader = currentActiveHeaderTitle();
-              if (afterHeader !== beforeHeader && afterHeader.includes(targetTitle)) return;
-              if (afterHeader === targetTitle) return;
-              const clickTarget = row.querySelector('[data-testid="cell-frame-container"], [role="gridcell"], [tabindex]') || row;
-              clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-              clickTarget.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
-              clickTarget.click();
+              if (hasChatSwitched(interaction)) return;
+              const liveRow = resolveLiveRow(interaction.row, interaction.title, interaction.x, interaction.y);
+              if (!liveRow) return;
+              const target = findBestClickTarget(liveRow, interaction.target, interaction.x, interaction.y);
+              dispatchFullClick(target || liveRow, interaction.x, interaction.y);
+
+              setTimeout(function() {
+                try {
+                  if (hasChatSwitched(interaction)) return;
+                  const retryRow = resolveLiveRow(liveRow, interaction.title, interaction.x, interaction.y);
+                  if (!retryRow) return;
+                  dispatchFullClick(retryRow, interaction.x, interaction.y);
+                } catch (e) {}
+              }, 110);
             } catch (e) {}
-          }, 115);
+          }, firstDelay);
         } catch (e) {}
       }, true);
     })();
@@ -1487,6 +1909,200 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
     func dismissDownloadToast() {
         downloadToastDismissTask?.cancel()
         downloadToast = nil
+    }
+
+    func dismissFileDropError() {
+        fileDropErrorDismissTask?.cancel()
+        fileDropErrorMessage = nil
+    }
+
+    private func showFileDropError(_ message: String) {
+        fileDropErrorMessage = message
+        fileDropErrorDismissTask?.cancel()
+        fileDropErrorDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.fileDropErrorMessage = nil
+        }
+    }
+
+    private func handlePreparedFilesDropped(_ files: [PreparedDropFile], errorMessage: String?) {
+        if let errorMessage, files.isEmpty {
+            showFileDropError(errorMessage)
+            return
+        }
+        guard !files.isEmpty, hasStartedInitialLoad, !isSuspended else { return }
+
+        dismissFileDropError()
+        isPreparingDroppedFiles = true
+
+        let encodedPayloads: [[String: String]] = files.map { file in
+            [
+                "name": file.filename,
+                "mimeType": file.mimeType,
+                "base64": file.data.base64EncodedString()
+            ]
+        }
+
+        let script = #"""
+        const mainEl = document.querySelector('#main');
+        if (!mainEl) {
+          return { ok: false, message: 'Abre un chat primero para enviar el archivo.' };
+        }
+
+        function decodeBase64ToBytes(b64) {
+          const bin = atob(b64);
+          const len = bin.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          return bytes;
+        }
+
+        const dt = new DataTransfer();
+        const builtFiles = [];
+        for (let i = 0; i < files.length; i++) {
+          const item = files[i];
+          const bytes = decodeBase64ToBytes(item.base64);
+          const f = new File([bytes], item.name, {
+            type: item.mimeType || 'application/octet-stream',
+            lastModified: Date.now()
+          });
+          dt.items.add(f);
+          builtFiles.push(f);
+        }
+        try {
+          dt.effectAllowed = 'all';
+          dt.dropEffect = 'copy';
+        } catch (e) {}
+
+        function isPreviewOpen() {
+          if (document.querySelector('[data-testid="media-editor-root"], [data-testid="media-preview"], [data-testid="document-preview"], [data-testid="send"], [aria-label*="comentario" i], [aria-label*="caption" i]')) {
+            return true;
+          }
+          const sendBtns = document.querySelectorAll(
+            'span[data-icon="send"], span[data-icon="wds-ic-send-filled"], button[aria-label*="Enviar" i], button[aria-label*="Send" i], [role="button"][aria-label*="Enviar" i], [role="button"][aria-label*="Send" i]'
+          );
+          for (let i = 0; i < sendBtns.length; i++) {
+            if (!sendBtns[i].closest('#main footer')) return true;
+          }
+          return false;
+        }
+
+        function makeDragEvent(type, x, y, dataTransfer) {
+          const ev = new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            clientX: x,
+            clientY: y,
+            dataTransfer: dataTransfer
+          });
+          try {
+            if (!ev.dataTransfer || !ev.dataTransfer.files || ev.dataTransfer.files.length !== dataTransfer.files.length) {
+              Object.defineProperty(ev, 'dataTransfer', { get: () => dataTransfer });
+            }
+          } catch (e) {}
+          return ev;
+        }
+
+        const rect = mainEl.getBoundingClientRect();
+        const cx = Math.round(rect.left + rect.width * 0.5);
+        const cy = Math.round(rect.top + rect.height * 0.45);
+        const initialTarget = document.elementFromPoint(cx, cy) || mainEl;
+
+        initialTarget.dispatchEvent(makeDragEvent('dragenter', cx, cy, dt));
+        initialTarget.dispatchEvent(makeDragEvent('dragover', cx, cy, dt));
+
+        await new Promise((resolve) => setTimeout(resolve, 70));
+
+        const dropZone =
+          document.querySelector('[data-testid="media-editor-drop-area"], [data-testid="drag-drop-area"], [data-testid*="drop-zone"]') ||
+          document.elementFromPoint(cx, cy) ||
+          mainEl;
+
+        dropZone.dispatchEvent(makeDragEvent('dragover', cx, cy, dt));
+        dropZone.dispatchEvent(makeDragEvent('drop', cx, cy, dt));
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 110));
+          if (isPreviewOpen()) {
+            return { ok: true, method: 'drop' };
+          }
+        }
+
+        try {
+          mainEl.dispatchEvent(makeDragEvent('dragleave', cx, cy, dt));
+          document.dispatchEvent(makeDragEvent('dragend', cx, cy, dt));
+        } catch (e) {}
+
+        function pickBestFileInput() {
+          const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+          if (inputs.length === 0) return null;
+          const allMedia = builtFiles.length > 0 && builtFiles.every((f) => /^(image|video)\//i.test(f.type));
+          if (allMedia) {
+            const mediaInput = inputs.find((inp) => (inp.getAttribute('accept') || '').includes('image'));
+            if (mediaInput) return mediaInput;
+          }
+          const docInput = inputs.find((inp) => {
+            const acc = (inp.getAttribute('accept') || '').trim();
+            return acc === '*' || acc === '*/*' || (!acc.includes('image') && !acc.includes('video'));
+          });
+          return docInput || inputs[inputs.length - 1];
+        }
+
+        let targetInput = pickBestFileInput();
+        if (!targetInput) {
+          const attachBtn = document.querySelector(
+            '#main footer button[aria-label*="Adjuntar" i], #main footer button[aria-label*="Attach" i], #main footer [data-testid="attach-menu-plus"], #main footer span[data-icon="plus"], #main footer span[data-icon="plus-rounded"], #main footer span[data-icon="clip"]'
+          );
+          if (attachBtn) {
+            const clickable = attachBtn.closest('button, [role="button"]') || attachBtn;
+            clickable.click();
+            await new Promise((resolve) => setTimeout(resolve, 170));
+            targetInput = pickBestFileInput();
+          }
+        }
+
+        if (!targetInput) {
+          return { ok: false, message: 'No se pudo adjuntar el archivo automáticamente; usa el botón + del chat.' };
+        }
+
+        const inputDt = new DataTransfer();
+        for (let i = 0; i < builtFiles.length; i++) {
+          inputDt.items.add(builtFiles[i]);
+        }
+        targetInput.files = inputDt.files;
+        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+        targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+        return { ok: true, method: 'input' };
+        """#
+
+        webView.callAsyncJavaScript(
+            script,
+            arguments: ["files": encodedPayloads],
+            in: nil,
+            in: .page
+        ) { [weak self] result in
+            guard let self else { return }
+            self.isPreparingDroppedFiles = false
+            switch result {
+            case .success(let value):
+                if let dict = value as? [String: Any],
+                   let ok = dict["ok"] as? Bool,
+                   !ok {
+                    let msg = (dict["message"] as? String) ?? "No se pudo cargar el archivo en el chat."
+                    self.showFileDropError(msg)
+                } else if let errorMessage {
+                    self.showFileDropError(errorMessage)
+                }
+            case .failure(let error):
+                self.showFileDropError("No se pudo enviar el archivo al chat: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - WKNavigationDelegate
@@ -1870,6 +2486,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 final class WebViewHostContainerView: NSView {
     weak var hostedWebView: WKWebView?
     var shouldShowWebView: Bool = true
+    private var localMouseMonitor: Any?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1880,8 +2497,44 @@ final class WebViewHostContainerView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        if let monitor = localMouseMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    private func installMouseMonitorIfNeeded() {
+        guard localMouseMonitor == nil, window != nil else { return }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self,
+                  self.shouldShowWebView,
+                  let webView = self.hostedWebView,
+                  !webView.isHidden,
+                  let window = self.window,
+                  event.window === window,
+                  window.attachedSheet == nil,
+                  let hitView = window.contentView?.hitTest(event.locationInWindow),
+                  (hitView === webView || hitView.isDescendant(of: webView)) else {
+                return event
+            }
+            let responderView = window.firstResponder as? NSView
+            let alreadyFocused = responderView === webView || (responderView?.isDescendant(of: webView) == true)
+            if !alreadyFocused {
+                window.makeFirstResponder(webView)
+            }
+            return event
+        }
+    }
+
+    private func removeMouseMonitor() {
+        if let monitor = localMouseMonitor {
+            NSEvent.removeMonitor(monitor)
+            localMouseMonitor = nil
+        }
     }
 
     func attach(_ webView: WKWebView, isVisible: Bool) {
@@ -1905,6 +2558,7 @@ final class WebViewHostContainerView: NSView {
         }
 
         if isVisible && window != nil {
+            installMouseMonitorIfNeeded()
             needsLayout = true
             layoutSubtreeIfNeeded()
             ensureWebViewFirstResponder(webView)
@@ -1939,8 +2593,13 @@ final class WebViewHostContainerView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil, let webView = hostedWebView {
-            attach(webView, isVisible: shouldShowWebView)
+        if window != nil {
+            installMouseMonitorIfNeeded()
+            if let webView = hostedWebView {
+                attach(webView, isVisible: shouldShowWebView)
+            }
+        } else {
+            removeMouseMonitor()
         }
     }
 }
@@ -2144,9 +2803,95 @@ struct WebWorkspaceContainer: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(OrganizaTheme.canvasBg.opacity(0.96))
                 }
+
+                if controller.isFileDragHovering {
+                    ZStack {
+                        Color.black.opacity(0.32)
+
+                        VStack(spacing: 10) {
+                            Image(systemName: "arrow.down.doc.fill")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(OrganizaTheme.whatsappGreen)
+
+                            Text("Suelta para enviar en \(title)")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(OrganizaTheme.textPrimary)
+
+                            if !controller.draggedFileNames.isEmpty {
+                                Text(
+                                    controller.draggedFileNames.count == 1
+                                        ? controller.draggedFileNames[0]
+                                        : "\(controller.draggedFileNames.count) archivos seleccionados"
+                                )
+                                .font(.system(size: 12))
+                                .foregroundStyle(OrganizaTheme.textSecondary)
+                                .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 22)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                                .foregroundStyle(OrganizaTheme.whatsappGreen.opacity(0.85))
+                        )
+                        .shadow(color: Color.black.opacity(0.45), radius: 20, y: 8)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+                }
+
+                if controller.isPreparingDroppedFiles {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Preparando archivo…")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(OrganizaTheme.textPrimary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(OrganizaTheme.borderStrong, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+                    .padding(.top, 14)
+                    .allowsHitTesting(false)
+                }
             }
 
-            if let toast = controller.downloadToast {
+            if let dropError = controller.fileDropErrorMessage {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Color.orange)
+
+                    Text(dropError)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(OrganizaTheme.textPrimary)
+                        .lineLimit(2)
+
+                    Button {
+                        controller.dismissFileDropError()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(OrganizaTheme.textSecondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(OrganizaTheme.borderStrong, lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.45), radius: 16, y: 6)
+                .padding(16)
+            } else if let toast = controller.downloadToast {
                 HStack(spacing: 10) {
                     Image(systemName: toast.errorMessage != nil ? "exclamationmark.triangle.fill" : (toast.isCompleted ? "checkmark.circle.fill" : "arrow.down.circle.fill"))
                         .font(.system(size: 15))

@@ -2,7 +2,6 @@ import {
   isValidAccountColor,
   QuickReplyScope,
   QuickReplyTemplate,
-  WorkspaceNote,
   WorkspaceState,
 } from './types';
 
@@ -38,7 +37,6 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
   },
   privacyMode: false,
   quickReplies: DEFAULT_QUICK_REPLIES,
-  notes: [],
 };
 
 function isValidQuickReplyScope(value: unknown): value is QuickReplyScope {
@@ -67,48 +65,6 @@ function sanitizeQuickReplies(raw: unknown): QuickReplyTemplate[] {
     const scope = isValidQuickReplyScope(obj.scope) ? obj.scope : 'all';
     if (!title || !body) continue;
     result.push({id, title, body, scope});
-  }
-  return result;
-}
-
-function sanitizeNotes(raw: unknown): WorkspaceNote[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const result: WorkspaceNote[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const obj = item as Record<string, unknown>;
-    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
-    const id = /^[a-zA-Z0-9_-]{1,128}$/.test(rawId)
-      ? rawId
-      : `note_${result.length + 1}`;
-    const text = typeof obj.text === 'string' ? obj.text.trim().slice(0, 1000) : '';
-    if (!text) continue;
-    const contactName =
-      typeof obj.contactName === 'string' ? obj.contactName.trim().slice(0, 120) : '';
-    const scope = isValidQuickReplyScope(obj.scope) ? obj.scope : 'all';
-    const isDone = Boolean(obj.isDone);
-    const rawReminder =
-      typeof obj.reminderAtMs === 'number' && Number.isFinite(obj.reminderAtMs)
-        ? Math.trunc(obj.reminderAtMs)
-        : 0;
-    const reminderAtMs = Math.max(0, Math.min(4102444800000, rawReminder));
-    const reminderFired = Boolean(obj.reminderFired);
-    const updatedAtMs =
-      typeof obj.updatedAtMs === 'number' && Number.isFinite(obj.updatedAtMs)
-        ? Math.trunc(obj.updatedAtMs)
-        : Date.now();
-    result.push({
-      id,
-      text,
-      contactName,
-      scope,
-      isDone,
-      reminderAtMs,
-      reminderFired,
-      updatedAtMs,
-    });
   }
   return result;
 }
@@ -144,7 +100,6 @@ function sanitizeSettings(raw: Partial<WorkspaceState> | null): WorkspaceState {
     },
     privacyMode: Boolean(raw?.privacyMode),
     quickReplies: sanitizeQuickReplies(raw?.quickReplies),
-    notes: sanitizeNotes(raw?.notes),
   };
 }
 

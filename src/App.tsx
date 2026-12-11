@@ -1,22 +1,17 @@
 import {useEffect, useRef, useState} from 'react';
-import {onAuthStateChanged, signOut, User} from 'firebase/auth';
 import {
   Bell,
   BellOff,
   Check,
-  Copy,
   Download,
   ExternalLink,
   EyeOff,
-  LogOut,
   Menu,
   X,
 } from 'lucide-react';
 import {
-  CloudSyncAppIcon,
   GlobalSearchAppIcon,
   NewChatAppIcon,
-  NotesAppIcon,
   PrivacyAppIcon,
   QuickRepliesAppIcon,
   SettingsAppIcon,
@@ -25,27 +20,15 @@ import {
 import {CodemagicModal} from './components/CodemagicModal';
 import {GlobalSearchModal} from './components/GlobalSearchModal';
 import {NewChatModal} from './components/NewChatModal';
-import {NotesModal} from './components/NotesModal';
 import {QuickRepliesModal} from './components/QuickRepliesModal';
-import {auth, signInWithGoogleWorkspace} from './firebase';
-import {
-  deleteNoteRemote,
-  deleteQuickReplyRemote,
-  ensureUserBootstrap,
-  LIMITS,
-  saveNoteRemote,
-  saveQuickReplyRemote,
-  saveSettingsRemote,
-  subscribeWorkspace,
-} from './firestoreSync';
 import {loadWorkspace, saveWorkspace} from './storage';
 import {
   ACCOUNT_COLOR_OPTIONS,
   AccountColorKey,
   getAccountColorMeta,
+  LIMITS,
   QuickReplyTemplate,
   TabId,
-  WorkspaceNote,
   WorkspaceSettings,
   WorkspaceState,
 } from './types';
@@ -58,21 +41,6 @@ const SESSION_UUIDS: Record<TabId, string> = {
   whatsapp3: 'A0000001-0000-0000-0000-000000000005',
 };
 
-function buildMacSyncPayload(user: User): string {
-  const raw = user.toJSON() as {stsTokenManager?: {refreshToken?: string}};
-  const token =
-    user.refreshToken ||
-    raw.stsTokenManager?.refreshToken ||
-    (user as unknown as {stsTokenManager?: {refreshToken?: string}}).stsTokenManager?.refreshToken ||
-    '';
-  return JSON.stringify({
-    refreshToken: token,
-    uid: user.uid,
-    email: user.email || '',
-    displayName: user.displayName || '',
-  });
-}
-
 export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
   const [activeTab, setActiveTab] = useState<TabId>('whatsapp1');
@@ -84,27 +52,13 @@ export default function App() {
     whatsapp3: 0,
   });
 
-  // Firebase Auth state
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [macCodeModalOpen, setMacCodeModalOpen] = useState(false);
-  const macCodeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const isMacAuthMode =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('macos_auth') === '1';
-
   // Settings & feature modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [quickRepliesOpen, setQuickRepliesOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
   const [draftSettings, setDraftSettings] = useState<WorkspaceSettings>(workspace.settings);
   const [floatingPreviewTab, setFloatingPreviewTab] = useState<TabId | null>(null);
-  const [dueNoteAlert, setDueNoteAlert] = useState<WorkspaceNote | null>(null);
   const floatingPreviewTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -127,96 +81,11 @@ export default function App() {
       } else if (key === 'r') {
         event.preventDefault();
         setQuickRepliesOpen((open) => !open);
-      } else if (key === 'l') {
-        event.preventDefault();
-        setNotesOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (!authReady || !user) return;
-
-    let active = true;
-    let unsubscribeFirestore: (() => void) | null = null;
-
-    void (async () => {
-      await ensureUserBootstrap(user, workspace.settings);
-      if (!active) return;
-
-      unsubscribeFirestore = subscribeWorkspace(user.uid, {
-        onSettings: (settings) => {
-          setWorkspace((prev) => ({...prev, settings}));
-        },
-        onQuickReplies: (quickReplies) => {
-          setWorkspace((prev) => ({...prev, quickReplies}));
-        },
-        onNotes: (notes) => {
-          setWorkspace((prev) => ({...prev, notes}));
-        },
-      });
-    })();
-
-    return () => {
-      active = false;
-      if (unsubscribeFirestore) {
-        unsubscribeFirestore();
-      }
-    };
-  }, [authReady, user]);
-
-  useEffect(() => {
-    const checkDueReminders = () => {
-      const now = Date.now();
-      const due = workspace.notes.find(
-        (n) => !n.isDone && !n.reminderFired && n.reminderAtMs > 0 && n.reminderAtMs <= now,
-      );
-      if (!due) return;
-
-      const updated: WorkspaceNote = {...due, reminderFired: true, updatedAtMs: now};
-      setWorkspace((prev) => ({
-        ...prev,
-        notes: prev.notes.map((item) => (item.id === updated.id ? updated : item)),
-      }));
-      if (user) {
-        void saveNoteRemote(user.uid, updated);
-      }
-      setDueNoteAlert(updated);
-      window.setTimeout(() => {
-        setDueNoteAlert((curr) => (curr?.id === updated.id ? null : curr));
-      }, 6500);
-    };
-
-    checkDueReminders();
-    const timer = window.setInterval(checkDueReminders, 10000);
-    return () => window.clearInterval(timer);
-  }, [workspace.notes, user]);
-
-  useEffect(() => {
-    if (!isMacAuthMode || !authReady || !user) return;
-    const refreshToken =
-      user.refreshToken ||
-      (user as unknown as {stsTokenManager?: {refreshToken?: string}}).stsTokenManager?.refreshToken;
-    if (!refreshToken) return;
-
-    const params = new URLSearchParams({
-      refreshToken,
-      uid: user.uid,
-      email: user.email || '',
-      displayName: user.displayName || '',
-    });
-    window.location.href = `whatsappplus://auth?${params.toString()}`;
-  }, [isMacAuthMode, authReady, user]);
 
   const tabLabel = (id: TabId): string => {
     switch (id) {
@@ -262,40 +131,6 @@ export default function App() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setAuthError(null);
-    setAuthBusy(true);
-    try {
-      await signInWithGoogleWorkspace();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    setAuthError(null);
-    await signOut(auth);
-  };
-
-  const copyMacSyncPayload = async () => {
-    if (!user) return;
-    const payload = buildMacSyncPayload(user);
-    try {
-      await navigator.clipboard.writeText(payload);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2200);
-    } catch {
-      setMacCodeModalOpen(true);
-    }
-  };
-
-  const openMacSyncCodeModal = () => {
-    setMacCodeModalOpen(true);
-    void copyMacSyncPayload();
-  };
-
   const updateAccountLabel = (tab: TabId, value: string) => {
     const fallback = `WhatsApp ${tabSlotNumber(tab)}`;
     const nextValue = value.trim().slice(0, LIMITS.LABEL_MAX) || fallback;
@@ -306,9 +141,6 @@ export default function App() {
       ...(tab === 'whatsapp3' ? {whatsapp3Label: nextValue} : {}),
     };
     setWorkspace((prev) => ({...prev, settings: nextSettings}));
-    if (user) {
-      void saveSettingsRemote(user.uid, nextSettings);
-    }
   };
 
   const updateAccountColor = (tab: TabId, color: AccountColorKey) => {
@@ -319,9 +151,6 @@ export default function App() {
       ...(tab === 'whatsapp3' ? {whatsapp3Color: color} : {}),
     };
     setWorkspace((prev) => ({...prev, settings: nextSettings}));
-    if (user) {
-      void saveSettingsRemote(user.uid, nextSettings);
-    }
   };
 
   const toggleAccountDnd = (tab: TabId) => {
@@ -333,9 +162,6 @@ export default function App() {
       ...(tab === 'whatsapp3' ? {whatsapp3Dnd: nextDnd} : {}),
     };
     setWorkspace((prev) => ({...prev, settings: nextSettings}));
-    if (user) {
-      void saveSettingsRemote(user.uid, nextSettings);
-    }
   };
 
   const togglePrivacyMode = () => {
@@ -351,9 +177,6 @@ export default function App() {
       next.sort((a, b) => a.title.localeCompare(b.title));
       return {...prev, quickReplies: next};
     });
-    if (user) {
-      void saveQuickReplyRemote(user.uid, reply);
-    }
   };
 
   const handleDeleteQuickReply = (id: string) => {
@@ -361,50 +184,6 @@ export default function App() {
       ...prev,
       quickReplies: prev.quickReplies.filter((item) => item.id !== id),
     }));
-    if (user) {
-      void deleteQuickReplyRemote(user.uid, id);
-    }
-  };
-
-  const sortNotesList = (list: WorkspaceNote[]): WorkspaceNote[] =>
-    [...list].sort((a, b) => {
-      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
-      if (a.reminderAtMs > 0 && b.reminderAtMs > 0) return a.reminderAtMs - b.reminderAtMs;
-      if (a.reminderAtMs > 0) return -1;
-      if (b.reminderAtMs > 0) return 1;
-      return b.updatedAtMs - a.updatedAtMs;
-    });
-
-  const handleSaveNote = (note: WorkspaceNote) => {
-    setWorkspace((prev) => {
-      const exists = prev.notes.some((item) => item.id === note.id);
-      const next = exists
-        ? prev.notes.map((item) => (item.id === note.id ? note : item))
-        : [...prev.notes, note];
-      return {...prev, notes: sortNotesList(next)};
-    });
-    if (user) {
-      void saveNoteRemote(user.uid, note);
-    }
-  };
-
-  const handleToggleNoteDone = (note: WorkspaceNote) => {
-    const updated: WorkspaceNote = {
-      ...note,
-      isDone: !note.isDone,
-      updatedAtMs: Date.now(),
-    };
-    handleSaveNote(updated);
-  };
-
-  const handleDeleteNote = (id: string) => {
-    setWorkspace((prev) => ({
-      ...prev,
-      notes: prev.notes.filter((item) => item.id !== id),
-    }));
-    if (user) {
-      void deleteNoteRemote(user.uid, id);
-    }
   };
 
   const saveSettings = (e: React.FormEvent) => {
@@ -424,9 +203,6 @@ export default function App() {
       whatsapp3Dnd: Boolean(draftSettings.whatsapp3Dnd),
     };
     setWorkspace((prev) => ({...prev, settings: cleaned}));
-    if (user) {
-      void saveSettingsRemote(user.uid, cleaned);
-    }
     setSettingsOpen(false);
   };
 
@@ -463,49 +239,6 @@ export default function App() {
     }));
   };
 
-  if (isMacAuthMode) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#16171a] p-6 text-[#f5f5f7]">
-        <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#1d1f23] p-6 text-center shadow-2xl">
-          <img
-            src="/whatsapp-plus-icon.png"
-            alt="WhatsApp +"
-            className="mx-auto mb-4 h-16 w-16 object-contain drop-shadow-lg"
-          />
-          <h1 className="text-lg font-semibold">Conectar WhatsApp + en tu Mac</h1>
-          <p className="mt-1.5 text-[13px] text-[#98989f]">
-            Inicia sesión con tu cuenta de Google para sincronizar tus 3 cuentas de WhatsApp entre Mac y Web.
-          </p>
-
-          {user ? (
-            <div className="mt-5 space-y-3">
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-300">
-                Sesión iniciada como {user.email}
-              </div>
-              <button
-                type="button"
-                onClick={openMacSyncCodeModal}
-                className="w-full rounded-lg bg-[#25D366] px-4 py-2 text-[13px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90"
-              >
-                {copiedCode ? 'Código copiado para Mac' : 'Ver / Copiar código de enlace para Mac'}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleGoogleSignIn}
-              className="mt-5 w-full rounded-lg bg-[#25D366] px-4 py-2.5 text-[13px] font-semibold text-[#0b1f12] transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {authBusy ? 'Conectando...' : 'Continuar con Google'}
-            </button>
-          )}
-          {authError && <p className="mt-3 text-[12px] text-red-400">{authError}</p>}
-        </div>
-      </div>
-    );
-  }
-
   const renderWhatsAppButton = (tab: TabId) => {
     const selected = activeTab === tab;
     const unread = unreadCounts[tab] ?? 0;
@@ -519,10 +252,11 @@ export default function App() {
         type="button"
         title={isMuted ? `${label} (No molestar activo)` : label}
         onClick={() => setActiveTab(tab)}
-        className={`relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 transition-all ${
+        style={selected ? {borderColor: `${colorMeta.hex}73`} : undefined}
+        className={`relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg border px-3.5 py-1.5 transition-all ${
           selected
-            ? 'bg-white/[0.13] text-[#f5f5f7] ring-1 ring-white/[0.16]'
-            : 'text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
+            ? 'bg-white/[0.13] text-[#f5f5f7]'
+            : 'border-transparent text-[#98989f] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
         }`}
       >
         <div className="relative mr-0.5 flex items-center justify-center">
@@ -548,12 +282,6 @@ export default function App() {
           <BellOff
             className="h-3.5 w-3.5 shrink-0 text-[#98989f]"
             aria-label="No molestar activo"
-          />
-        )}
-        {selected && (
-          <span
-            className="absolute -bottom-1 left-1/2 h-[2.5px] w-5 -translate-x-1/2 rounded-full"
-            style={{backgroundColor: colorMeta.hex}}
           />
         )}
       </button>
@@ -708,7 +436,7 @@ export default function App() {
                 })}
               </div>
               <p className="mt-2 text-[11.5px] text-[#98989f]">
-                Se sincroniza entre tus Macs al conectar Firebase.
+                Se guarda localmente en tu navegador.
               </p>
             </div>
 
@@ -891,24 +619,6 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setNotesOpen(true)}
-            title="Notas y recordatorios (⌘⇧L)"
-            className={`relative flex shrink-0 items-center justify-center rounded-lg p-1.5 transition-colors ${
-              notesOpen
-                ? 'bg-white/[0.13] ring-1 ring-white/[0.16]'
-                : 'hover:bg-white/[0.06]'
-            }`}
-          >
-            <NotesAppIcon className="h-5 w-5" active={notesOpen} />
-            {workspace.notes.some((n) => !n.isDone) && (
-              <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#FFD43B] px-1 text-[8.5px] font-bold leading-[13px] text-[#1f1600] tabular-nums ring-1 ring-[#1c1e22]">
-                {workspace.notes.filter((n) => !n.isDone).length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={togglePrivacyMode}
             title={
               workspace.privacyMode
@@ -926,29 +636,6 @@ export default function App() {
               <span className="hidden pr-1 md:inline">Privacidad</span>
             )}
           </button>
-
-          {user ? (
-            <button
-              type="button"
-              onClick={openMacSyncCodeModal}
-              title={`Conectado: ${user.email || ''} — Clic para obtener código para Mac`}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] text-[#d1d1d6] transition-colors hover:bg-white/[0.06]"
-            >
-              <CloudSyncAppIcon className="h-5 w-5" connected />
-              <span className="hidden lg:inline">Código Mac</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={authBusy}
-              title="Conectar cuenta Google / Firebase"
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[12px] text-[#98989f] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7] disabled:opacity-50"
-            >
-              <CloudSyncAppIcon className="h-5 w-5" connected={false} />
-              <span className="hidden sm:inline">{authBusy ? 'Conectando...' : 'Conectar'}</span>
-            </button>
-          )}
 
           <button
             type="button"
@@ -974,54 +661,29 @@ export default function App() {
       </header>
 
       {/* Floating macOS-style Notification Preview */}
-      {(floatingPreviewTab || dueNoteAlert) && (
+      {floatingPreviewTab && (
         <div className="pointer-events-none fixed right-4 top-16 z-50 w-full max-w-[360px] space-y-2.5">
-          {floatingPreviewTab && (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab(floatingPreviewTab);
-                setFloatingPreviewTab(null);
-              }}
-              className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-white/[0.15] bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
-            >
-              <WhatsAppAppIcon
-                className="h-10 w-10 shrink-0 drop-shadow"
-                colorKey={tabColor(floatingPreviewTab)}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
-                  {tabLabel(floatingPreviewTab)} · Rachel Furati
-                </div>
-                <div className="truncate text-[12.5px] text-[#d1d1d6]">
-                  4
-                </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab(floatingPreviewTab);
+              setFloatingPreviewTab(null);
+            }}
+            className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-white/[0.15] bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
+          >
+            <WhatsAppAppIcon
+              className="h-10 w-10 shrink-0 drop-shadow"
+              colorKey={tabColor(floatingPreviewTab)}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
+                {tabLabel(floatingPreviewTab)} · Rachel Furati
               </div>
-            </button>
-          )}
-          {dueNoteAlert && (
-            <button
-              type="button"
-              onClick={() => {
-                if (dueNoteAlert.scope !== 'all') {
-                  setActiveTab(dueNoteAlert.scope);
-                }
-                setDueNoteAlert(null);
-                setNotesOpen(true);
-              }}
-              className="pointer-events-auto flex w-full items-center gap-3.5 rounded-[20px] border border-[#FFD43B]/35 bg-[#2c2e33]/95 px-4 py-3 text-left shadow-[0_16px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:scale-[1.01]"
-            >
-              <NotesAppIcon className="h-10 w-10 shrink-0 drop-shadow" active />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-semibold tracking-tight text-white">
-                  Recordatorio{dueNoteAlert.contactName ? ` · ${dueNoteAlert.contactName}` : ''}
-                </div>
-                <div className="truncate text-[12.5px] text-[#d1d1d6]">
-                  {dueNoteAlert.text}
-                </div>
+              <div className="truncate text-[12.5px] text-[#d1d1d6]">
+                4
               </div>
-            </button>
-          )}
+            </div>
+          </button>
         </div>
       )}
 
@@ -1055,36 +717,6 @@ export default function App() {
             </div>
 
             <div className="mt-4 space-y-4">
-              <div className="rounded-lg border border-white/[0.08] bg-[#16171a] p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13px] font-medium">Sincronización Firebase</div>
-                    <div className="text-[11.5px] text-[#98989f]">
-                      {user ? user.email : 'Desconectado (solo almacenamiento local)'}
-                    </div>
-                  </div>
-                  {user ? (
-                    <button
-                      type="button"
-                      onClick={handleSignOut}
-                      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[12px] text-red-300 hover:bg-red-500/20"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      Salir
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleGoogleSignIn}
-                      disabled={authBusy}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[#25D366] px-3 py-1.5 text-[12px] font-semibold text-[#0b1f12] hover:opacity-90 disabled:opacity-50"
-                    >
-                      Conectar Google
-                    </button>
-                  )}
-                </div>
-              </div>
-
               <div className="space-y-3">
                 <div className="text-[12.5px] font-medium text-[#d1d1d6]">
                   Nombre, color y No molestar por cuenta
@@ -1202,59 +834,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Mac Link Code Modal */}
-      {macCodeModalOpen && user && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#1d1f23] p-5 text-[#f5f5f7] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h2 className="text-[15px] font-semibold">Código de enlace para Mac</h2>
-              <button
-                type="button"
-                onClick={() => setMacCodeModalOpen(false)}
-                className="rounded-lg p-1 text-[#98989f] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-3 text-[12.5px] text-[#98989f]">
-              Copia este código y pégalo en <strong className="text-[#f5f5f7]">WhatsApp + → Configuración → Enlazar</strong> en tu Mac:
-            </p>
-
-            <textarea
-              ref={macCodeTextareaRef}
-              readOnly
-              rows={4}
-              value={buildMacSyncPayload(user)}
-              onFocus={(e) => e.currentTarget.select()}
-              className="mt-3 w-full rounded-lg border border-white/10 bg-[#16171a] p-2.5 font-mono text-[11px] text-[#e5e5ea] outline-none"
-            />
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setMacCodeModalOpen(false)}
-                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-[12.5px] text-[#d1d1d6] hover:bg-white/[0.06]"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={copyMacSyncPayload}
-                className="flex items-center gap-1.5 rounded-lg bg-[#25D366] px-4 py-1.5 text-[12.5px] font-semibold text-[#0b1f12] hover:opacity-90"
-              >
-                {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedCode ? 'Copiado' : 'Copiar código'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <NewChatModal
         open={newChatOpen}
         initialTab={activeTab}
@@ -1281,26 +860,9 @@ export default function App() {
           whatsapp3: tabLabel('whatsapp3'),
         }}
         replies={workspace.quickReplies}
-        isCloudConnected={Boolean(user)}
         onClose={() => setQuickRepliesOpen(false)}
         onSaveReply={handleSaveQuickReply}
         onDeleteReply={handleDeleteQuickReply}
-      />
-
-      <NotesModal
-        open={notesOpen}
-        activeTab={activeTab}
-        accountLabels={{
-          whatsapp1: tabLabel('whatsapp1'),
-          whatsapp2: tabLabel('whatsapp2'),
-          whatsapp3: tabLabel('whatsapp3'),
-        }}
-        notes={workspace.notes}
-        isCloudConnected={Boolean(user)}
-        onClose={() => setNotesOpen(false)}
-        onSaveNote={handleSaveNote}
-        onToggleDone={handleToggleNoteDone}
-        onDeleteNote={handleDeleteNote}
       />
 
       <GlobalSearchModal
@@ -1316,13 +878,10 @@ export default function App() {
           whatsapp3: tabColor('whatsapp3'),
         }}
         unreadCounts={unreadCounts}
-        notes={workspace.notes}
         quickReplies={workspace.quickReplies}
         onClose={() => setGlobalSearchOpen(false)}
         onSelectTab={setActiveTab}
-        onOpenNotes={() => setNotesOpen(true)}
         onOpenQuickReplies={() => setQuickRepliesOpen(true)}
-        onToggleNoteDone={handleToggleNoteDone}
       />
 
       <CodemagicModal open={codemagicOpen} onClose={() => setCodemagicOpen(false)} />

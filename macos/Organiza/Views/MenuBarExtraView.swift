@@ -5,10 +5,6 @@ struct MenuBarExtraView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.openWindow) private var openWindow
 
-    private var pendingNotes: [WorkspaceNote] {
-        Array(store.notes.filter { !$0.isDone }.prefix(4))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
@@ -93,75 +89,6 @@ struct MenuBarExtraView: View {
             }
             .padding(8)
 
-            // Pending Notes & Reminders quick view
-            if !pendingNotes.isEmpty {
-                Rectangle()
-                    .fill(OrganizaTheme.border)
-                    .frame(height: 1)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Pendientes y recordatorios")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(OrganizaTheme.textSecondary)
-                        Spacer()
-                        Text("\(store.pendingNotesCount)")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(red: 1.0, green: 0.831, blue: 0.231))
-                    }
-                    .padding(.horizontal, 4)
-
-                    ForEach(pendingNotes) { note in
-                        HStack(spacing: 7) {
-                            Button {
-                                store.toggleNoteDone(note)
-                            } label: {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.32), lineWidth: 1.2)
-                                    .frame(width: 14, height: 14)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Marcar como completada")
-
-                            Button {
-                                store.activateOrOpenMainWindow(openWindow: openWindow)
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                    if !note.contactName.isEmpty {
-                                        store.jumpToNoteChat(note)
-                                    } else {
-                                        store.openNotesModal()
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(note.text)
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(OrganizaTheme.textPrimary)
-                                            .lineLimit(1)
-                                        if !note.contactName.isEmpty {
-                                            Text(note.contactName)
-                                                .font(.system(size: 9.5))
-                                                .foregroundStyle(OrganizaTheme.textSecondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    Spacer()
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3.5)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
-            }
-
             // Recent Downloads quick list
             if !store.downloadHistory.isEmpty {
                 Rectangle()
@@ -210,37 +137,26 @@ struct MenuBarExtraView: View {
                 .fill(OrganizaTheme.border)
                 .frame(height: 1)
 
-            // Quick Actions Grid (Buscar, Nuevo chat, Plantillas, Notas)
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    menuQuickButton(title: "Buscar", symbol: "magnifyingglass", help: "Buscador global (⌘⇧K)") {
-                        store.activateOrOpenMainWindow(openWindow: openWindow)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.openGlobalSearchModal()
-                        }
-                    }
-
-                    menuQuickButton(title: "Nuevo chat", symbol: "plus.bubble.fill", help: "Abrir chat sin guardar contacto (⌘⇧N)") {
-                        store.activateOrOpenMainWindow(openWindow: openWindow)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.openNewChatModal()
-                        }
+            // Quick Actions (Buscar, Nuevo chat, Plantillas)
+            HStack(spacing: 6) {
+                menuQuickButton(title: "Buscar", symbol: "magnifyingglass", help: "Buscador global (⌘⇧K)") {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openGlobalSearchModal()
                     }
                 }
 
-                HStack(spacing: 6) {
-                    menuQuickButton(title: "Plantillas", symbol: "bolt.fill", help: "Respuestas rápidas (⌘⇧R)") {
-                        store.activateOrOpenMainWindow(openWindow: openWindow)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.openQuickRepliesModal()
-                        }
+                menuQuickButton(title: "Nuevo chat", symbol: "plus.bubble.fill", help: "Abrir chat sin guardar contacto (⌘⇧N)") {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openNewChatModal()
                     }
+                }
 
-                    menuQuickButton(title: "Notas", symbol: "note.text", help: "Notas y recordatorios (⌘⇧L)") {
-                        store.activateOrOpenMainWindow(openWindow: openWindow)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.openNotesModal()
-                        }
+                menuQuickButton(title: "Plantillas", symbol: "bolt.fill", help: "Respuestas rápidas (⌘⇧R)") {
+                    store.activateOrOpenMainWindow(openWindow: openWindow)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.openQuickRepliesModal()
                     }
                 }
             }

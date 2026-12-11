@@ -92,10 +92,8 @@ enum UtilityBarAction {
     case globalSearch
     case newChat
     case quickReplies
-    case notes
     case privacyMode
     case downloads
-    case cloudSync
     case settings
 }
 
@@ -142,18 +140,6 @@ struct UtilityBarTileIcon: View {
                 symbolName: "bolt.fill",
                 symbolScale: 0.50
             )
-        case .notes:
-            GradientSymbolTileIcon(
-                size: size,
-                topColor: isActive
-                    ? Color(red: 1.000, green: 0.831, blue: 0.231)
-                    : Color(red: 0.345, green: 0.376, blue: 0.451),
-                bottomColor: isActive
-                    ? Color(red: 0.878, green: 0.569, blue: 0.000)
-                    : Color(red: 0.196, green: 0.216, blue: 0.263),
-                symbolName: "note.text",
-                symbolScale: 0.50
-            )
         case .privacyMode:
             GradientSymbolTileIcon(
                 size: size,
@@ -177,18 +163,6 @@ struct UtilityBarTileIcon: View {
                     : Color(red: 0.165, green: 0.212, blue: 0.282),
                 symbolName: "arrow.down.circle.fill",
                 symbolScale: 0.54
-            )
-        case .cloudSync:
-            GradientSymbolTileIcon(
-                size: size,
-                topColor: isActive
-                    ? Color(red: 0.220, green: 0.835, blue: 0.435)
-                    : Color(red: 0.290, green: 0.310, blue: 0.353),
-                bottomColor: isActive
-                    ? Color(red: 0.075, green: 0.608, blue: 0.259)
-                    : Color(red: 0.153, green: 0.165, blue: 0.192),
-                symbolName: isActive ? "icloud.and.arrow.down.fill" : "icloud.slash.fill",
-                symbolScale: 0.50
             )
         case .settings:
             GradientSymbolTileIcon(
