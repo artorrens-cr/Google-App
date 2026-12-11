@@ -41,20 +41,64 @@ final class OrganizaWKWebView: WKWebView {
     var onDragInteractionFocus: (@MainActor () -> Void)?
 
     private var isHandlingFileDrag = false
-    private var skipNextConcludeSuper = false
+    private var didInterceptCurrentDrag = false
     private static let maxTotalDropBytes = 80 * 1024 * 1024
 
-    func ensureFileDragTypesRegistered() {
-        var types = registeredDraggedTypes
-        let extra: [NSPasteboard.PasteboardType] = [
+    private static let requiredFileDragTypes: [NSPasteboard.PasteboardType] = {
+        var types: [NSPasteboard.PasteboardType] = [
             .fileURL,
             NSPasteboard.PasteboardType("NSFilenamesPboardType")
-        ] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
-
-        for type in extra where !types.contains(type) {
-            types.append(type)
+        ]
+        for promised in NSFilePromiseReceiver.readableDraggedTypes {
+            let type = NSPasteboard.PasteboardType(promised)
+            if !types.contains(type) {
+                types.append(type)
+            }
         }
-        registerForDraggedTypes(types)
+        return types
+    }()
+
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {
+        var merged = newTypes
+        for required in Self.requiredFileDragTypes where !merged.contains(required) {
+            merged.append(required)
+        }
+        super.registerForDraggedTypes(merged)
+    }
+
+    override func unregisterDraggedTypes() {
+        super.unregisterDraggedTypes()
+        super.registerForDraggedTypes(Self.requiredFileDragTypes)
+    }
+
+    func ensureFileDragTypesRegistered() {
+        registerForDraggedTypes(registeredDraggedTypes)
+        stripFileDragTypesFromSubviews()
+    }
+
+    private func stripFileDragTypesFromSubviews() {
+        let forbidden = Set(Self.requiredFileDragTypes)
+        func walk(_ view: NSView, depth: Int) {
+            guard depth <= 5 else { return }
+            for subview in view.subviews {
+                let current = subview.registeredDraggedTypes
+                if current.contains(where: { forbidden.contains($0) }) {
+                    let filtered = current.filter { !forbidden.contains($0) }
+                    if filtered.isEmpty {
+                        subview.unregisterDraggedTypes()
+                    } else {
+                        subview.registerForDraggedTypes(filtered)
+                    }
+                }
+                walk(subview, depth: depth + 1)
+            }
+        }
+        walk(self, depth: 0)
+    }
+
+    override func layout() {
+        super.layout()
+        stripFileDragTypesFromSubviews()
     }
 
     override func viewDidMoveToWindow() {
@@ -112,27 +156,33 @@ final class OrganizaWKWebView: WKWebView {
         guard !isHidden else { return [] }
         if Self.containsDraggedFiles(sender) {
             isHandlingFileDrag = true
-            skipNextConcludeSuper = false
+            didInterceptCurrentDrag = true
             onFileDragStateChanged?(true, Self.previewFileNames(from: sender))
             return .copy
         }
         isHandlingFileDrag = false
+        didInterceptCurrentDrag = false
         return super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !isHidden else { return [] }
         if isHandlingFileDrag || Self.containsDraggedFiles(sender) {
-            isHandlingFileDrag = true
+            if !isHandlingFileDrag {
+                isHandlingFileDrag = true
+                didInterceptCurrentDrag = true
+                onFileDragStateChanged?(true, Self.previewFileNames(from: sender))
+            }
             return .copy
         }
         return super.draggingUpdated(sender)
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        if isHandlingFileDrag {
+        if isHandlingFileDrag || didInterceptCurrentDrag {
             if let sender {
                 let loc = convert(sender.draggingLocation, from: nil)
-                if bounds.insetBy(dx: 3, dy: 3).contains(loc) {
+                if bounds.insetBy(dx: 2, dy: 2).contains(loc) {
                     return
                 }
             }
@@ -144,29 +194,34 @@ final class OrganizaWKWebView: WKWebView {
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
-        if isHandlingFileDrag {
+        if didInterceptCurrentDrag || isHandlingFileDrag {
             isHandlingFileDrag = false
+            didInterceptCurrentDrag = false
             onFileDragStateChanged?(false, [])
+            ensureFileDragTypesRegistered()
+            return
         }
         super.draggingEnded(sender)
+        ensureFileDragTypesRegistered()
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        if isHandlingFileDrag || Self.containsDraggedFiles(sender) {
+        if isHandlingFileDrag || didInterceptCurrentDrag || Self.containsDraggedFiles(sender) {
             isHandlingFileDrag = true
+            didInterceptCurrentDrag = true
             return true
         }
         return super.prepareForDragOperation(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard isHandlingFileDrag || Self.containsDraggedFiles(sender) else {
-            skipNextConcludeSuper = false
+        guard isHandlingFileDrag || didInterceptCurrentDrag || Self.containsDraggedFiles(sender) else {
+            didInterceptCurrentDrag = false
             return super.performDragOperation(sender)
         }
 
         isHandlingFileDrag = false
-        skipNextConcludeSuper = true
+        didInterceptCurrentDrag = true
         onFileDragStateChanged?(false, [])
         onDragInteractionFocus?()
 
@@ -250,8 +305,7 @@ final class OrganizaWKWebView: WKWebView {
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
-        if skipNextConcludeSuper || isHandlingFileDrag {
-            skipNextConcludeSuper = false
+        if didInterceptCurrentDrag || isHandlingFileDrag {
             isHandlingFileDrag = false
             onFileDragStateChanged?(false, [])
             return
@@ -1984,9 +2038,15 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
         let totalBytes = payload.files.reduce(0) { $0 + $1.data.count }
         let includeFileBytesInJS = totalBytes <= 35 * 1024 * 1024
-        let allMediaHint = payload.files.allSatisfy {
-            let mime = $0.mimeType.lowercased()
-            return mime.hasPrefix("image/") || mime.hasPrefix("video/")
+        let mediaExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "3gp", "m4v"]
+        let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp"]
+        let allMediaHint = payload.files.allSatisfy { file in
+            let ext = (file.filename as NSString).pathExtension.lowercased()
+            return mediaExtensions.contains(ext)
+        }
+        let allImagesHint = payload.files.allSatisfy { file in
+            let ext = (file.filename as NSString).pathExtension.lowercased()
+            return imageExtensions.contains(ext)
         }
 
         let encodedPayloads: [[String: String]] = includeFileBytesInJS
@@ -2000,6 +2060,10 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             : []
 
         let script = #"""
+        if (!files || files.length === 0) {
+          return { ok: false, message: 'El archivo supera 35 MB para arrastrar; adjúntalo usando el botón + del chat.' };
+        }
+
         const mainEl = document.querySelector('#main');
         if (!mainEl) {
           return { ok: false, message: 'Abre un chat primero para enviar el archivo.' };
@@ -2017,7 +2081,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
 
         function isAttachmentComposerOpen() {
           const explicitRoots = document.querySelectorAll(
-            '[data-testid="media-editor-root"], [data-testid="media-preview"], [data-testid="document-preview"], [data-testid="media-caption-input-container"]'
+            '[data-testid="media-editor-root"], [data-testid="media-preview"], [data-testid="document-preview"], [data-testid="media-caption-input-container"], span[data-icon="x-viewer"]'
           );
           for (let i = 0; i < explicitRoots.length; i++) {
             if (isVisibleEl(explicitRoots[i])) return true;
@@ -2034,7 +2098,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           }
 
           const sendNodes = document.querySelectorAll(
-            'span[data-icon="send"], span[data-icon="wds-ic-send-filled"], [data-testid="send"], button[aria-label="Enviar"], button[aria-label="Send"], [role="button"][aria-label="Enviar"], [role="button"][aria-label="Send"]'
+            'span[data-icon="send"], span[data-icon="wds-ic-send-filled"], [data-testid="send"], button[aria-label*="Enviar" i], button[aria-label*="Send" i], [role="button"][aria-label*="Enviar" i], [role="button"][aria-label*="Send" i]'
           );
           for (let i = 0; i < sendNodes.length; i++) {
             const node = sendNodes[i];
@@ -2046,7 +2110,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
 
         async function waitForPreview(maxMs) {
-          const step = 90;
+          const step = 75;
           const checks = Math.max(1, Math.ceil(maxMs / step));
           for (let i = 0; i < checks; i++) {
             await new Promise((resolve) => setTimeout(resolve, step));
@@ -2075,10 +2139,44 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           }));
         }
 
+        function triggerUIAction(target) {
+          if (!target) return;
+          const rect = target.getBoundingClientRect();
+          const x = rect.left + rect.width * 0.5;
+          const y = rect.top + rect.height * 0.5;
+          const base = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            clientX: x,
+            clientY: y,
+            button: 0,
+            detail: 1
+          };
+          try {
+            if (typeof PointerEvent === 'function') {
+              target.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 1 }, base)));
+            }
+            target.dispatchEvent(new MouseEvent('mousedown', Object.assign({ buttons: 1 }, base)));
+            if (typeof PointerEvent === 'function') {
+              target.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 0 }, base)));
+            }
+            target.dispatchEvent(new MouseEvent('mouseup', Object.assign({ buttons: 0 }, base)));
+            target.dispatchEvent(new MouseEvent('click', Object.assign({ buttons: 0 }, base)));
+          } catch (e) {
+            try { target.click(); } catch (err) {}
+          }
+        }
+
         function findAttachButton() {
           const selectors = [
             '#main footer button[aria-label*="Adjuntar" i]',
+            '#main footer [role="button"][aria-label*="Adjuntar" i]',
+            '#main footer button[title*="Adjuntar" i]',
             '#main footer button[aria-label*="Attach" i]',
+            '#main footer [role="button"][aria-label*="Attach" i]',
+            '#main footer button[title*="Attach" i]',
             '#main footer [data-testid="attach-menu-plus"]',
             '#main footer [data-testid="clip"]',
             '#main footer span[data-icon="plus-rounded"]',
@@ -2086,46 +2184,76 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             '#main footer span[data-icon="clip"]'
           ];
           for (let i = 0; i < selectors.length; i++) {
-            const el = document.querySelector(selectors[i]);
-            if (el) return el.closest('button, [role="button"]') || el;
+            const nodes = document.querySelectorAll(selectors[i]);
+            for (let j = 0; j < nodes.length; j++) {
+              const candidate = nodes[j].closest('button, [role="button"]') || nodes[j];
+              if (isVisibleEl(candidate)) return candidate;
+            }
           }
           return null;
         }
 
-        function findAttachMenuItemInput(preferMedia, candidateInputs) {
-          const menuLabels = preferMedia
-            ? /^(fotos\s*y\s*videos|photos\s*&\s*videos|fotos\s*e\s*vídeos|media)$/i
-            : /^(documento|document|documents|archivo)$/i;
+        function findInputNearMenuItem(el) {
+          if (!el) return null;
+          const direct = el.querySelector('input[type="file"]');
+          if (direct) return direct;
+          const row = el.closest('li, [role="menuitem"], [role="option"]');
+          if (row) {
+            const inRow = row.querySelector('input[type="file"]');
+            if (inRow) return inRow;
+          }
+          return null;
+        }
 
-          const menuButtons = document.querySelectorAll('li, [role="menuitem"], [role="button"], button');
-          for (let i = 0; i < menuButtons.length; i++) {
-            const btn = menuButtons[i];
-            if (!isVisibleEl(btn) || btn.closest('#pane-side') || btn.closest('#main header')) continue;
-            const txt = (btn.innerText || btn.textContent || btn.getAttribute('aria-label') || '').trim();
-            if (!txt || txt.length > 40) continue;
-            if (menuLabels.test(txt)) {
-              const nestedInput = btn.querySelector('input[type="file"]') ||
-                (btn.parentElement ? btn.parentElement.querySelector('input[type="file"]') : null);
-              if (nestedInput) return { input: nestedInput, button: btn };
+        function isDocAccept(acc) {
+          const normalized = (acc || '').trim().toLowerCase();
+          return normalized === '*' || normalized === '*/*';
+        }
+
+        function isMediaAccept(acc) {
+          const normalized = (acc || '').trim().toLowerCase();
+          return normalized.includes('image') && normalized.includes('video');
+        }
+
+        function findMenuChoice(preferMedia, newlyAddedInputs) {
+          const mediaRegex = /^(fotos\s*(y|&|e)\s*v[ií]deos|photos\s*(&|and)\s*videos)$/i;
+          const docRegex = /^(documento|document|documents|archivo)$/i;
+
+          const menuCandidates = document.querySelectorAll('li, [role="menuitem"], [role="option"], [role="button"], button');
+          let docMenuItem = null;
+          let mediaMenuItem = null;
+
+          for (let i = 0; i < menuCandidates.length; i++) {
+            const el = menuCandidates[i];
+            if (!isVisibleEl(el) || el.closest('#pane-side') || el.closest('#main header') || el.closest('#main footer') || el.closest('[data-id]')) {
+              continue;
+            }
+            const rawText = (el.innerText || el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+            if (!rawText || rawText.length > 36) continue;
+            if (mediaRegex.test(rawText) && !mediaMenuItem) {
+              mediaMenuItem = { button: el, input: findInputNearMenuItem(el) };
+            } else if (docRegex.test(rawText) && !docMenuItem) {
+              docMenuItem = { button: el, input: findInputNearMenuItem(el) };
             }
           }
 
-          if (candidateInputs && candidateInputs.length > 0) {
-            if (preferMedia) {
-              const mediaInput = candidateInputs.find((inp) => {
-                const acc = (inp.getAttribute('accept') || '').toLowerCase();
-                return acc.includes('image') && !acc.includes('webp');
-              }) || candidateInputs.find((inp) => (inp.getAttribute('accept') || '').toLowerCase().includes('image'));
-              if (mediaInput) return { input: mediaInput, button: mediaInput.closest('li, [role="menuitem"], [role="button"]') };
+          const strictMediaInput = newlyAddedInputs.find((inp) => isMediaAccept(inp.getAttribute('accept')));
+          const strictDocInput = newlyAddedInputs.find((inp) => isDocAccept(inp.getAttribute('accept')));
+
+          if (preferMedia) {
+            const mediaInput = (mediaMenuItem && mediaMenuItem.input) || strictMediaInput || null;
+            const mediaButton = (mediaMenuItem && mediaMenuItem.button) || (mediaInput ? mediaInput.closest('li, [role="menuitem"], [role="button"]') : null);
+            if (mediaInput || mediaButton) {
+              return { input: mediaInput, button: mediaButton };
             }
-            const docInput = candidateInputs.find((inp) => {
-              const acc = (inp.getAttribute('accept') || '').trim().toLowerCase();
-              return acc === '*' || acc === '*/*' || acc === '' || (!acc.includes('image') && !acc.includes('video') && !acc.includes('audio'));
-            });
-            if (docInput) return { input: docInput, button: docInput.closest('li, [role="menuitem"], [role="button"]') };
-            const last = candidateInputs[candidateInputs.length - 1];
-            return { input: last, button: last.closest('li, [role="menuitem"], [role="button"]') };
           }
+
+          const docInput = (docMenuItem && docMenuItem.input) || strictDocInput || null;
+          const docButton = (docMenuItem && docMenuItem.button) || (docInput ? docInput.closest('li, [role="menuitem"], [role="button"]') : null);
+          if (docInput || docButton) {
+            return { input: docInput, button: docButton };
+          }
+
           return { input: null, button: null };
         }
 
@@ -2133,7 +2261,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
           try {
             const attachBtn = findAttachButton();
             if (attachBtn && attachBtn.getAttribute('aria-expanded') === 'true') {
-              attachBtn.click();
+              triggerUIAction(attachBtn);
               return;
             }
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
@@ -2141,55 +2269,106 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
 
         function assignFilesToInput(input, fileList) {
+          if (!input) return false;
+          const targetFiles = (!input.multiple && fileList.length > 1) ? [fileList[0]] : fileList;
           const dt = new DataTransfer();
-          for (let i = 0; i < fileList.length; i++) {
-            dt.items.add(fileList[i]);
+          for (let i = 0; i < targetFiles.length; i++) {
+            dt.items.add(targetFiles[i]);
           }
+          let appendedTemporarily = false;
           try {
+            if (!input.isConnected && document.body) {
+              input.style.display = 'none';
+              document.body.appendChild(input);
+              appendedTemporarily = true;
+            }
+            try { input.value = ''; } catch (e) {}
             const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
             if (descriptor && typeof descriptor.set === 'function') {
               descriptor.set.call(input, dt.files);
             } else {
               input.files = dt.files;
             }
+            if (!input.files || input.files.length === 0) {
+              return false;
+            }
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
           } catch (e) {
-            input.files = dt.files;
+            return false;
+          } finally {
+            if (appendedTemporarily && input.parentNode) {
+              try { input.parentNode.removeChild(input); } catch (e) {}
+            }
           }
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
-        // Tier 1: Open + Attach menu and drive the real chat attachment input
+        // Tier 1: Open + Attach menu and drive the exact Documento / Fotos y videos input
         const existingInputs = new Set(document.querySelectorAll('input[type="file"]'));
         const attachBtn = findAttachButton();
-        let clickedAttachMenu = false;
+        let openedMenu = false;
         if (attachBtn) {
-          clickedAttachMenu = true;
-          attachBtn.click();
-          await new Promise((resolve) => setTimeout(resolve, 240));
+          if (attachBtn.getAttribute('aria-expanded') !== 'true') {
+            openedMenu = true;
+            triggerUIAction(attachBtn);
+          }
         }
 
-        const allInputsNow = Array.from(document.querySelectorAll('input[type="file"]'));
-        const newlyAddedInputs = allInputsNow.filter((inp) => !existingInputs.has(inp));
-        const attachChoice = findAttachMenuItemInput(
-          allMedia,
-          newlyAddedInputs.length > 0 ? newlyAddedInputs : allInputsNow
-        );
+        let newlyAddedInputs = [];
+        let attachChoice = { input: null, button: null };
+        for (let attempt = 0; attempt < 14; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          const allInputsNow = Array.from(document.querySelectorAll('input[type="file"]'));
+          newlyAddedInputs = allInputsNow.filter((inp) => !existingInputs.has(inp));
+          attachChoice = findMenuChoice(allMedia, newlyAddedInputs);
+          if (attachChoice.input || attachChoice.button) {
+            break;
+          }
+        }
 
-        if (attachChoice.input && builtFiles.length > 0) {
-          assignFilesToInput(attachChoice.input, builtFiles);
-          if (await waitForPreview(900)) {
+        if (attachChoice.input && assignFilesToInput(attachChoice.input, builtFiles)) {
+          if (await waitForPreview(1200)) {
             return { ok: true, method: 'input' };
           }
         }
 
-        if (clickedAttachMenu) {
-          dismissAttachMenuIfOpen();
-          await new Promise((resolve) => setTimeout(resolve, 100));
+        // Dynamic input interception if clicking the menu item creates/triggers a detached <input type="file">
+        if (attachChoice.button) {
+          let interceptedInput = null;
+          const origInputClick = HTMLInputElement.prototype.click;
+          HTMLInputElement.prototype.click = function() {
+            try {
+              if (this && String(this.type || '').toLowerCase() === 'file') {
+                interceptedInput = this;
+                return;
+              }
+            } catch (e) {}
+            return origInputClick.apply(this, arguments);
+          };
+          try {
+            triggerUIAction(attachChoice.button);
+            for (let tick = 0; tick < 5 && !interceptedInput; tick++) {
+              await new Promise((resolve) => setTimeout(resolve, 40));
+            }
+          } finally {
+            HTMLInputElement.prototype.click = origInputClick;
+          }
+
+          if (interceptedInput && assignFilesToInput(interceptedInput, builtFiles)) {
+            if (await waitForPreview(1200)) {
+              return { ok: true, method: 'dynamicInput' };
+            }
+          }
         }
 
-        // Tier 2: Clipboard paste directly into the active chat composer
-        if (builtFiles.length > 0) {
+        if (openedMenu || attachChoice.button || attachChoice.input) {
+          dismissAttachMenuIfOpen();
+          await new Promise((resolve) => setTimeout(resolve, 90));
+        }
+
+        // Tier 2: Clipboard paste ONLY for standard images (never PDFs/documents, which cause WhatsApp to reject)
+        if (allImages && builtFiles.length > 0) {
           const composer = document.querySelector(
             '#main footer [contenteditable="true"][data-tab], #main footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'
           );
@@ -2211,88 +2390,13 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
               }
             } catch (e) {}
             composer.dispatchEvent(pasteEvent);
-            if (await waitForPreview(720)) {
+            if (await waitForPreview(900)) {
               return { ok: true, method: 'paste' };
             }
           }
         }
 
-        // Tier 3: Synthetic DragEvent drop onto #main
-        if (builtFiles.length > 0) {
-          const dt = new DataTransfer();
-          for (let i = 0; i < builtFiles.length; i++) {
-            dt.items.add(builtFiles[i]);
-          }
-          try {
-            dt.effectAllowed = 'all';
-            dt.dropEffect = 'copy';
-          } catch (e) {}
-
-          function makeDragEvent(type, x, y) {
-            const ev = new DragEvent(type, {
-              bubbles: true,
-              cancelable: true,
-              composed: true,
-              view: window,
-              clientX: x,
-              clientY: y,
-              dataTransfer: dt
-            });
-            try {
-              if (!ev.dataTransfer || !ev.dataTransfer.files || ev.dataTransfer.files.length !== dt.files.length) {
-                Object.defineProperty(ev, 'dataTransfer', { get: () => dt });
-              }
-            } catch (e) {}
-            return ev;
-          }
-
-          const rect = mainEl.getBoundingClientRect();
-          const cx = Math.round(rect.left + rect.width * 0.5);
-          const cy = Math.round(rect.top + rect.height * 0.45);
-          const initialTarget = document.elementFromPoint(cx, cy) || mainEl;
-          initialTarget.dispatchEvent(makeDragEvent('dragenter', cx, cy));
-          initialTarget.dispatchEvent(makeDragEvent('dragover', cx, cy));
-          await new Promise((resolve) => setTimeout(resolve, 70));
-
-          const dropZone =
-            document.querySelector('[data-testid="media-editor-drop-area"], [data-testid="drag-drop-area"], [data-testid*="drop-zone"]') ||
-            document.elementFromPoint(cx, cy) ||
-            mainEl;
-          dropZone.dispatchEvent(makeDragEvent('dragover', cx, cy));
-          dropZone.dispatchEvent(makeDragEvent('drop', cx, cy));
-
-          if (await waitForPreview(600)) {
-            return { ok: true, method: 'drop' };
-          }
-          try {
-            mainEl.dispatchEvent(makeDragEvent('dragleave', cx, cy));
-            document.dispatchEvent(makeDragEvent('dragend', cx, cy));
-          } catch (e) {}
-        }
-
-        // Tier 4: Trigger native WKUIDelegate runOpenPanelWith with pre-armed dropped file URLs
-        if (hasNativeURLs) {
-          if (attachBtn && attachBtn.getAttribute('aria-expanded') !== 'true') {
-            attachBtn.click();
-            await new Promise((resolve) => setTimeout(resolve, 200));
-          }
-          const latestInputs = Array.from(document.querySelectorAll('input[type="file"]'));
-          const nativeTarget = findAttachMenuItemInput(allMedia, latestInputs);
-          if (nativeTarget.input) {
-            nativeTarget.input.click();
-            if (await waitForPreview(900)) {
-              return { ok: true, method: 'openPanel' };
-            }
-          } else if (nativeTarget.button) {
-            nativeTarget.button.click();
-            if (await waitForPreview(900)) {
-              return { ok: true, method: 'openPanelButton' };
-            }
-          }
-          dismissAttachMenuIfOpen();
-        }
-
-        return { ok: false, message: 'No se pudo cargar el archivo en el chat; adjúntalo usando el botón +.' };
+        return { ok: false, message: 'No se pudo cargar el archivo automáticamente; adjúntalo usando el botón + del chat.' };
         """#
 
         webView.callAsyncJavaScript(
@@ -2300,7 +2404,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
             arguments: [
                 "files": encodedPayloads,
                 "allMedia": allMediaHint,
-                "hasNativeURLs": !payload.fileURLs.isEmpty
+                "allImages": allImagesHint
             ],
             in: nil,
             in: .page
@@ -2428,6 +2532,7 @@ final class IsolatedWebController: NSObject, ObservableObject, WKNavigationDeleg
         }
         parseUnreadFromTitle(webView.title ?? "")
         applyPrivacyAndDndStateToPage()
+        (webView as? OrganizaWKWebView)?.ensureFileDragTypesRegistered()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -2814,6 +2919,9 @@ final class WebViewHostContainerView: NSView {
 
         if isVisible && window != nil {
             installMouseMonitorIfNeeded()
+            if let organizaWebView = webView as? OrganizaWKWebView {
+                organizaWebView.ensureFileDragTypesRegistered()
+            }
             if visibilityChanged {
                 needsLayout = true
                 layoutSubtreeIfNeeded()
