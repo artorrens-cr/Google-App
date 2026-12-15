@@ -211,6 +211,27 @@ export default function App() {
     setSettingsOpen(true);
   };
 
+  const handleExportJson = () => {
+    const payload = {
+      app: 'WhatsApp +',
+      version: '1.1.0',
+      exportedAt: new Date().toISOString(),
+      workspace,
+      unreadCounts,
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `whatsapp-plus-export-${dateStamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const triggerFloatingBannerPreview = (tab: TabId) => {
     setFloatingPreviewTab(tab);
     if (floatingPreviewTimerRef.current !== null) {
@@ -648,6 +669,16 @@ export default function App() {
             }`}
           >
             <SettingsAppIcon className="h-5 w-5" active={settingsOpen} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportJson}
+            title="Exportar datos a JSON (temporal)"
+            className="ml-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11.5px] font-medium text-emerald-200 transition-colors hover:bg-emerald-500/25"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Exportar datos a JSON
           </button>
 
           <button
